@@ -23,11 +23,10 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /**
- * Serialize a JSON value to a base64 data URL suitable for browser.downloads.download().
+ * Encode a JSON string as a base64 data URL suitable for browser.downloads.download().
  * Does not use URL.createObjectURL, so it is safe in service workers.
  */
-export function jsonToDataUrl(value: unknown): string {
-  const json = JSON.stringify(value, null, 2);
+export function jsonToDataUrl(json: string): string {
   // UTF-8 → latin1 passthrough via encodeURIComponent + percent-decode trick
   const latin1 = encodeURIComponent(json).replace(/%([0-9A-F]{2})/gi, (_m, hex) =>
     String.fromCharCode(parseInt(hex, 16))

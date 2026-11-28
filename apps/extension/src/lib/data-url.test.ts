@@ -28,11 +28,11 @@ describe('blobToDataUrl', () => {
 });
 
 describe('jsonToDataUrl', () => {
-  it('round-trips a JSON value with unicode as a base64 JSON data URL', () => {
-    const value = { a: 1, b: 'café ☕', c: [true, null] };
-    const url = jsonToDataUrl(value);
+  it('preserves formatting and Unicode when encoding JSON text', () => {
+    const json = '{ "a": 1, "b": "café ☕", "c": [true, null] }\n';
+    const url = jsonToDataUrl(json);
     expect(url).toMatch(/^data:application\/json;base64,/);
     const bytes = Uint8Array.from(atob(url.split(',')[1] ?? ''), c => c.charCodeAt(0));
-    expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual(value);
+    expect(new TextDecoder().decode(bytes)).toBe(json);
   });
 });

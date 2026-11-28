@@ -1074,7 +1074,7 @@ async function executeCommand(
         signal.throwIfAborted();
         const filename = `gramgrab-debug-${Date.now()}.json`;
         await browser.downloads.download({
-          url: jsonToDataUrl(JSON.parse(diagnosticsReport())),
+          url: jsonToDataUrl(diagnosticsReport()),
           filename,
           saveAs: true,
         });

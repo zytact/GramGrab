@@ -14,6 +14,5 @@ const IG_HEADERS = {
 export const IG_GRAPHQL_HEADERS = { ...IG_HEADERS, Origin: 'https://www.instagram.com' } as const;
 export const IG_API_GRAPHQL_HEADERS = {
   ...IG_GRAPHQL_HEADERS,
-  Referer: 'https://www.instagram.com/',
   'X-ASBD-ID': protocolConfig.client.asbdId,
 } as const;
