@@ -692,7 +692,7 @@ function expandedExport(
     : Export.make({ sourceUrl: pending.sourceUrl, operations });
 }
 
-if (import.meta.main) {
+export function main(): void {
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   process.once('SIGTERM', () => controller.abort());
@@ -701,3 +701,5 @@ if (import.meta.main) {
     process.exitCode = 2;
   });
 }
+
+if (import.meta.main) main();
