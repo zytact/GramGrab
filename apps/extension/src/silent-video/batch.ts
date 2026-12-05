@@ -12,7 +12,7 @@ import {
   isOperationFailure,
   OperationFailure,
   OperationWarning,
-  instagramFailure,
+  diagnosticCause,
   type InstagramFailureCode,
 } from '../errors/contracts.ts';
 import type { AttemptOperation } from '../download/attempt.ts';
@@ -60,7 +60,9 @@ function silentFailure(
   code: InstagramFailureCode,
   phase: OperationFailure['phase']
 ) {
-  return isOperationFailure(cause) ? cause : instagramFailure(code, phase, cause);
+  return isOperationFailure(cause)
+    ? cause
+    : OperationFailure.make({ code, phase, scope: 'item', cause: diagnosticCause(cause) });
 }
 
 /**
