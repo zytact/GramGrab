@@ -8,7 +8,7 @@
  * for the refresh workflow.
  */
 import { Effect, Schema } from 'effect';
-import { describe, it, expect } from 'vite-plus/test';
+import { assert, describe, it, expect } from 'vite-plus/test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import {
@@ -73,8 +73,7 @@ describe('fixtures: active Instants', () => {
       Schema.decodeUnknown(InstantsFeedResponseSchema)(loadFixture('instants-photo.json'))
     );
     const item = decoded.data.xdt_get_quick_snaps.items_ordered_by_time[1];
-    expect(item?.__typename).toBe('XDTMediaDict');
-    if (!Schema.is(InstantPhotoSchema)(item)) return;
+    assert(Schema.is(InstantPhotoSchema)(item));
     expect(item.caption?.__typename).toBe('XDTCommentDict');
     expect(typeof item.caption?.text).toBe('string');
     expect(typeof item.prompt_info?.id).toBe('string');
@@ -87,97 +86,52 @@ describe('fixtures: active Instants', () => {
       Schema.decodeUnknown(InstantsFeedResponseSchema)(loadFixture('instants-video.json'))
     );
     const item = decoded.data.xdt_get_quick_snaps.items_ordered_by_time[0];
-    expect(item?.__typename).toBe('XDTMediaDict');
-    if (!Schema.is(InstantVideoSchema)(item) || !item.video_versions) return;
-    expect(typeof item.video_versions[0]?.id).toBe('string');
+    assert(Schema.is(InstantVideoSchema)(item));
+    expect(typeof item.video_versions?.[0]?.id).toBe('string');
   });
 });
 
 describe('fixtures: highlights-tray.json', () => {
-  it('decodes successfully', async () => {
-    const json = loadFixture('highlights-tray.json');
+  it('decodes a tray whose first item has an id and cover_media', async () => {
     const result = await Effect.runPromise(
-      Schema.decodeUnknown(HighlightsTrayResponseSchema)(json)
-    );
-    expect(result.tray.length).toBeGreaterThan(0);
-  });
-
-  it('first tray item has an id and cover_media', async () => {
-    const json = loadFixture('highlights-tray.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(HighlightsTrayResponseSchema)(json)
+      Schema.decodeUnknown(HighlightsTrayResponseSchema)(loadFixture('highlights-tray.json'))
     );
     const first = result.tray[0];
-    expect(first).toBeDefined();
-    if (!first) return;
+    assert(first);
     expect(typeof first.id === 'string' || typeof first.id === 'number').toBe(true);
     expect(first.cover_media).toBeDefined();
   });
 });
 
-describe('fixtures: shortcode-image.json', () => {
-  it('decodes successfully', async () => {
-    const json = loadFixture('shortcode-image.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    expect(result.data?.xdt_shortcode_media ?? result.data?.shortcode_media).toBeDefined();
-  });
+async function decodeShortcodeNode(name: string) {
+  const result = await Effect.runPromise(
+    Schema.decodeUnknown(ShortcodeMediaResponseSchema)(loadFixture(name))
+  );
+  return result.data?.xdt_shortcode_media ?? result.data?.shortcode_media;
+}
 
-  it('node is an image __typename with display_resources', async () => {
-    const json = loadFixture('shortcode-image.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    const node = result.data?.xdt_shortcode_media ?? result.data?.shortcode_media;
+describe('fixtures: shortcode media', () => {
+  it('decodes shortcode-image.json as an image with display_resources', async () => {
+    const node = await decodeShortcodeNode('shortcode-image.json');
     expect(node?.__typename).toMatch(/Image/);
     const image = node as ShortcodeImage;
     expect((image.display_resources ?? []).length).toBeGreaterThan(0);
   });
-});
 
-describe('fixtures: shortcode-video.json', () => {
-  it('decodes successfully', async () => {
-    const json = loadFixture('shortcode-video.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    expect(result.data?.xdt_shortcode_media ?? result.data?.shortcode_media).toBeDefined();
-  });
-
-  it('node is a video __typename with a playable URL (video_resources or video_url)', async () => {
-    const json = loadFixture('shortcode-video.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    const node = result.data?.xdt_shortcode_media ?? result.data?.shortcode_media;
+  it('decodes shortcode-video.json as a video with a playable URL', async () => {
+    const node = await decodeShortcodeNode('shortcode-video.json');
     expect(node?.__typename).toMatch(/Video|ClipsShareVideo/);
     const video = node as ShortcodeVideo;
     const hasResources = (video.video_resources ?? []).length > 0;
     const hasUrl = typeof video.video_url === 'string' && video.video_url.length > 0;
     expect(hasResources || hasUrl).toBe(true);
   });
-});
 
-describe('fixtures: shortcode-sidecar.json', () => {
-  it('decodes successfully', async () => {
-    const json = loadFixture('shortcode-sidecar.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    expect(result.data?.xdt_shortcode_media ?? result.data?.shortcode_media).toBeDefined();
-  });
-
-  it('node is a sidecar with children, at least one of which is a video', async () => {
-    const json = loadFixture('shortcode-sidecar.json');
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(ShortcodeMediaResponseSchema)(json)
-    );
-    const node = result.data?.xdt_shortcode_media ?? result.data?.shortcode_media;
+  it('decodes shortcode-sidecar.json as a sidecar with at least one video child', async () => {
+    const node = await decodeShortcodeNode('shortcode-sidecar.json');
     expect(node?.__typename).toMatch(/Sidecar|Album/);
     const sidecar = node as ShortcodeSidecar;
     const edges = sidecar.edge_sidecar_to_children?.edges ?? [];
-    expect(edges.length).toBeGreaterThan(0);
     expect(edges.some(e => e.node.is_video === true)).toBe(true);
   });
 });

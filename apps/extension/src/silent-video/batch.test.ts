@@ -528,12 +528,11 @@ describe('silent video batch', () => {
         );
     };
     await expect(secondBatch).resolves.toMatchObject({ outcomes: [{ status: 'started' }] });
-    expect(second.operationId).toBe(first.operationId);
-    expect(second.requestId).not.toBe(first.requestId);
+    const identity = { operationId: first.operationId, requestId: second.requestId };
     expect(secondWorker.requests).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ _tag: 'inspect', useCachedInput: true }),
-        expect.objectContaining({ _tag: 'process', transcode: true }),
+        expect.objectContaining({ _tag: 'inspect', useCachedInput: true, ...identity }),
+        expect.objectContaining({ _tag: 'process', transcode: true, ...identity }),
       ])
     );
   });

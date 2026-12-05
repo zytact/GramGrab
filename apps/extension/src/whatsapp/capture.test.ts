@@ -150,7 +150,11 @@ describe('WhatsApp popup-owned capture transfer', () => {
     const handle = await pending;
     expect(handle.descriptor.kind).toBe('photo');
     expect(handle.snapshot.blob.size).toBe(payload.length);
-    expect(JSON.stringify(port.postMessage.mock.calls)).not.toContain('Blob');
+    expect(
+      port.postMessage.mock.calls.every(([message]) =>
+        Either.isRight(decodeWhatsAppInbound(message))
+      )
+    ).toBe(true);
 
     let resolveHistory: ((result: { saved: true }) => void) | undefined;
     getMockBrowser().runtime.sendMessage.mockReturnValueOnce(
@@ -394,42 +398,32 @@ describe('WhatsApp popup-owned capture transfer', () => {
     expect(() => handle.snapshot.blob).toThrow('released');
   });
 
-  it('requires an explicit retry click to retain operation identity with a fresh request identity', async () => {
+  it('does not retry a failed capture, and a later capture of the same operation gets a fresh request', async () => {
     const operationId = createOperationId();
-    const firstRequestId = createRequestId();
-    const firstPort = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(firstPort);
-    const first = captureWhatsAppVisibleStatus({ operationId, requestId: firstRequestId });
-    await vi.waitFor(() => expect(firstPort.postMessage).toHaveBeenCalled());
-    const firstStart = startMessage(firstPort);
-    expect(firstStart).toMatchObject({ operationId, requestId: firstRequestId });
-    firstPort.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId,
-      tag: 'CaptureFailure',
-      reason: 'not-visible',
-    });
-    await expect(first).rejects.toMatchObject({ reason: 'not-visible' });
+    const failedStart = async () => {
+      const port = makePort();
+      getMockBrowser().tabs.connect.mockReturnValue(port);
+      const capture = captureWhatsAppVisibleStatus({ operationId });
+      await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalled());
+      const start = startMessage(port);
+      port.emit({
+        protocolVersion: 1,
+        requestId: createRequestId(),
+        operationId,
+        tag: 'CaptureFailure',
+        reason: 'not-visible',
+      });
+      await expect(capture).rejects.toMatchObject({ reason: 'not-visible' });
+      return start;
+    };
 
+    const first = await failedStart();
     expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(1);
-    const retryRequestId = createRequestId();
-    const retryPort = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(retryPort);
-    const retry = captureWhatsAppVisibleStatus({ operationId, requestId: retryRequestId });
-    await vi.waitFor(() => expect(retryPort.postMessage).toHaveBeenCalled());
-    const retryStart = startMessage(retryPort);
-    expect(retryStart).toMatchObject({ operationId, requestId: retryRequestId });
-    expect(retryStart.requestId).not.toBe(firstStart.requestId);
-    retryPort.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId,
-      tag: 'CaptureFailure',
-      reason: 'not-visible',
-    });
-    await expect(retry).rejects.toMatchObject({ reason: 'not-visible' });
+    const second = await failedStart();
     expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(2);
+    expect(first.operationId).toBe(operationId);
+    expect(second.operationId).toBe(operationId);
+    expect(second.requestId).not.toBe(first.requestId);
   });
 
   it('keeps the capture identity private to the descriptor and never sends the snapshot', async () => {

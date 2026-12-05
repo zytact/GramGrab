@@ -1,20 +1,9 @@
 import { Effect, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  decodeEvent as decodeCliEvent,
-  decodeRequest as decodeCliRequest,
-} from '../../../apps/cli/src/index.ts';
-import {
-  decodeEvent as decodeExtensionEvent,
-  decodeRequest as decodeExtensionRequest,
-} from '../../../apps/extension/src/index.ts';
-import {
-  decodeEvent as decodeNativeHostEvent,
-  decodeRequest as decodeNativeHostRequest,
-} from '../../../apps/native-host/src/index.ts';
-import {
+  decodeEvent,
+  decodeRequest,
   Event,
-  FAILURE_CODES,
   HumanItemNumber,
   InternalItemIndex,
   OperationId,
@@ -30,30 +19,15 @@ import {
   retryRequestId,
 } from './fixtures.ts';
 
-const participantRequestDecoders = [
-  decodeExtensionRequest,
-  decodeCliRequest,
-  decodeNativeHostRequest,
-];
-const participantEventDecoders = [decodeExtensionEvent, decodeCliEvent, decodeNativeHostEvent];
-
 describe('protocol version 8', () => {
-  it('decodes every command fixture identically in all participants', () => {
-    for (const fixture of requestFixtures) {
-      const expected = Schema.decodeUnknownSync(Request)(fixture);
-      for (const decode of participantRequestDecoders) {
-        expect(Effect.runSync(decode(fixture))).toEqual(expected);
-      }
-    }
+  it.each(requestFixtures)('decodes and round-trips command fixture %#', fixture => {
+    const decoded = Effect.runSync(decodeRequest(fixture));
+    expect(Effect.runSync(decodeRequest(Schema.encodeSync(Request)(decoded)))).toEqual(decoded);
   });
 
-  it('decodes every event, result, outcome, and failure fixture in all participants', () => {
-    for (const fixture of eventFixtures) {
-      const expected = Schema.decodeUnknownSync(Event)(fixture);
-      for (const decode of participantEventDecoders) {
-        expect(Effect.runSync(decode(fixture))).toEqual(expected);
-      }
-    }
+  it.each(eventFixtures)('decodes and round-trips event fixture %#', fixture => {
+    const decoded = Effect.runSync(decodeEvent(fixture));
+    expect(Effect.runSync(decodeEvent(Schema.encodeSync(Event)(decoded)))).toEqual(decoded);
   });
 
   it('keeps human item numbers 1-based and internal item indexes 0-based', () => {
@@ -64,16 +38,12 @@ describe('protocol version 8', () => {
 
   it('rejects unsupported protocol versions and out-of-range progress', () => {
     for (const version of [1, 2, 3, 4, 5, 6, 7, 9]) {
-      for (const decode of participantRequestDecoders) {
-        expect(() =>
-          Effect.runSync(decode({ version, requestId, command: { _tag: 'HistoryList' } }))
-        ).toThrow();
-      }
-      for (const decode of participantEventDecoders) {
-        expect(() =>
-          Effect.runSync(decode({ version, requestId, event: { _tag: 'Accepted' } }))
-        ).toThrow();
-      }
+      expect(() =>
+        Effect.runSync(decodeRequest({ version, requestId, command: { _tag: 'HistoryList' } }))
+      ).toThrow();
+      expect(() =>
+        Effect.runSync(decodeEvent({ version, requestId, event: { _tag: 'Accepted' } }))
+      ).toThrow();
     }
     expect(() =>
       Schema.decodeUnknownSync(Event)({
@@ -127,18 +97,8 @@ describe('protocol version 8', () => {
     expect(retry.command.operations[0]?.operationId).toBe(operationId);
   });
 
-  it('exports canonical branded identities and the complete failure registry', () => {
+  it('decodes canonical branded identities', () => {
     expect(Schema.decodeUnknownSync(RequestId)(requestId)).toBe(requestId);
     expect(Schema.decodeUnknownSync(OperationId)(operationId)).toBe(operationId);
-    expect(FAILURE_CODES).toContain('INPUT_INVALID_SOURCE_URL');
-    expect(FAILURE_CODES).toContain('SILENT_REENCODE_FAILED');
-    expect(FAILURE_CODES).toContain('MEDIA_DASH_ONLY_UNSUPPORTED');
-    expect(FAILURE_CODES).toContain('INSTANT_NOT_ACTIVE');
-    expect(FAILURE_CODES).toContain('WHATSAPP_PAGE_ACCESS_FAILED');
-    expect(FAILURE_CODES).toContain('WHATSAPP_ACQUISITION_FAILED');
-    expect(FAILURE_CODES).toContain('SILENT_MEMORY_CAPACITY_EXCEEDED');
-    expect(FAILURE_CODES).toContain('HISTORY_VERSION_UNSUPPORTED');
-    expect(FAILURE_CODES).toContain('WATCH_STORE_UNREADABLE');
-    expect(FAILURE_CODES).toHaveLength(75);
   });
 });

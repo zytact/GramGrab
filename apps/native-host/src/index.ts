@@ -19,8 +19,6 @@ import {
 } from '@gramgrab/protocol';
 import { version as HOST_VERSION } from '../../../package.json';
 
-export { decodeEvent, decodeRequest, PROTOCOL_VERSION } from '@gramgrab/protocol';
-
 const endpoint = localIpcEndpoint({
   platform: platform(),
   runtimeDirectory: process.env.XDG_RUNTIME_DIR,
