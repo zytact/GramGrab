@@ -1,6 +1,7 @@
 import { Either, Schema } from 'effect';
 import type { Crop } from '../crop/contracts.ts';
 import type { Rotation } from '../rotation/contracts.ts';
+import { NAME_FREE_FILENAME } from '../whatsapp/filename.ts';
 import type {
   ExportModeKind,
   ExportRecovery,
@@ -40,7 +41,7 @@ export class WhatsAppHistoryReceipt extends Schema.Class<WhatsAppHistoryReceipt>
   source: Schema.Literal('whatsapp'),
   mediaKind: Schema.Literal('photo', 'video'),
   timestamp: Schema.Number.pipe(Schema.int(), Schema.nonNegative()),
-  savedFilename: Schema.String.pipe(Schema.nonEmptyString()),
+  savedFilename: Schema.String.pipe(Schema.pattern(NAME_FREE_FILENAME)),
   outcome: Schema.Literal('accepted'),
 }) {}
 

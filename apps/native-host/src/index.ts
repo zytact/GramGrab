@@ -25,7 +25,9 @@ const endpoint = localIpcEndpoint({
   userId: platform() === 'win32' ? undefined : userInfo().uid,
   override: process.env.GRAMGRAB_IPC_PATH,
 });
-const clients = new Map<Socket, Set<RequestId>>();
+const BROWSER_ACCEPTS_FROM_HOST_BYTES = 1024 * 1024;
+const clients = new Set<Socket>();
+const owners = new Map<RequestId, Socket>();
 const ClientEnvelope = Schema.Struct({
   version: Schema.Number,
   requestId: RequestIdSchema,
@@ -96,11 +98,10 @@ function enrichHostMetadata(payload: Uint8Array): Uint8Array {
   }
 }
 
-function cancelRequests(
-  requestIds: ReadonlySet<RequestId>,
-  write: (payload: Uint8Array) => void
-): void {
-  for (const requestId of requestIds) {
+function releaseRequestsOf(socket: Socket, write: (payload: Uint8Array) => void): void {
+  for (const [requestId, owner] of owners) {
+    if (owner !== socket) continue;
+    owners.delete(requestId);
     const cancellation = Schema.encodeSync(CancelRequest)(
       CancelRequest.make({ version: PROTOCOL_VERSION, requestId })
     );
@@ -112,16 +113,18 @@ export function attachClient(
   socket: Socket,
   write: (payload: Uint8Array) => void = writeNative
 ): void {
-  const requestIds = new Set<RequestId>();
-  clients.set(socket, requestIds);
-  const decoder = new FrameDecoder();
+  clients.add(socket);
+  const decoder = new FrameDecoder(BROWSER_ACCEPTS_FROM_HOST_BYTES);
   socket.on('data', chunk => {
     try {
       if (typeof chunk === 'string') return socket.destroy();
       for (const frame of decoder.push(chunk)) {
         const envelope = Schema.decodeUnknownSync(ClientEnvelope)(decodeJsonFrame(frame));
-        if (envelope._tag === 'CancelRequest') requestIds.delete(envelope.requestId);
-        else requestIds.add(envelope.requestId);
+        const owner = owners.get(envelope.requestId);
+        if (owner && owner !== socket) continue;
+        if (envelope._tag !== 'CancelRequest') owners.set(envelope.requestId, socket);
+        else if (owner) owners.delete(envelope.requestId);
+        else continue;
         write(frame);
       }
     } catch {
@@ -130,21 +133,22 @@ export function attachClient(
   });
   socket.on('close', () => {
     clients.delete(socket);
-    cancelRequests(requestIds, write);
+    releaseRequestsOf(socket, write);
   });
-  socket.on('error', () => clients.delete(socket));
+  socket.on('error', () => socket.destroy());
 }
 
 /**
- * Forwards one extension event to every client. Any protocol version passes through, so an
- * extension's version rejection reaches a client that speaks another version.
+ * Forwards one extension event to the client whose request it answers. Any protocol version
+ * passes through, so an extension's version rejection reaches a client that speaks another
+ * version, and no other client ever sees it.
  */
 export function relayExtensionFrame(frame: Uint8Array): void {
-  const enriched = enrichHostMetadata(frame);
   const event = Schema.decodeUnknownSync(ExtensionEnvelope)(decodeJsonFrame(frame));
+  const owner = owners.get(event.requestId);
   if (event.event._tag === 'Completed' || event.event._tag === 'Rejected')
-    for (const requestIds of clients.values()) requestIds.delete(event.requestId);
-  for (const client of clients.keys()) client.write(enriched);
+    owners.delete(event.requestId);
+  owner?.write(enrichHostMetadata(frame));
 }
 
 export async function startNativeHost(): Promise<void> {
@@ -181,7 +185,7 @@ export async function startNativeHost(): Promise<void> {
   const close = () => {
     if (closing) return;
     closing = true;
-    for (const client of clients.keys()) client.destroy();
+    for (const client of clients) client.destroy();
     server.close(() => {
       if (platform() !== 'win32') void rm(endpoint, { force: true });
     });

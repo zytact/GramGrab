@@ -90,4 +90,18 @@ describe('crop', () => {
     expect((stepped.width * 2) / stepped.height).toBeCloseTo(1);
     expect(stepped.width).toBeCloseTo(resized.width - 0.01);
   });
+
+  it('never hands back a crop the schema rejects, even where floating point overshoots an edge', () => {
+    const isCrop = Schema.is(CropSchema);
+    const portraitOnNearSquare = fitAspect(FULL_FRAME, 4 / 5, 1.1616253976531445);
+    const lockedCornerDrag = resizeCrop(
+      { x: 0, y: 0.614973562024376, width: 1, height: 0.31640625 },
+      'ne',
+      { x: 0.7508942608492888, y: 0.941574192578706 },
+      { ratio: 9 / 16, frameRatio: 16 / 9 }
+    );
+    expect(isCrop(portraitOnNearSquare)).toBe(true);
+    expect(isCrop(lockedCornerDrag)).toBe(true);
+    expect(isCrop(rotateCropClockwise(lockedCornerDrag))).toBe(true);
+  });
 });

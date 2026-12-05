@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, Schema } from 'effect';
+import { Context, Data, Effect, Exit, Layer, Schema } from 'effect';
 import type { InstagramLogin } from '@gramgrab/protocol';
 import {
   AnswerUntrusted,
@@ -252,19 +252,25 @@ const attempt = (
   origin: RequestOrigin,
   probe: boolean
 ) =>
-  Effect.tryPromise({
-    try: async () => {
-      const prepared = await prepare(login, url, init);
-      return fetch(prepared.url, prepared.request);
-    },
-    catch: cause => new NetworkError({ cause }),
-  }).pipe(
-    Effect.tap(response =>
-      Effect.sync(() => ledgerOf(login).end(origin, Date.now(), response.status, probe))
-    ),
-    Effect.tapError(() =>
-      Effect.sync(() => ledgerOf(login).end(origin, Date.now(), 'failed', probe))
-    )
+  Effect.acquireUseRelease(
+    Effect.sync(() => ledgerOf(login).begin(origin, Date.now())),
+    () =>
+      Effect.tryPromise({
+        try: async signal => {
+          const prepared = await prepare(login, url, init);
+          return fetch(prepared.url, { ...prepared.request, signal });
+        },
+        catch: cause => new NetworkError({ cause }),
+      }),
+    (_, exit) =>
+      Effect.sync(() =>
+        ledgerOf(login).end(
+          origin,
+          Date.now(),
+          Exit.isSuccess(exit) ? exit.value.status : 'failed',
+          probe
+        )
+      )
   );
 
 const personFetch =
@@ -273,7 +279,6 @@ const personFetch =
     Effect.gen(function* () {
       const ledger = ledgerOf(login);
       yield* Effect.promise(() => ledger.ready());
-      ledger.begin({ kind: 'person' }, Date.now());
       return yield* attempt(login, url, init, { kind: 'person' }, false);
     });
 
@@ -301,7 +306,6 @@ export const withWatchAdmission = <A, E, R>(
                     now + (ledger.personBusy ? BUSY_POLL_MS : 0)
                   );
                   if (until > now) return yield* Effect.fail(new WatchRequestDeferred({ until }));
-                  ledger.begin({ kind: 'watch' }, now);
                   return yield* attempt(login, url, init, { kind: 'watch' }, admission.probe);
                 }),
             }),

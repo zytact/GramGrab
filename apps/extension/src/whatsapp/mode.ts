@@ -1,3 +1,5 @@
+import { frameFilename } from '../frame-export/timestamp.ts';
+
 export type WhatsAppExportItem = {
   readonly kind: 'photo' | 'video';
   readonly edited: boolean;
@@ -38,8 +40,7 @@ function jpegFilename(filename: string): string {
 export function whatsappExportSelection(
   item: WhatsAppExportItem,
   choice: WhatsAppExportChoice,
-  directFilename: string,
-  frameFilename: string
+  directFilename: string
 ): WhatsAppExportSelection {
   if (item.kind === 'photo')
     return {
@@ -50,7 +51,7 @@ export function whatsappExportSelection(
     case 'frame':
       return {
         mode: 'frame',
-        filename: frameFilename,
+        filename: frameFilename(splitExtension(directFilename)[0], choice.timestampSeconds),
         frameTimestampSeconds: choice.timestampSeconds,
       };
     case 'silent':

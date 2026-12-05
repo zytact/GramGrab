@@ -18,6 +18,10 @@ inside the extension; the CLI only asks.
 - Cancellation: Ctrl+C, SIGTERM, and client disconnect propagate to the
   extension. A five-second acceptance timeout and a 30-minute terminal deadline
   bound a request.
+- Concurrent clients: the native host sends each event only to the client
+  whose request it answers, so a CLI speaking another protocol version cannot
+  break a running command. A client frame over 1 MB, the most a browser takes
+  from a native host, closes that client and leaves the host running.
 
 ## How to get to it (user POV)
 
@@ -39,6 +43,13 @@ node apps/cli/bin/gramgrab.mjs help
 # refusals, which must not reach the browser at all
 node apps/cli/bin/gramgrab.mjs inspect https://web.whatsapp.com/ ; echo "exit=$?"
 node apps/cli/bin/gramgrab.mjs inspect "not a source"            ; echo "exit=$?"
+```
+
+To prove clients stay isolated, run two at once, one a protocol version
+behind, then send a frame over 1 MB and ask for `status` again:
+
+```bash
+.agents/skills/verify-gramgrab/scripts/ipc-isolation.mjs ; echo "exit=$?"
 ```
 
 To prove the socket really is the transport rather than something ambient,
@@ -63,6 +74,12 @@ GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
   `WhatsApp Status downloads are only available in the browser extension.` and
   exit 2, with no request crossing the socket.
 - The bogus endpoint fails with `IPC_UNAVAILABLE` and exit 2.
+- `ipc-isolation.mjs` exits 0. Each `checks` value is `true`: every event a
+  client received answers its own request, the skewed client gets its
+  `Rejected`, the oversized client gets nothing, and `status` still completes.
+  The native host PID (`ps aux | grep gramgrab-native-host`) is unchanged after
+  the run. A host that forwarded the oversized frame would be restarted by
+  the browser.
 - **Every command reaches a terminal event.** A failing command prints a
   `Rejected` on stderr and exits 1 (rejection) or 2 (invalid input or
   transport), never nothing. Drive at least one failure per run, because a
