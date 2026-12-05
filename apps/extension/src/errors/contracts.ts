@@ -357,6 +357,21 @@ export function diagnosticCause(cause: unknown): DiagnosticCause {
   return DiagnosticCause.make({ message: describeCause(cause) });
 }
 
+/** An Instagram failure, with `cause` recorded for diagnostics when there is one. */
+export function instagramFailure(
+  code: InstagramFailureCode,
+  phase: FailurePhase,
+  cause?: unknown,
+  scope: OperationFailure['scope'] = 'item'
+): OperationFailure {
+  return OperationFailure.make({
+    code,
+    phase,
+    scope,
+    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
+  });
+}
+
 export function isWhatsAppCommonFailureCode(
   code: WhatsAppFailureCode
 ): code is WhatsAppCommonFailureCode {

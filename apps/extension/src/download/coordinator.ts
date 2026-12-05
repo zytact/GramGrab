@@ -2,12 +2,7 @@ import { Context, Effect, Schema } from 'effect';
 import { MediaType } from '@gramgrab/protocol';
 import { runFrameExportBatch } from '../frame-export/batch.ts';
 import { clampFrameSecond, frameFilename } from '../frame-export/timestamp.ts';
-import {
-  isOperationFailure,
-  OperationFailure,
-  diagnosticCause,
-  type InstagramFailureCode,
-} from '../errors/contracts.ts';
+import { isOperationFailure, OperationFailure, instagramFailure } from '../errors/contracts.ts';
 import {
   decodeDownloadMediaResponse,
   DownloadFailedResult,
@@ -131,14 +126,6 @@ export class ExportEvents extends Context.Tag('gramgrab/ExportEvents')<
   }
 >() {}
 
-const failure = (code: InstagramFailureCode, phase: OperationFailure['phase'], cause?: unknown) =>
-  OperationFailure.make({
-    code,
-    phase,
-    scope: 'item',
-    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
-  });
-
 function operationResult(
   operation: AttemptOperation,
   result: DownloadOperationResult | undefined,
@@ -177,7 +164,10 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
           .then(outcome => events.settle(outcome.outcomes, outcome.failure))
           .catch(cause =>
             events.settle(
-              failedResults(videos, failure('SILENT_UNEXPECTED_FAILURE', 'silent-worker', cause))
+              failedResults(
+                videos,
+                instagramFailure('SILENT_UNEXPECTED_FAILURE', 'silent-worker', cause)
+              )
             )
           )
           .finally(completePreflight)
@@ -208,7 +198,11 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
                 outcomes.get(operation.requestId),
                 isOperationFailure(batchResult?.failure)
                   ? batchResult.failure
-                  : failure('FRAME_UNEXPECTED_FAILURE', 'frame-export', batchResult?.failure)
+                  : instagramFailure(
+                      'FRAME_UNEXPECTED_FAILURE',
+                      'frame-export',
+                      batchResult?.failure
+                    )
               );
             })
           );
@@ -236,13 +230,16 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
             events.settle(
               correlated.ok
                 ? correlated.results
-                : failedResults(direct, failure('DOWNLOAD_UNEXPECTED_FAILURE', 'browser-download'))
+                : failedResults(
+                    direct,
+                    instagramFailure('DOWNLOAD_UNEXPECTED_FAILURE', 'browser-download')
+                  )
             );
           } catch (cause) {
             events.settle(
               failedResults(
                 direct,
-                failure('DOWNLOAD_UNEXPECTED_FAILURE', 'browser-download', cause)
+                instagramFailure('DOWNLOAD_UNEXPECTED_FAILURE', 'browser-download', cause)
               )
             );
           }

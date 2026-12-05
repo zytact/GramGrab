@@ -13,7 +13,7 @@ import {
 import { cleanFailedOutput, inspectSilentVideo, processSilentVideo } from './engine.ts';
 import { cacheInput, readInput, removeOutput, outputName } from './opfs.ts';
 import { throttleProgress } from './throttle.ts';
-import { isOperationFailure, OperationFailure, diagnosticCause } from '../errors/contracts.ts';
+import { isOperationFailure, instagramFailure } from '../errors/contracts.ts';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -88,12 +88,7 @@ self.addEventListener('message', event => {
     } catch (cause) {
       const failure = isOperationFailure(cause)
         ? cause
-        : OperationFailure.make({
-            code: 'SILENT_UNEXPECTED_FAILURE',
-            phase: 'silent-worker',
-            scope: 'item',
-            cause: diagnosticCause(cause),
-          });
+        : instagramFailure('SILENT_UNEXPECTED_FAILURE', 'silent-worker', cause);
       await cleanFailedOutput(outputName(request.operationId), failure).catch(() => undefined);
       post(
         SilentWorkerError.make({
