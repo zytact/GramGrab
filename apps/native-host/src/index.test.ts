@@ -46,6 +46,36 @@ async function connectedClient(server: Server, path: string): Promise<Socket> {
   return client;
 }
 
+function relayRecorder() {
+  const frames: Uint8Array[] = [];
+  const waiters: Array<{ count: number; resolve: () => void }> = [];
+  return {
+    frames,
+    write: (payload: Uint8Array) => {
+      frames.push(payload);
+      for (const waiter of waiters.filter(waiter => frames.length >= waiter.count))
+        waiter.resolve();
+    },
+    reach: (count: number) =>
+      frames.length >= count
+        ? Promise.resolve()
+        : new Promise<void>(resolve => waiters.push({ count, resolve })),
+  };
+}
+
+function nextFrame(client: Socket): Promise<unknown> {
+  const decoder = new FrameDecoder();
+  return new Promise(resolve => {
+    const read = (chunk: Buffer) => {
+      const [frame] = decoder.push(chunk);
+      if (!frame) return;
+      client.off('data', read);
+      resolve(decodeJsonFrame(frame));
+    };
+    client.on('data', read);
+  });
+}
+
 describe('native host endpoint ownership', () => {
   it('removes a stale Unix socket file', async () => {
     const path = await temporarySocketFile();
@@ -84,8 +114,8 @@ describe('native host endpoint ownership', () => {
 describe('native host request ownership', () => {
   it('relays protocol-skewed requests for the extension to reject explicitly', async () => {
     const path = await testEndpoint();
-    const relayed: Uint8Array[] = [];
-    const server = createServer(socket => attachClient(socket, payload => relayed.push(payload)));
+    const relayed = relayRecorder();
+    const server = createServer(socket => attachClient(socket, relayed.write));
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(path, resolve);
@@ -101,9 +131,9 @@ describe('native host request ownership', () => {
       command: { _tag: 'Status' },
     };
     client.write(encodeJsonFrame(skewed));
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await relayed.reach(1);
 
-    expect(decodeJsonFrame(relayed[0]!)).toEqual(skewed);
+    expect(decodeJsonFrame(relayed.frames[0]!)).toEqual(skewed);
     client.end();
     await new Promise<void>(resolve => client.once('close', resolve));
     await new Promise<void>((resolve, reject) =>
@@ -113,7 +143,8 @@ describe('native host request ownership', () => {
 
   it('relays a version rejection stamped with another protocol version', async () => {
     const path = await testEndpoint();
-    const server = createServer(socket => attachClient(socket, () => undefined));
+    const relayed = relayRecorder();
+    const server = createServer(socket => attachClient(socket, relayed.write));
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(path, resolve);
@@ -123,8 +154,8 @@ describe('native host request ownership', () => {
     client.write(
       encodeJsonFrame({ version: PROTOCOL_VERSION - 1, requestId, command: { _tag: 'Status' } })
     );
-    await new Promise(resolve => setTimeout(resolve, 10));
-    const received = new Promise<Buffer>(resolve => client.once('data', resolve));
+    await relayed.reach(1);
+    const received = nextFrame(client);
     const rejection = {
       version: PROTOCOL_VERSION - 1,
       requestId,
@@ -135,8 +166,7 @@ describe('native host request ownership', () => {
     };
     relayExtensionFrame(new TextEncoder().encode(JSON.stringify(rejection)));
 
-    const decoder = new FrameDecoder();
-    expect(decodeJsonFrame(decoder.push(await received)[0]!)).toEqual(rejection);
+    expect(await received).toEqual(rejection);
     client.end();
     await new Promise<void>(resolve => client.once('close', resolve));
     await new Promise<void>((resolve, reject) =>
@@ -146,33 +176,22 @@ describe('native host request ownership', () => {
 
   it('delivers each event only to the client that sent its request', async () => {
     const path = await testEndpoint();
-    const relayed: Uint8Array[] = [];
-    const server = createServer(socket => attachClient(socket, payload => relayed.push(payload)));
+    const relayed = relayRecorder();
+    const server = createServer(socket => attachClient(socket, relayed.write));
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(path, resolve);
     });
     const current = await connectedClient(server, path);
     const skewed = await connectedClient(server, path);
+    const status = (version: number, requestId: string) =>
+      encodeJsonFrame({ version, requestId, command: { _tag: 'Status' } });
     const currentRequest = crypto.randomUUID();
     const skewedRequest = crypto.randomUUID();
-    current.write(
-      encodeJsonFrame({
-        version: PROTOCOL_VERSION,
-        requestId: currentRequest,
-        command: { _tag: 'Status' },
-      })
-    );
-    skewed.write(
-      encodeJsonFrame({
-        version: PROTOCOL_VERSION + 1,
-        requestId: skewedRequest,
-        command: { _tag: 'Status' },
-      })
-    );
-    await new Promise(resolve => setTimeout(resolve, 10));
-    const reachedCurrent: unknown[] = [];
-    current.on('data', chunk => reachedCurrent.push(chunk));
+    const laterSkewedRequest = crypto.randomUUID();
+    current.write(status(PROTOCOL_VERSION, currentRequest));
+    skewed.write(status(PROTOCOL_VERSION + 1, skewedRequest));
+    await relayed.reach(2);
     skewed.write(
       encodeJsonFrame({
         _tag: 'CancelRequest',
@@ -180,20 +199,29 @@ describe('native host request ownership', () => {
         requestId: currentRequest,
       })
     );
-    relayExtensionFrame(
-      encodeJsonFrame({
-        version: PROTOCOL_VERSION + 1,
-        requestId: skewedRequest,
-        event: {
-          _tag: 'Rejected',
-          failure: { _tag: 'TransportFailure', code: 'PROTOCOL_VERSION_UNSUPPORTED' },
-        },
-      }).subarray(4)
-    );
-    await new Promise(resolve => setTimeout(resolve, 10));
+    skewed.write(status(PROTOCOL_VERSION + 1, laterSkewedRequest));
+    await relayed.reach(3);
+    const skewedReceived = nextFrame(skewed);
+    const currentReceived = nextFrame(current);
+    const rejection = {
+      version: PROTOCOL_VERSION + 1,
+      requestId: skewedRequest,
+      event: {
+        _tag: 'Rejected',
+        failure: { _tag: 'TransportFailure', code: 'PROTOCOL_VERSION_UNSUPPORTED' },
+      },
+    };
+    const echo = {
+      version: PROTOCOL_VERSION,
+      requestId: currentRequest,
+      event: { _tag: 'Completed', result: { _tag: 'EchoResult', value: 'current' } },
+    };
+    relayExtensionFrame(new TextEncoder().encode(JSON.stringify(rejection)));
+    expect(await skewedReceived).toEqual(rejection);
+    relayExtensionFrame(new TextEncoder().encode(JSON.stringify(echo)));
 
-    expect(reachedCurrent).toEqual([]);
-    expect(relayed).toHaveLength(2);
+    expect(await currentReceived).toEqual(echo);
+    expect(decodeJsonFrame(relayed.frames[2]!)).toMatchObject({ requestId: laterSkewedRequest });
     const closed = [current, skewed].map(
       client => new Promise<void>(resolve => client.once('close', resolve))
     );
@@ -233,8 +261,8 @@ describe('native host request ownership', () => {
 
   it('cancels active requests when their client disconnects', async () => {
     const path = await testEndpoint();
-    const relayed: Uint8Array[] = [];
-    const server = createServer(socket => attachClient(socket, payload => relayed.push(payload)));
+    const relayed = relayRecorder();
+    const server = createServer(socket => attachClient(socket, relayed.write));
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(path, resolve);
@@ -250,12 +278,12 @@ describe('native host request ownership', () => {
       client.once('connect', resolve);
     });
     client.write(encodeJsonFrame(Schema.encodeSync(Request)(request)));
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await relayed.reach(1);
     client.end();
-    await new Promise<void>(resolve => client.once('close', resolve));
+    await relayed.reach(2);
 
-    expect(relayed).toHaveLength(2);
-    const cancellation = Effect.runSync(decodeClientMessage(decodeJsonFrame(relayed[1]!)));
+    expect(relayed.frames).toHaveLength(2);
+    const cancellation = Effect.runSync(decodeClientMessage(decodeJsonFrame(relayed.frames[1]!)));
     expect(cancellation).toMatchObject({
       _tag: 'CancelRequest',
       requestId: request.requestId,

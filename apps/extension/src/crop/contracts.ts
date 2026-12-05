@@ -24,10 +24,7 @@ export interface AspectLock {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-/**
- * Pulls a rectangle that floating point left a hair past an edge back inside the frame, so every
- * helper here returns a value the schema accepts.
- */
+/** Pulls a rectangle that floating point left a hair past an edge back inside the frame. */
 function insideFrame({ x, y, width, height }: Crop): Crop {
   const left = clamp(x, 0, 1);
   const top = clamp(y, 0, 1);

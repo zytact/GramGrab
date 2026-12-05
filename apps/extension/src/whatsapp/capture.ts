@@ -34,7 +34,7 @@ import {
   isWhatsAppWebUrl,
 } from './limits.ts';
 import { decodeCanonicalBase64 } from './base64.ts';
-import { nameFreeFilename } from './mode.ts';
+import { nameFreeFilename } from './filename.ts';
 import { makeWhatsAppCaptureSnapshot, WhatsAppCaptureSnapshot } from './snapshot.ts';
 
 export type WhatsAppCaptureFailureReason =

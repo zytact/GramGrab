@@ -256,9 +256,9 @@ const attempt = (
     Effect.sync(() => ledgerOf(login).begin(origin, Date.now())),
     () =>
       Effect.tryPromise({
-        try: async () => {
+        try: async signal => {
           const prepared = await prepare(login, url, init);
-          return fetch(prepared.url, prepared.request);
+          return fetch(prepared.url, { ...prepared.request, signal });
         },
         catch: cause => new NetworkError({ cause }),
       }),

@@ -1,7 +1,7 @@
 import { Either, Schema } from 'effect';
 import type { Crop } from '../crop/contracts.ts';
 import type { Rotation } from '../rotation/contracts.ts';
-import { NAME_FREE_FILENAME } from '../whatsapp/mode.ts';
+import { NAME_FREE_FILENAME } from '../whatsapp/filename.ts';
 import type {
   ExportModeKind,
   ExportRecovery,

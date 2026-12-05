@@ -178,11 +178,14 @@ describe('Watch request admission', () => {
     expect(requestLedger.admitWatch(Date.now())).toMatchObject({ _tag: 'admit' });
   });
 
-  it('releases an interrupted request so Watch work is not held behind it forever', async () => {
+  it('aborts an interrupted request and releases it so Watch work is not held behind it', async () => {
     vi.useFakeTimers();
-    harness.setFetch(url =>
-      url.endsWith('/person') ? new Promise<Response>(() => undefined) : json({ ok: true })
-    );
+    let personSignal: AbortSignal | null | undefined;
+    harness.setFetch((url, init) => {
+      if (!url.endsWith('/person')) return json({ ok: true });
+      personSignal = init?.signal;
+      return new Promise<Response>(() => undefined);
+    });
     await harness.loadWorker();
     const { PersonRequests, InstagramRequests, ledgerOf } = await import('./requests.ts');
 
@@ -195,6 +198,7 @@ describe('Watch request admission', () => {
     expect(ledgerOf('main').personBusy).toBe(true);
     await Effect.runPromise(Fiber.interrupt(person));
 
+    expect(personSignal?.aborted).toBe(true);
     expect(ledgerOf('main').personBusy).toBe(false);
   });
 

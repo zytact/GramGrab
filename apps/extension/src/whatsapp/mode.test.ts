@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { WHATSAPP_PHOTO_MIME_TYPES, WHATSAPP_VIDEO_MIME_TYPES } from './limits.ts';
+import { NAME_FREE_FILENAME, nameFreeFilename } from './filename.ts';
 import {
   DIRECT_EXPORT,
-  NAME_FREE_FILENAME,
-  nameFreeFilename,
   SILENT_EXPORT,
   silentFilename,
   whatsappExportSelection,
+  type WhatsAppExportChoice,
 } from './mode.ts';
 
 describe('WhatsApp export mode', () => {
@@ -64,12 +64,14 @@ describe('WhatsApp export mode', () => {
       )
     );
     const videos = WHATSAPP_VIDEO_MIME_TYPES.flatMap(mimeType =>
-      [
-        DIRECT_EXPORT,
-        SILENT_EXPORT,
-        { mode: 'frame', timestampSeconds: 0 } as const,
-        { mode: 'frame', timestampSeconds: 599 } as const,
-      ].map(choice =>
+      (
+        [
+          DIRECT_EXPORT,
+          SILENT_EXPORT,
+          { mode: 'frame', timestampSeconds: 0 },
+          { mode: 'frame', timestampSeconds: 599 },
+        ] satisfies WhatsAppExportChoice[]
+      ).map(choice =>
         whatsappExportSelection(
           { kind: 'video', edited: false },
           choice,
