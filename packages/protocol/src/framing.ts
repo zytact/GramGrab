@@ -2,35 +2,60 @@ const HEADER_BYTES = 4;
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 export class FrameDecoder {
-  private buffer = new Uint8Array();
+  private pending: Uint8Array[] = [];
+  private pendingBytes = 0;
 
   constructor(private readonly maxFrameBytes = MAX_FRAME_BYTES) {}
 
   push(chunk: Uint8Array): Uint8Array[] {
-    const joined = new Uint8Array(this.buffer.length + chunk.length);
-    joined.set(this.buffer);
-    joined.set(chunk, this.buffer.length);
-    this.buffer = joined;
+    this.pending.push(chunk);
+    this.pendingBytes += chunk.length;
+    if (this.pendingBytes < this.bytesUntilNextFrame()) return [];
 
+    const buffer = joined(this.pending, this.pendingBytes);
     const frames: Uint8Array[] = [];
-    while (this.buffer.length >= HEADER_BYTES) {
-      const length = new DataView(
-        this.buffer.buffer,
-        this.buffer.byteOffset,
-        HEADER_BYTES
-      ).getUint32(0, true);
-      if (length > this.maxFrameBytes)
-        throw new Error(`Frame exceeds ${this.maxFrameBytes} bytes.`);
-      if (this.buffer.length < HEADER_BYTES + length) break;
-      frames.push(this.buffer.slice(HEADER_BYTES, HEADER_BYTES + length));
-      this.buffer = this.buffer.slice(HEADER_BYTES + length);
+    let offset = 0;
+    while (buffer.length - offset >= HEADER_BYTES) {
+      const end = offset + HEADER_BYTES + this.frameLength(buffer, offset);
+      if (end > buffer.length) break;
+      frames.push(buffer.subarray(offset + HEADER_BYTES, end));
+      offset = end;
     }
+    const rest = buffer.subarray(offset);
+    this.pending = rest.length === 0 ? [] : [rest];
+    this.pendingBytes = rest.length;
     return frames;
   }
 
   finish(): void {
-    if (this.buffer.length !== 0) throw new Error('Stream ended with an incomplete frame.');
+    if (this.pendingBytes !== 0) throw new Error('Stream ended with an incomplete frame.');
   }
+
+  private bytesUntilNextFrame(): number {
+    const [first] = this.pending;
+    return first && first.length >= HEADER_BYTES
+      ? HEADER_BYTES + this.frameLength(first, 0)
+      : HEADER_BYTES;
+  }
+
+  private frameLength(bytes: Uint8Array, offset: number): number {
+    const length = new DataView(bytes.buffer, bytes.byteOffset + offset, HEADER_BYTES).getUint32(
+      0,
+      true
+    );
+    if (length > this.maxFrameBytes) throw new Error(`Frame exceeds ${this.maxFrameBytes} bytes.`);
+    return length;
+  }
+}
+
+function joined(chunks: readonly Uint8Array[], length: number): Uint8Array {
+  const buffer = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return buffer;
 }
 
 export function encodeFrame(payload: Uint8Array): Uint8Array {
