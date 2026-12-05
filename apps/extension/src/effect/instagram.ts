@@ -81,38 +81,37 @@ const readLsdToken = readHomePage(page => parseInstagramLsdToken(page) !== undef
   Effect.catchAll(() => Effect.succeed(undefined))
 );
 
+type GraphqlResult = Effect.Effect<
+  Record<string, unknown>,
+  NetworkError | GraphQLRequestFailed | RateLimited | ResponseShapeUnknown | WatchRequestDeferred,
+  InstagramRequests
+>;
+
+const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult =>
+  Effect.gen(function* () {
+    const requests = yield* InstagramRequests;
+    const res = yield* requests.fetch(url, init);
+    yield* requireSuccessfulResponse(
+      res,
+      response => new GraphQLRequestFailed({ status: response.status })
+    );
+    return yield* parseGraphqlJson(res);
+  }).pipe(Effect.retry({ schedule: GRAPHQL_RETRY_SCHEDULE, while: shouldRetryGraphqlError }));
+
+const graphqlParams = (
+  operationKey: 'doc_id' | 'query_hash',
+  operationId: string,
+  variables: Record<string, unknown>
+) => new URLSearchParams({ [operationKey]: operationId, variables: JSON.stringify(variables) });
+
 export const graphqlFetch = (
   url: string,
   operationKey: 'doc_id' | 'query_hash',
   operationId: string,
   variables: Record<string, unknown>,
   headers: Record<string, string>
-): Effect.Effect<
-  Record<string, unknown>,
-  NetworkError | GraphQLRequestFailed | RateLimited | ResponseShapeUnknown | WatchRequestDeferred,
-  InstagramRequests
-> => {
-  const attempt = Effect.gen(function* () {
-    const qs = new URLSearchParams({
-      [operationKey]: operationId,
-      variables: JSON.stringify(variables),
-    });
-    const requests = yield* InstagramRequests;
-    const res = yield* requests.fetch(`${url}?${qs}`, { headers });
-    yield* requireSuccessfulResponse(
-      res,
-      response => new GraphQLRequestFailed({ status: response.status })
-    );
-    return yield* parseGraphqlJson(res);
-  });
-
-  return attempt.pipe(
-    Effect.retry({
-      schedule: GRAPHQL_RETRY_SCHEDULE,
-      while: shouldRetryGraphqlError,
-    })
-  );
-};
+): GraphqlResult =>
+  graphqlRequest(`${url}?${graphqlParams(operationKey, operationId, variables)}`, { headers });
 
 export const graphqlPost = (
   url: string,
@@ -120,41 +119,19 @@ export const graphqlPost = (
   variables: Record<string, unknown>,
   headers: Record<string, string>,
   operationKey: 'doc_id' | 'query_hash' = 'doc_id'
-): Effect.Effect<
-  Record<string, unknown>,
-  NetworkError | GraphQLRequestFailed | RateLimited | ResponseShapeUnknown | WatchRequestDeferred,
-  InstagramRequests
-> =>
-  Effect.gen(function* () {
-    const lsd = yield* readLsdToken;
-    const requests = yield* InstagramRequests;
-    const attempt = Effect.gen(function* () {
-      const body = new URLSearchParams({
-        [operationKey]: operationId,
-        variables: JSON.stringify(variables),
-      });
-      if (lsd) body.set('lsd', lsd);
-      const res = yield* requests.fetch(url, {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          ...(lsd ? { 'X-FB-LSD': lsd } : {}),
-        },
-        body,
-      });
-      yield* requireSuccessfulResponse(
-        res,
-        response => new GraphQLRequestFailed({ status: response.status })
-      );
-      return yield* parseGraphqlJson(res);
+): GraphqlResult =>
+  Effect.flatMap(readLsdToken, lsd => {
+    const body = graphqlParams(operationKey, operationId, variables);
+    if (lsd) body.set('lsd', lsd);
+    return graphqlRequest(url, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(lsd ? { 'X-FB-LSD': lsd } : {}),
+      },
+      body,
     });
-    return yield* attempt.pipe(
-      Effect.retry({
-        schedule: GRAPHQL_RETRY_SCHEDULE,
-        while: shouldRetryGraphqlError,
-      })
-    );
   });
 
 export const fetchInstantsFeed = (
