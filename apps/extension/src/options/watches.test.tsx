@@ -633,8 +633,12 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     await screen.findByRole('button', { name: 'Retry' });
     await user.click(screen.getAllByRole('checkbox', { name: 'Select inbox item' })[1]!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Frame' }));
-    fireEvent.change(screen.getByRole('slider'), { target: { value: '3' } });
+    const reopenedFrame = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Frame' });
+    await user.click(reopenedFrame);
+    const reopenedTimestamp = screen.getByRole<HTMLInputElement>('slider');
+    fireEvent.change(reopenedTimestamp, { target: { value: '3' } });
+    expect(reopenedFrame.checked).toBe(true);
+    expect(reopenedTimestamp.value).toBe('3');
     harness.failDownloads(undefined);
     decodeFrame.mockClear();
     await user.click(screen.getByRole('button', { name: 'Retry' }));

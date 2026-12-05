@@ -150,11 +150,8 @@ describe('WhatsApp popup-owned capture transfer', () => {
     const handle = await pending;
     expect(handle.descriptor.kind).toBe('photo');
     expect(handle.snapshot.blob.size).toBe(payload.length);
-    expect(
-      port.postMessage.mock.calls.every(([message]) =>
-        Either.isRight(decodeWhatsAppInbound(message))
-      )
-    ).toBe(true);
+    for (const [message] of port.postMessage.mock.calls)
+      expect(decodeWhatsAppInbound(message)).toMatchObject({ _tag: 'Right' });
 
     let resolveHistory: ((result: { saved: true }) => void) | undefined;
     getMockBrowser().runtime.sendMessage.mockReturnValueOnce(
