@@ -39,12 +39,14 @@ the new source and session state. Start a download before attempting the action
 once more and require the open or replace control to stay disabled.
 
 The worker proves the menu items were registered without a human. Updating an
-item that does not exist sets `lastError`, so `registered` means the
-`removeAll` then `create` sequence at startup succeeded:
+item that does not exist sets `lastError`, so both items answering `registered`
+means the startup `removeAll` then `create` sequence succeeded. An id that was
+never created, such as `gramgrab-missing`, answers `Cannot find menu item with
+id gramgrab-missing`, which shows the probe can fail:
 
 ```bash
 node $D eval "js/background.js" \
-  "new Promise(r=>chrome.contextMenus.update('gramgrab-open',{},()=>r(chrome.runtime.lastError?.message ?? 'registered')))"
+  "Promise.all(['gramgrab-open','gramgrab-fetch','gramgrab-missing'].map(id=>new Promise(r=>chrome.contextMenus.update(id,{},()=>r(id+': '+(chrome.runtime.lastError?.message ?? 'registered')))))).then(a=>a.join('; '))"
 ```
 
 Showing and choosing the items still needs a human checkpoint, because CDP does
