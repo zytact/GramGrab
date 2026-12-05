@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.2](https://github.com/zytact/GramGrab/compare/v4.11.1...v4.11.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* stop one CLI client breaking another's command, and close three more invariant gaps ([#444](https://github.com/zytact/GramGrab/issues/444)) ([e927c5a](https://github.com/zytact/GramGrab/commit/e927c5ac9740b890fba108927ca93136ab261cf8))
+
 ## [4.11.1](https://github.com/zytact/GramGrab/compare/v4.11.0...v4.11.1) (2026-11-28)
 
 
