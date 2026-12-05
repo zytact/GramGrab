@@ -1,4 +1,4 @@
-import { Effect, Either, Schema } from 'effect';
+import { Effect, Either, Fiber, Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
 import { protocolConfig } from '../instagram-protocol/config.ts';
@@ -176,6 +176,26 @@ describe('Watch request admission', () => {
     expect((await ledger()).attempts).toHaveLength(condition === 'person' ? 1 : 60);
     vi.setSystemTime(Date.now() + 60 * 60_000);
     expect(requestLedger.admitWatch(Date.now())).toMatchObject({ _tag: 'admit' });
+  });
+
+  it('releases an interrupted request so Watch work is not held behind it forever', async () => {
+    vi.useFakeTimers();
+    harness.setFetch(url =>
+      url.endsWith('/person') ? new Promise<Response>(() => undefined) : json({ ok: true })
+    );
+    await harness.loadWorker();
+    const { PersonRequests, InstagramRequests, ledgerOf } = await import('./requests.ts');
+
+    const person = Effect.runFork(
+      Effect.flatMap(InstagramRequests, requests =>
+        requests.fetch('https://www.instagram.com/person')
+      ).pipe(Effect.provide(PersonRequests()))
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ledgerOf('main').personBusy).toBe(true);
+    await Effect.runPromise(Fiber.interrupt(person));
+
+    expect(ledgerOf('main').personBusy).toBe(false);
   });
 
   it('never holds person-initiated requests behind Watch work', async () => {
