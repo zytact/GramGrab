@@ -520,7 +520,7 @@ describe('background dispatcher', () => {
       expect(result.results).toHaveLength(10);
     });
 
-    it('returns a correlated failure for each rejected browser download without exposing its cause', async () => {
+    it('returns a correlated failure for each rejected browser download with its diagnostic cause', async () => {
       fakeBrowserObj.fakeBrowser.downloads.download.mockRejectedValue(
         new Error('signed url token=secret')
       );
@@ -550,10 +550,12 @@ describe('background dispatcher', () => {
         expect.objectContaining({
           requestId: '00000000-0000-4000-8000-000000000001',
           status: 'failed',
-          failure: expect.objectContaining({ code: 'DOWNLOAD_UNEXPECTED_FAILURE' }),
+          failure: expect.objectContaining({
+            code: 'DOWNLOAD_UNEXPECTED_FAILURE',
+            cause: expect.objectContaining({ message: 'signed url token=secret' }),
+          }),
         }),
       ]);
-      expect(JSON.stringify(result.results[0]?.failure)).toContain('signed url token=secret');
     });
 
     const historyOperations = [0, 1].map(index => ({

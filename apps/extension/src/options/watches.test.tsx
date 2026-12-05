@@ -631,14 +631,23 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     harness.failDownloads(new Error('network failure'));
     await user.click(screen.getByRole('button', { name: 'Download selected (1)' }));
     await screen.findByRole('button', { name: 'Retry' });
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select inbox item' })[1]!);
+    await user.click(screen.getByRole('button', { name: 'Edit before download' }));
+    const reopenedFrame = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Frame' });
+    await user.click(reopenedFrame);
+    const reopenedTimestamp = screen.getByRole<HTMLInputElement>('slider');
+    fireEvent.change(reopenedTimestamp, { target: { value: '3' } });
+    expect(reopenedFrame.checked).toBe(true);
+    expect(reopenedTimestamp.value).toBe('3');
     harness.failDownloads(undefined);
+    decodeFrame.mockClear();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(harness.downloads).toHaveLength(1));
     const history = await harness.send<MessageResponse<'GET_DOWNLOAD_HISTORY'>>({
       type: 'GET_DOWNLOAD_HISTORY',
     });
     expect(history.entries).toMatchObject([{ exportMode: 'frame', frameTimestampSeconds: 8 }]);
-    expect(decodeFrame.mock.calls.some(([second]) => second === 8)).toBe(true);
+    expect(decodeFrame.mock.calls.map(([second]) => second)).toEqual([8]);
     expect(harness.browser.tabs.create).not.toHaveBeenCalled();
   });
 

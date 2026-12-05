@@ -2,7 +2,7 @@ import { cp, mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect, Either, Layer } from 'effect';
-import { describe, expect, it } from 'vite-plus/test';
+import { assert, describe, expect, it } from 'vite-plus/test';
 import {
   FileSystemError,
   FixtureFileSystem,
@@ -46,8 +46,7 @@ describe('IG fixture sanitizer workflow', () => {
     const { paths } = await makeWorkspace();
     await copyBatch(paths.raw);
     const missing = FIXTURE_FILENAMES[0];
-    expect(missing).toBeDefined();
-    if (!missing) return;
+    assert(missing);
     const { rm } = await import('node:fs/promises');
     await rm(join(paths.raw, missing));
     await mkdir(paths.staging);
@@ -73,8 +72,7 @@ describe('IG fixture sanitizer workflow', () => {
     );
 
     const result = await run(paths, false);
-    expect(Either.isLeft(result)).toBe(true);
-    if (!Either.isLeft(result) || result.left._tag !== 'BatchValidationError') return;
+    assert(Either.isLeft(result) && result.left._tag === 'BatchValidationError');
     expect(result.left.diagnostics.length).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(result.left.diagnostics)).not.toContain(
       'synthetic-secret-that-must-not-appear'

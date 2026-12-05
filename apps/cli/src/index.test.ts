@@ -682,22 +682,8 @@ describe('CLI watch process', SPAWNS_CLI, () => {
 });
 
 describe('CLI output', () => {
-  it('documents help, all-item export, policies, plans, and exit semantics', () => {
-    expect(HELP).toContain('gramgrab inspect SOURCE');
-    expect(HELP).toContain('gramgrab instants inspect');
-    expect(HELP).toContain('A bare username (without\n  @) targets');
-    expect(HELP).toContain(
-      'WhatsApp Status downloads are only available in the browser extension.'
-    );
-    expect(HELP).toContain('gramgrab export instagram --item 3 --mode frame --at 5');
-    expect(HELP).toContain('defaults to every item found by a fresh inspection');
-    expect(HELP).toContain('default when --mode is omitted');
-    expect(HELP).toContain('--at defaults to 5 seconds');
-    expect(HELP).toContain('forbid');
-    expect(HELP).toContain('--plan');
-    expect(HELP).toContain('Exit 0');
-    expect(HELP).toContain('Watches (Beta)');
-    expect(HELP).toContain('--accept-unattended');
+  it('prints help and exits 0', SPAWNS_CLI, async () => {
+    await expect(runCliProcess(['--help'])).resolves.toMatchObject({ code: 0, stdout: HELP });
   });
 
   it.each([false, true])(

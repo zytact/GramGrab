@@ -42,8 +42,6 @@ import { update, versionSkewHint } from './update.ts';
 import { updateNotice } from './update-notice.ts';
 import { parseWatchArguments } from './watch.ts';
 
-export { decodeEvent, decodeRequest, PROTOCOL_VERSION } from '@gramgrab/protocol';
-
 export class IpcUnavailableError extends Error {
   readonly code = 'IPC_UNAVAILABLE';
 

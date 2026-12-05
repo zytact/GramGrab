@@ -124,8 +124,6 @@ describe('integration: user-facing flows', () => {
   // ── Flow 4: Fallback preview, GET_PREVIEW_URL triggered on img error ───────
 
   it('fetches fallback preview URL when image fails to load and updates the img src', async () => {
-    const PREVIEW_DATA_URL = 'data:image/png;base64,abc==';
-
     setMockMessageHandler('FETCH_MEDIA', () => ({
       media: [
         { url: 'https://cdn.instagram.com/image.jpg', type: 'image', filenameHint: 'post_abc' },
@@ -159,8 +157,6 @@ describe('integration: user-facing flows', () => {
       const updatedImg = screen.getByAltText('Preview') as HTMLImageElement;
       expect(updatedImg.src).toMatch(/^data:image\/png;base64,/);
     });
-
-    void PREVIEW_DATA_URL; // suppress lint
   });
 
   it('shows a placeholder for a failed video preview without fetching a fallback', async () => {
