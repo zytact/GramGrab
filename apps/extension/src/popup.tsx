@@ -933,6 +933,34 @@ export default function Popup() {
     onVideoMetadata: setFrameDuration,
     onIntrinsicDimensions: handleIntrinsicDimensions,
   };
+  const refetchSourceButton = canRefetchSource && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={() => void refetchAndRetry()}
+      disabled={isBusy}
+    >
+      {acquisition === 'instants' ? 'Refresh feed and retry' : 'Fetch source again'}
+    </button>
+  );
+  const openInstagramButton = canOpenInstagram && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
+    >
+      Open in Instagram
+    </button>
+  );
+  const copyDiagnosticsButton = canCopyDiagnostics && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={event => previewDiagnostics(event.currentTarget)}
+    >
+      Copy diagnostics
+    </button>
+  );
 
   return (
     <div className={`container${workspaceMode ? ' workspace-container' : ''}`}>
@@ -1033,36 +1061,9 @@ export default function Popup() {
                         <strong>{FAILURE_PRESENTATION[sourceFailure.code].title}</strong>
                         <span>{FAILURE_PRESENTATION[sourceFailure.code].explanation}</span>
                         <code>{sourceFailure.code}</code>
-                        {canRefetchSource && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={() => void refetchAndRetry()}
-                            disabled={isBusy}
-                          >
-                            {acquisition === 'instants'
-                              ? 'Refresh feed and retry'
-                              : 'Fetch source again'}
-                          </button>
-                        )}
-                        {canOpenInstagram && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
-                          >
-                            Open in Instagram
-                          </button>
-                        )}
-                        {canCopyDiagnostics && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={event => previewDiagnostics(event.currentTarget)}
-                          >
-                            Copy diagnostics
-                          </button>
-                        )}
+                        {refetchSourceButton}
+                        {openInstagramButton}
+                        {copyDiagnosticsButton}
                       </section>
                     )}
                   </div>
@@ -1122,27 +1123,8 @@ export default function Popup() {
                               Retry {downloadAttempt.retryable.length} failed
                             </button>
                           )}
-                          {canRefetchSource && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void refetchAndRetry()}
-                              disabled={isBusy}
-                            >
-                              {acquisition === 'instants'
-                                ? 'Refresh feed and retry'
-                                : 'Fetch source again'}
-                            </button>
-                          )}
-                          {canOpenInstagram && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
-                            >
-                              Open in Instagram
-                            </button>
-                          )}
+                          {refetchSourceButton}
+                          {openInstagramButton}
                           {canReloadWorkspace && (
                             <button
                               type="button"
@@ -1152,15 +1134,7 @@ export default function Popup() {
                               Reload workspace
                             </button>
                           )}
-                          {canCopyDiagnostics && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={event => previewDiagnostics(event.currentTarget)}
-                            >
-                              Copy diagnostics
-                            </button>
-                          )}
+                          {copyDiagnosticsButton}
                           {canDownloadOriginal && (
                             <button
                               type="button"
