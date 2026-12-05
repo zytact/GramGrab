@@ -163,10 +163,17 @@ export class ValidationFailure extends Schema.TaggedClass<ValidationFailure>()(
  * Describes an arbitrary thrown value as a ValidationFailure. `message` is non-empty, so
  * constructing one directly from `Error.message` can throw where the throw site cannot recover.
  */
+/** A thrown value as text, or empty when it refuses to become a string. */
+export function describeCause(cause: unknown): string {
+  try {
+    return String(cause instanceof Error ? cause.message : cause);
+  } catch {
+    return '';
+  }
+}
+
 export const validationFailureFrom = (cause: unknown): ValidationFailure =>
-  ValidationFailure.make({
-    message: (cause instanceof Error ? cause.message : String(cause)) || 'Command failed.',
-  });
+  ValidationFailure.make({ message: describeCause(cause) || 'Command failed.' });
 
 export class CommandFailure extends Schema.TaggedClass<CommandFailure>()('CommandFailure', {
   failure: OperationFailure,

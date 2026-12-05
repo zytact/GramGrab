@@ -1,6 +1,7 @@
-import { Schema } from 'effect';
+import { FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test';
 import { getMockBrowser } from './test/setup.ts';
+import { thrownValue } from './test/thrown-value.ts';
 import {
   CancelRequest,
   Event,
@@ -9,6 +10,7 @@ import {
   Rejected,
   Request,
   RequestId,
+  ValidationFailure,
   validationFailureFrom,
 } from '@gramgrab/protocol';
 import {
@@ -97,6 +99,14 @@ describe('validationFailureFrom', () => {
     [{ nope: true }, '[object Object]'],
   ])('describes %o as a non-empty message', (cause, message) => {
     expect(validationFailureFrom(cause)).toMatchObject({ _tag: 'ValidationFailure', message });
+  });
+
+  it('describes any thrown value, including one that refuses to become a string', () => {
+    fc.assert(
+      fc.property(thrownValue, cause => {
+        expect(Schema.is(ValidationFailure)(validationFailureFrom(cause))).toBe(true);
+      })
+    );
   });
 });
 
