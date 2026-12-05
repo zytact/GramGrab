@@ -108,25 +108,28 @@ describe('download history origin migration', () => {
     ]);
   });
 
-  it('rejects WhatsApp receipts with any extra field while reading History', async () => {
-    vi.mocked(getMockBrowser().storage.get).mockResolvedValue({
-      'download-history': {
-        version: 4,
-        entries: [
-          {
-            source: 'whatsapp',
-            mediaKind: 'video',
-            timestamp: 1,
-            savedFilename: 'whatsapp-visible-status-20260101T000000Z.mp4',
-            outcome: 'accepted',
-            captureId: 'must-not-persist',
-          },
-        ],
-      },
-    });
+  it.each([{ captureId: 'must-not-persist' }, { savedFilename: 'Status from a contact.mp4' }])(
+    'rejects a WhatsApp receipt that could name someone while reading History',
+    async change => {
+      vi.mocked(getMockBrowser().storage.get).mockResolvedValue({
+        'download-history': {
+          version: 4,
+          entries: [
+            {
+              source: 'whatsapp',
+              mediaKind: 'video',
+              timestamp: 1,
+              savedFilename: 'whatsapp-visible-status-20260101T000000Z.mp4',
+              outcome: 'accepted',
+              ...change,
+            },
+          ],
+        },
+      });
 
-    await expect(getHistory()).resolves.toEqual({ kind: 'ok', entries: [], repaired: true });
-  });
+      await expect(getHistory()).resolves.toEqual({ kind: 'ok', entries: [], repaired: true });
+    }
+  );
 
   it.each([2, 3, 4])('decodes export settings in version %i History', async version => {
     const origin =

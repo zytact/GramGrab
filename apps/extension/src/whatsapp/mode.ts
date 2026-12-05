@@ -1,3 +1,6 @@
+import { frameFilename } from '../frame-export/timestamp.ts';
+import { extensionForWhatsAppMime, type WhatsAppMimeType } from './limits.ts';
+
 export type WhatsAppExportItem = {
   readonly kind: 'photo' | 'video';
   readonly edited: boolean;
@@ -20,6 +23,21 @@ export type WhatsAppExportSelection =
 export const DIRECT_EXPORT: WhatsAppExportChoice = { mode: 'direct' };
 export const SILENT_EXPORT: WhatsAppExportChoice = { mode: 'silent' };
 
+/**
+ * Every filename a WhatsApp export can save: a timestamp and nothing a person could be named by,
+ * with the suffix and extension its export mode adds.
+ */
+export const NAME_FREE_FILENAME =
+  /^whatsapp-visible-status-\d{8}T\d{6}Z(?:-muted|_frame_\d{2,}-\d{2})?\.(?:jpg|png|webp|mp4)$/u;
+
+export function nameFreeFilename(capturedAt: number, mimeType: WhatsAppMimeType): string {
+  const stamp = new Date(capturedAt)
+    .toISOString()
+    .replace(/[-:]/gu, '')
+    .replace(/\.\d{3}Z$/u, 'Z');
+  return `whatsapp-visible-status-${stamp}.${extensionForWhatsAppMime(mimeType)}`;
+}
+
 function splitExtension(filename: string): readonly [stem: string, extension: string] {
   const extensionIndex = filename.lastIndexOf('.');
   if (extensionIndex <= 0) return [filename, ''];
@@ -38,8 +56,7 @@ function jpegFilename(filename: string): string {
 export function whatsappExportSelection(
   item: WhatsAppExportItem,
   choice: WhatsAppExportChoice,
-  directFilename: string,
-  frameFilename: string
+  directFilename: string
 ): WhatsAppExportSelection {
   if (item.kind === 'photo')
     return {
@@ -50,7 +67,7 @@ export function whatsappExportSelection(
     case 'frame':
       return {
         mode: 'frame',
-        filename: frameFilename,
+        filename: frameFilename(splitExtension(directFilename)[0], choice.timestampSeconds),
         frameTimestampSeconds: choice.timestampSeconds,
       };
     case 'silent':

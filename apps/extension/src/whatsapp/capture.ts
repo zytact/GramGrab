@@ -31,10 +31,10 @@ import {
   WHATSAPP_PROTOCOL_VERSION,
   WHATSAPP_RETENTION_MS,
   WHATSAPP_TRANSFER_TIMEOUT_MS,
-  extensionForWhatsAppMime,
   isWhatsAppWebUrl,
 } from './limits.ts';
 import { decodeCanonicalBase64 } from './base64.ts';
+import { nameFreeFilename } from './mode.ts';
 import { makeWhatsAppCaptureSnapshot, WhatsAppCaptureSnapshot } from './snapshot.ts';
 
 export type WhatsAppCaptureFailureReason =
@@ -104,14 +104,6 @@ function removePortListener<T>(
   callback: T
 ): void {
   event.removeListener?.(callback);
-}
-
-function nameFreeFilename(descriptor: WhatsAppCaptureDescriptor): string {
-  const stamp = new Date(descriptor.capturedAt)
-    .toISOString()
-    .replace(/[-:]/gu, '')
-    .replace(/\.\d{3}Z$/u, 'Z');
-  return `whatsapp-visible-status-${stamp}.${extensionForWhatsAppMime(descriptor.mimeType)}`;
 }
 
 function activeTabFrom(tabs: readonly { id?: number; url?: string }[]): ActiveTab | undefined {
@@ -515,7 +507,7 @@ class WhatsAppCaptureSession {
     const handle: WhatsAppCaptureHandle = {
       descriptor,
       snapshot,
-      filename: nameFreeFilename(descriptor),
+      filename: nameFreeFilename(descriptor.capturedAt, descriptor.mimeType),
       download: () => this.#download(handle),
       release: () => this.release(),
     };
