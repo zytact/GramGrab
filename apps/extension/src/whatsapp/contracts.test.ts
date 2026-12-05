@@ -11,7 +11,11 @@ import {
   createWhatsAppCaptureId,
   type WhatsAppCaptureDescriptor,
 } from './contracts.ts';
-import { canonicalBase64ChunkLength, decodeCanonicalBase64 } from './base64.ts';
+import {
+  canonicalBase64ChunkLength,
+  decodeCanonicalBase64,
+  encodeBase64 as encodeChunk,
+} from './base64.ts';
 import {
   WHATSAPP_MAX_CHUNK_BYTES,
   WHATSAPP_MAX_CHUNKS,
@@ -26,6 +30,25 @@ import {
 } from './limits.ts';
 
 const encodeBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+
+function withLenientPlatformBase64(run: () => void): void {
+  Object.defineProperty(Uint8Array, 'fromBase64', {
+    configurable: true,
+    value: (value: string) => new Uint8Array(Buffer.from(value, 'base64')),
+  });
+  Object.defineProperty(Uint8Array.prototype, 'toBase64', {
+    configurable: true,
+    value(this: Uint8Array) {
+      return encodeBase64(this);
+    },
+  });
+  try {
+    run();
+  } finally {
+    Reflect.deleteProperty(Uint8Array, 'fromBase64');
+    Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+  }
+}
 
 describe('WhatsApp capture contracts', () => {
   const operationId = createOperationId();
@@ -167,6 +190,22 @@ describe('WhatsApp capture contracts', () => {
       fc.property(respelled, payload => {
         const bytes = decodeCanonicalBase64(payload);
         if (bytes) expect(encodeBase64(bytes)).toBe(payload);
+      })
+    );
+  });
+
+  it('hands a platform base64 decoder only the canonical spelling of each chunk', () => {
+    const payloads = fc.oneof(
+      fc.uint8Array({ minLength: 1, maxLength: 64 }).map(encodeBase64),
+      fc.string({ maxLength: 64 })
+    );
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 1, maxLength: 64 }), payloads, (bytes, payload) => {
+        const fallback = decodeCanonicalBase64(payload);
+        withLenientPlatformBase64(() => {
+          expect(encodeChunk(bytes)).toBe(encodeBase64(bytes));
+          expect(decodeCanonicalBase64(payload)).toEqual(fallback);
+        });
       })
     );
   });
