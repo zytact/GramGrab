@@ -1,6 +1,10 @@
 import { Effect, FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
-import { normalizeInstantItems, normalizeReelsMediaItems } from './normalize.ts';
+import {
+  normalizeInstantItems,
+  normalizeProfilePicture,
+  normalizeReelsMediaItems,
+} from './normalize.ts';
 import { ReelsMediaResponseSchema } from '../effect/schemas.ts';
 import storyFixture from '../effect/__fixtures__/story.json';
 
@@ -73,6 +77,22 @@ describe('normalizeInstantItems', () => {
         const [media] = Effect.runSync(normalizeInstantItems([instantPhoto(name)]));
         expect(media?.creatorUsername).toMatch(/^[a-z0-9][a-z0-9._]{0,29}$/u);
         expect(media?.filenameHint).toMatch(/^[a-z0-9]/u);
+      })
+    );
+  });
+});
+
+describe('normalizeProfilePicture', () => {
+  it('names each Avatar by its picture, so a receipt matches only the picture it saved', () => {
+    const pictureId = fc.stringMatching(/^[0-9A-Za-z_:-]{1,24}$/u);
+    fc.assert(
+      fc.property(pictureId, pictureId, (saved, current) => {
+        const avatar = (id: string) =>
+          normalizeProfilePicture(
+            { pictureId: id, hdPictureUrl: 'https://cdn.instagram.com/avatar.jpg' },
+            'instagram'
+          ).mediaId;
+        expect(avatar(saved) === avatar(current)).toBe(saved === current);
       })
     );
   });

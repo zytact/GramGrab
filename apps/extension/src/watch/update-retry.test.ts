@@ -24,17 +24,19 @@ afterEach(() => {
   globalThis.browser = savedBrowser;
 });
 
+const problem = fc.option(fc.constantFrom(...ANSWER_PROBLEMS, ...OTHER_PROBLEMS), {
+  nil: undefined,
+});
+
 const watchShape = fc.record({
   viewerId: fc.constantFrom(...VIEWER_IDS),
   enabled: fc.boolean(),
-  problems: fc.record(
-    Object.fromEntries(
-      WATCH_KINDS.map(kind => [
-        kind,
-        fc.option(fc.constantFrom(...ANSWER_PROBLEMS, ...OTHER_PROBLEMS), { nil: undefined }),
-      ])
-    ) as Record<WatchKind, fc.Arbitrary<FailureCode | undefined>>
-  ),
+  problems: fc.record({
+    posts: problem,
+    stories: problem,
+    instants: problem,
+    avatar: problem,
+  } satisfies Record<WatchKind, fc.Arbitrary<FailureCode | undefined>>),
   kinds: fc.subarray([...WATCH_KINDS], { minLength: 1 }),
 });
 const earlierRetry = fc.record({

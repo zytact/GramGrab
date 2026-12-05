@@ -15,10 +15,10 @@ import {
 } from './contracts.ts';
 
 const crop = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
+const isCrop = Schema.is(CropSchema);
 
 describe('crop', () => {
   it('accepts only a rectangle inside the frame', () => {
-    const isCrop = Schema.is(CropSchema);
     expect(isCrop(crop)).toBe(true);
     expect(isCrop({ ...crop, x: 0.8 })).toBe(false);
     expect(isCrop({ ...crop, width: 0 })).toBe(false);
@@ -94,7 +94,6 @@ describe('crop', () => {
   });
 
   it('never hands back a crop the schema rejects, even where floating point overshoots an edge', () => {
-    const isCrop = Schema.is(CropSchema);
     const portraitOnNearSquare = fitAspect(FULL_FRAME, 4 / 5, 1.1616253976531445);
     const lockedCornerDrag = resizeCrop(
       { x: 0, y: 0.614973562024376, width: 1, height: 0.31640625 },
@@ -108,7 +107,6 @@ describe('crop', () => {
   });
 });
 
-const isCrop = Schema.is(CropSchema);
 const span = fc
   .double({ min: 0, max: 0.95, noNaN: true })
   .chain(start =>

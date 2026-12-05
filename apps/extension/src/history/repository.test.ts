@@ -319,13 +319,13 @@ describe('download history repair properties', () => {
   );
   const stored = fc.array(
     fc.oneof(
-      instagramEntry.map(entry => ({ entry, kept: true })),
-      whatsappReceipt.map(entry => ({ entry, kept: true })),
+      instagramEntry.map(entry => ({ entry, sound: true })),
+      whatsappReceipt.map(entry => ({ entry, sound: true })),
       fc.tuple(instagramEntry, fc.nat(), oddValue).map(([entry, at, value]) => {
         const fields = Object.keys(entry);
-        return { entry: { ...entry, [fields[at % fields.length]!]: value }, kept: false };
+        return { entry: { ...entry, [fields[at % fields.length]!]: value }, sound: false };
       }),
-      fc.anything().map(entry => ({ entry, kept: false }))
+      fc.anything().map(entry => ({ entry, sound: false }))
     ),
     { maxLength: 12 }
   );
@@ -341,7 +341,7 @@ describe('download history repair properties', () => {
         });
         const history = await getHistory();
         if (history.kind !== 'ok') throw new Error(`Unexpected ${history.kind} history`);
-        const sound = slots.filter(slot => slot.kept).map(slot => slot.entry);
+        const sound = slots.filter(slot => slot.sound).map(slot => slot.entry);
         const kept = history.entries.filter(entry =>
           sound.some(candidate => JSON.stringify(candidate) === JSON.stringify(entry))
         );

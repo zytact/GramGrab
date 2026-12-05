@@ -339,7 +339,8 @@ describe('native host client isolation', () => {
     const decoder = new FrameDecoder();
     const received: unknown[] = [];
     vi.spyOn(socket, 'write').mockImplementation((chunk: Uint8Array | string) => {
-      if (typeof chunk !== 'string') received.push(...decoder.push(chunk).map(decodeJsonFrame));
+      const bytes = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk;
+      received.push(...decoder.push(bytes).map(decodeJsonFrame));
       return true;
     });
     return { socket, received, expected: [] as unknown[], open: true };
