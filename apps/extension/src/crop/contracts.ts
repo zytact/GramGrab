@@ -25,26 +25,29 @@ export interface AspectLock {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * A crop that keeps the whole frame is no crop, so it is dropped rather than stored. Selector
- * arithmetic can drift a hair past an edge, which the schema rejects, so the rest is clamped.
+ * Pulls a rectangle that floating point left a hair past an edge back inside the frame, so every
+ * helper here returns a value the schema accepts.
  */
-export function normalizeCrop(crop: Crop): Crop | undefined {
-  if (crop.width >= 0.999 && crop.height >= 0.999) return undefined;
-  const x = clamp(crop.x, 0, 1);
-  const y = clamp(crop.y, 0, 1);
-  return { x, y, width: Math.min(crop.width, 1 - x), height: Math.min(crop.height, 1 - y) };
+function insideFrame({ x, y, width, height }: Crop): Crop {
+  const left = clamp(x, 0, 1);
+  const top = clamp(y, 0, 1);
+  return { x: left, y: top, width: Math.min(width, 1 - left), height: Math.min(height, 1 - top) };
 }
 
-/**
- * The same region after the frame turns a quarter clockwise, which keeps a crop on its subject.
- * `x` is clamped because floating point can land a hair below zero for a crop on the bottom edge.
- */
-export const rotateCropClockwise = (crop: Crop): Crop => ({
-  x: Math.max(0, 1 - crop.y - crop.height),
-  y: crop.x,
-  width: crop.height,
-  height: crop.width,
-});
+/** A crop that keeps the whole frame is no crop, so it is dropped rather than stored. */
+export function normalizeCrop(crop: Crop): Crop | undefined {
+  if (crop.width >= 0.999 && crop.height >= 0.999) return undefined;
+  return insideFrame(crop);
+}
+
+/** The same region after the frame turns a quarter clockwise, which keeps a crop on its subject. */
+export const rotateCropClockwise = (crop: Crop): Crop =>
+  insideFrame({
+    x: 1 - crop.y - crop.height,
+    y: crop.x,
+    width: crop.height,
+    height: crop.width,
+  });
 
 /** The crop in whole pixels of a `width` by `height` frame, never empty and never outside it. */
 export function cropPixels(crop: Crop, width: number, height: number) {
@@ -72,12 +75,12 @@ export const moveCrop = (crop: Crop, dx: number, dy: number): Crop => ({
 export function fitAspect(crop: Crop, aspect: number, frameRatio: number): Crop {
   const width = Math.min(1, aspect / frameRatio);
   const height = (width * frameRatio) / aspect;
-  return {
+  return insideFrame({
     x: clamp(crop.x + crop.width / 2 - width / 2, 0, 1 - width),
     y: clamp(crop.y + crop.height / 2 - height / 2, 0, 1 - height),
     width,
     height,
-  };
+  });
 }
 
 /**
@@ -103,12 +106,12 @@ export function resizeCrop(
     width = Math.min(Math.max(width, height / heightPerWidth), roomX, roomY / heightPerWidth);
     height = width * heightPerWidth;
   }
-  return {
+  return insideFrame({
     x: west ? anchorX - width : anchorX,
     y: north ? anchorY - height : anchorY,
     width,
     height,
-  };
+  });
 }
 
 const KEY_STEP = 0.01;
