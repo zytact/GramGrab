@@ -38,8 +38,17 @@ old source. Repeat and choose Replace; the same workspace target reloads with
 the new source and session state. Start a download before attempting the action
 once more and require the open or replace control to stay disabled.
 
-Browser context menus need a human checkpoint because CDP does not expose the
-native menu. Check these paths in the dedicated browser:
+The worker proves the menu items were registered without a human. Updating an
+item that does not exist sets `lastError`, so `registered` means the
+`removeAll` then `create` sequence at startup succeeded:
+
+```bash
+node $D eval "js/background.js" \
+  "new Promise(r=>chrome.contextMenus.update('gramgrab-open',{},()=>r(chrome.runtime.lastError?.message ?? 'registered')))"
+```
+
+Showing and choosing the items still needs a human checkpoint, because CDP does
+not expose the native menu. Check these paths in the dedicated browser:
 
 1. Right-click a supported Instagram page. The GramGrab submenu has `Open in
    GramGrab` and `Fetch with GramGrab`.
