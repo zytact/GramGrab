@@ -1,4 +1,4 @@
-import { Either, Schema } from 'effect';
+import { Either, FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { createOperationId, createRequestId } from '../download/contracts.ts';
 import {
@@ -11,7 +11,7 @@ import {
   createWhatsAppCaptureId,
   type WhatsAppCaptureDescriptor,
 } from './contracts.ts';
-import { decodeCanonicalBase64 } from './base64.ts';
+import { canonicalBase64ChunkLength, decodeCanonicalBase64 } from './base64.ts';
 import {
   WHATSAPP_MAX_CHUNK_BYTES,
   WHATSAPP_MAX_CHUNKS,
@@ -140,6 +140,35 @@ describe('WhatsApp capture contracts', () => {
     ).toBeUndefined();
     const fullChunk = encodeBase64(new Uint8Array(WHATSAPP_MAX_CHUNK_BYTES));
     expect(decodeCanonicalBase64(fullChunk)?.length).toBe(WHATSAPP_MAX_CHUNK_BYTES);
+  });
+
+  it('decodes every chunk it encodes back to the same bytes and length', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 1, maxLength: 1024 }), bytes => {
+        const payload = encodeBase64(bytes);
+        expect(canonicalBase64ChunkLength(payload)).toBe(bytes.length);
+        expect(decodeCanonicalBase64(payload)).toEqual(bytes);
+      })
+    );
+  });
+
+  it('accepts a payload only in the one base64 spelling of its bytes', () => {
+    const symbol = fc.constantFrom(
+      ...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=-_ '.split('')
+    );
+    const respelled = fc
+      .tuple(fc.uint8Array({ minLength: 1, maxLength: 64 }), fc.nat(), symbol)
+      .map(([bytes, at, replacement]) => {
+        const payload = encodeBase64(bytes);
+        const index = at % payload.length;
+        return `${payload.slice(0, index)}${replacement}${payload.slice(index + 1)}`;
+      });
+    fc.assert(
+      fc.property(respelled, payload => {
+        const bytes = decodeCanonicalBase64(payload);
+        if (bytes) expect(encodeBase64(bytes)).toBe(payload);
+      })
+    );
   });
 
   it('rejects zero-length and malformed chunk envelopes before bytes are retained', () => {

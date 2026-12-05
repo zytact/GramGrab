@@ -1,5 +1,9 @@
+import { FastCheck as fc, Option } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { FrameExport } from '@gramgrab/protocol';
+import { nameFreeFilename } from '../whatsapp/filename.ts';
+import { WHATSAPP_PHOTO_MIME_TYPES } from '../whatsapp/limits.ts';
+import { protocolHistoryEntry } from './protocol.ts';
 import { getMockBrowser, resetBrowserMocks } from '../test/setup.ts';
 import {
   appendHistory,
@@ -8,7 +12,12 @@ import {
   getHistory,
   removeHistoryEntries,
 } from './repository.ts';
-import { WhatsAppHistoryReceipt, type DownloadHistoryEntry } from './contracts.ts';
+import {
+  isWhatsAppHistoryReceipt,
+  WhatsAppHistoryReceipt,
+  type DownloadHistoryEntry,
+  type HistoryEntry,
+} from './contracts.ts';
 
 describe('download history origin migration', () => {
   beforeEach(resetBrowserMocks);
@@ -249,5 +258,100 @@ describe('batched history writes', () => {
       expect.objectContaining({ id: 'b' }),
     ]);
     expect(vi.mocked(getMockBrowser().storage.set).mock.calls).toHaveLength(1);
+  });
+});
+
+describe('download history repair properties', () => {
+  beforeEach(resetBrowserMocks);
+
+  const exportMode = fc.oneof(
+    fc.record({ exportMode: fc.constantFrom('direct', 'silent') }),
+    fc.record({ exportMode: fc.constant('frame'), frameTimestampSeconds: fc.nat({ max: 600 }) }),
+    fc.record({})
+  );
+  const instagramEntry = fc
+    .tuple(
+      fc.record({
+        id: fc.uuid(),
+        origin: fc.oneof(
+          fc.constant({ kind: 'instants' as const }),
+          fc.stringMatching(/^[A-Za-z0-9_-]{1,11}$/u).map(code => ({
+            kind: 'source' as const,
+            sourceUrl: `https://www.instagram.com/p/${code}/`,
+            sourceKind: 'post' as const,
+          })),
+          fc.constant({
+            kind: 'source' as const,
+            sourceUrl: 'https://www.instagram.com/instagram/',
+            sourceKind: 'profile' as const,
+          })
+        ),
+        itemIndex: fc.nat({ max: 20 }),
+        mediaType: fc.constantFrom('image' as const, 'video' as const),
+        filenameHint: fc.string({ minLength: 1, maxLength: 20 }),
+        downloadedAt: fc.oneof(fc.constant(0), fc.nat()),
+        outcome: fc.constant('accepted' as const),
+      }),
+      fc.record(
+        {
+          mediaId: fc.string({ minLength: 1, maxLength: 12 }),
+          rotation: fc.constantFrom(90, 180, 270),
+          crop: fc.constant({ x: 0.1, y: 0.2, width: 0.5, height: 0.5 }),
+          recovery: fc.constantFrom('original', 'reencode'),
+        },
+        { requiredKeys: [] }
+      ),
+      exportMode
+    )
+    .map(([required, optional, mode]) => ({ ...required, ...optional, ...mode }));
+  const whatsappReceipt = fc
+    .tuple(fc.nat(), fc.constantFrom(...WHATSAPP_PHOTO_MIME_TYPES))
+    .map(([timestamp, mimeType]) => ({
+      source: 'whatsapp' as const,
+      mediaKind: 'photo' as const,
+      timestamp,
+      savedFilename: nameFreeFilename(timestamp, mimeType),
+      outcome: 'accepted' as const,
+    }));
+  const oddValue = fc.oneof(
+    fc.constantFrom('', -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, null, 'frame', 45),
+    fc.anything()
+  );
+  const stored = fc.array(
+    fc.oneof(
+      instagramEntry.map(entry => ({ entry, sound: true })),
+      whatsappReceipt.map(entry => ({ entry, sound: true })),
+      fc.tuple(instagramEntry, fc.nat(), oddValue).map(([entry, at, value]) => {
+        const fields = Object.keys(entry);
+        return { entry: { ...entry, [fields[at % fields.length]!]: value }, sound: false };
+      }),
+      fc.anything().map(entry => ({ entry, sound: false }))
+    ),
+    { maxLength: 12 }
+  );
+
+  const listable = (entry: HistoryEntry) =>
+    isWhatsAppHistoryReceipt(entry) || Option.isSome(protocolHistoryEntry(entry));
+
+  it('keeps every sound entry, in order, and lists only entries the CLI can read', async () => {
+    await fc.assert(
+      fc.asyncProperty(stored, async slots => {
+        vi.mocked(getMockBrowser().storage.get).mockResolvedValueOnce({
+          'download-history': { version: 4, entries: slots.map(slot => slot.entry) },
+        });
+        const history = await getHistory();
+        if (history.kind !== 'ok') throw new Error(`Unexpected ${history.kind} history`);
+        const sound = slots.filter(slot => slot.sound).map(slot => slot.entry);
+        const kept = history.entries.filter(entry =>
+          sound.some(candidate => JSON.stringify(candidate) === JSON.stringify(entry))
+        );
+
+        expect(history.entries.filter(entry => !listable(entry))).toEqual([]);
+        expect(kept.map(entry => JSON.stringify(entry))).toEqual(
+          sound.map(entry => JSON.stringify(entry))
+        );
+        expect(history.repaired).toBe(history.entries.length !== slots.length);
+      })
+    );
   });
 });

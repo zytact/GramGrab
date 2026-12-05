@@ -1,3 +1,4 @@
+import { describeCause } from '@gramgrab/protocol';
 import {
   OperationFailure,
   diagnosticCause,
@@ -114,8 +115,7 @@ export function normalizeBrowserDownloadFailure(
   cause: unknown,
   platform: 'instagram' | 'whatsapp' = 'instagram'
 ): OperationFailure {
-  const message =
-    cause instanceof Error ? cause.message.toLowerCase() : String(cause).toLowerCase();
+  const message = describeCause(cause).toLowerCase();
   const code = /permission|denied|blocked|not allowed/.test(message)
     ? 'BROWSER_DOWNLOAD_BLOCKED'
     : /network|connection|server/.test(message)

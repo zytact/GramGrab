@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import {
+  describeCause,
   FAILURE_CODES,
   FailureCodeSchema,
   WatchKind as WatchKindSchema,
@@ -353,7 +354,7 @@ export function diagnosticCause(cause: unknown): DiagnosticCause {
       message: cause.message,
       ...(cause.stack ? { stack: cause.stack } : {}),
     });
-  return DiagnosticCause.make({ message: String(cause) });
+  return DiagnosticCause.make({ message: describeCause(cause) });
 }
 
 export function isWhatsAppCommonFailureCode(

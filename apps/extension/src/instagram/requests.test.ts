@@ -1,4 +1,4 @@
-import { Effect, Either, Fiber, Schema } from 'effect';
+import { Effect, Either, FastCheck as fc, Fiber, Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
 import { protocolConfig } from '../instagram-protocol/config.ts';
@@ -336,5 +336,55 @@ describe('Watch request admission', () => {
     if (Either.isLeft(deferred) && deferred.left._tag === 'WatchRequestDeferred')
       expect(deferred.left.until).toBeGreaterThan(Date.now() + 59 * 60_000);
     expect((await ledger()).attempts).toHaveLength(60);
+  });
+});
+
+describe('Watch request pause', () => {
+  const SIX_HOURS = 6 * 60 * 60_000;
+  const status = fc.constantFrom(200, 204, 404, 429, 500, 'failed' as const);
+  const lasted = fc.nat({ max: 2 * 60 * 60_000 });
+  const attempt = fc.oneof(
+    fc.record({
+      origin: fc.constant('person' as const),
+      status,
+      probe: fc.constant(false),
+      lasted,
+    }),
+    fc.record({ origin: fc.constant('watch' as const), status, probe: fc.boolean(), lasted }),
+    {
+      weight: 2,
+      arbitrary: fc.record({
+        origin: fc.constant('watch' as const),
+        status: fc.constant(429 as const),
+        probe: fc.boolean(),
+        lasted,
+      }),
+    }
+  );
+
+  it('pauses only on a Watch 429, for at most six hours, and lifts only on a passing probe', async () => {
+    const { ledgerOf } = await import('./requests.ts');
+    const requestLedger = ledgerOf('linked');
+    let now = 1_800_000_000_000;
+    fc.assert(
+      fc.property(fc.array(attempt, { maxLength: 30 }), attempts => {
+        now += SIX_HOURS + 1;
+        requestLedger.begin({ kind: 'watch' }, now);
+        requestLedger.end({ kind: 'watch' }, now, 200, true);
+        for (const { origin, status, probe, lasted } of attempts) {
+          requestLedger.begin({ kind: origin }, now);
+          now += lasted;
+          const before = requestLedger.pausedUntil(now);
+          requestLedger.end({ kind: origin }, now, status, probe);
+          const after = requestLedger.pausedUntil(now);
+          if (origin === 'watch' && status === 429) {
+            expect(after).toBeGreaterThanOrEqual(Math.max(before ?? 0, now + 1));
+            expect(after! - now).toBeLessThanOrEqual(SIX_HOURS);
+          } else if (probe && typeof status === 'number' && status < 300) {
+            expect(after).toBeUndefined();
+          } else expect(after).toBe(before);
+        }
+      })
+    );
   });
 });

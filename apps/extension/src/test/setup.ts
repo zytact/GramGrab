@@ -1,4 +1,7 @@
+import { FastCheck } from 'effect';
 import { vi } from 'vite-plus/test';
+
+FastCheck.configureGlobal({ seed: 20_261_206 });
 
 type BackgroundListener = (
   msg: unknown,

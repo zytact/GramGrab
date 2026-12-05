@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   CropSchema,
@@ -10,13 +10,15 @@ import {
   resizeCrop,
   rotateCropClockwise,
   stepCrop,
+  type Crop,
+  type CropHandle,
 } from './contracts.ts';
 
 const crop = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
+const isCrop = Schema.is(CropSchema);
 
 describe('crop', () => {
   it('accepts only a rectangle inside the frame', () => {
-    const isCrop = Schema.is(CropSchema);
     expect(isCrop(crop)).toBe(true);
     expect(isCrop({ ...crop, x: 0.8 })).toBe(false);
     expect(isCrop({ ...crop, width: 0 })).toBe(false);
@@ -92,7 +94,6 @@ describe('crop', () => {
   });
 
   it('never hands back a crop the schema rejects, even where floating point overshoots an edge', () => {
-    const isCrop = Schema.is(CropSchema);
     const portraitOnNearSquare = fitAspect(FULL_FRAME, 4 / 5, 1.1616253976531445);
     const lockedCornerDrag = resizeCrop(
       { x: 0, y: 0.614973562024376, width: 1, height: 0.31640625 },
@@ -103,5 +104,70 @@ describe('crop', () => {
     expect(isCrop(portraitOnNearSquare)).toBe(true);
     expect(isCrop(lockedCornerDrag)).toBe(true);
     expect(isCrop(rotateCropClockwise(lockedCornerDrag))).toBe(true);
+  });
+});
+
+const span = fc
+  .double({ min: 0, max: 0.95, noNaN: true })
+  .chain(start =>
+    fc.double({ min: 1e-6, max: 1 - start, noNaN: true }).map(size => [start, size] as const)
+  );
+const anyCrop: fc.Arbitrary<Crop> = fc
+  .tuple(span, span)
+  .map(([[x, width], [y, height]]) => ({ x, y, width, height }));
+const point = fc.record({
+  x: fc.double({ min: -0.5, max: 1.5, noNaN: true }),
+  y: fc.double({ min: -0.5, max: 1.5, noNaN: true }),
+});
+const ratio = fc.double({ min: 0.2, max: 5, noNaN: true });
+const aspectLock = fc.option(fc.record({ ratio, frameRatio: ratio }), { nil: undefined });
+const handle = fc.constantFrom<CropHandle>('nw', 'ne', 'sw', 'se');
+const unit = fc.integer({ min: -1, max: 1 });
+
+describe('crop geometry properties', () => {
+  it('keeps every edited crop inside the frame', () => {
+    fc.assert(
+      fc.property(anyCrop, handle, point, aspectLock, ratio, (crop, corner, to, lock, aspect) => {
+        const edited = [
+          normalizeCrop(crop) ?? FULL_FRAME,
+          rotateCropClockwise(crop),
+          fitAspect(crop, aspect, lock?.frameRatio ?? 1),
+          resizeCrop(crop, corner, to, lock),
+          moveCrop(crop, to.x - crop.x, to.y - crop.y),
+        ];
+        expect(edited.filter(result => !isCrop(result))).toEqual([]);
+      })
+    );
+  });
+
+  it('keeps every arrow-key step inside the frame', () => {
+    fc.assert(
+      fc.property(anyCrop, unit, unit, fc.boolean(), aspectLock, (crop, dx, dy, resize, lock) => {
+        expect(isCrop(stepCrop(crop, { dx, dy }, resize, lock))).toBe(true);
+      })
+    );
+  });
+
+  it('returns to the same region after four quarter turns', () => {
+    fc.assert(
+      fc.property(anyCrop, crop => {
+        const turned = [1, 2, 3, 4].reduce(rotateCropClockwise, crop);
+        for (const side of ['x', 'y', 'width', 'height'] as const)
+          expect(turned[side]).toBeCloseTo(crop[side], 9);
+      })
+    );
+  });
+
+  it('converts to a non-empty pixel rectangle inside any frame size', () => {
+    const pixels = fc.integer({ min: 1, max: 8192 });
+    fc.assert(
+      fc.property(anyCrop, pixels, pixels, (crop, width, height) => {
+        const region = cropPixels(crop, width, height);
+        expect(region.width).toBeGreaterThanOrEqual(1);
+        expect(region.height).toBeGreaterThanOrEqual(1);
+        expect(region.x + region.width).toBeLessThanOrEqual(width);
+        expect(region.y + region.height).toBeLessThanOrEqual(height);
+      })
+    );
   });
 });

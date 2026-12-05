@@ -1,5 +1,12 @@
+import { Either, FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
-import { WHATSAPP_PHOTO_MIME_TYPES, WHATSAPP_VIDEO_MIME_TYPES } from './limits.ts';
+import { decodeWhatsAppHistoryReceipt } from '../history/contracts.ts';
+import { clampFrameSecond } from '../frame-export/timestamp.ts';
+import {
+  WHATSAPP_MAX_VIDEO_DURATION_MS,
+  WHATSAPP_PHOTO_MIME_TYPES,
+  WHATSAPP_VIDEO_MIME_TYPES,
+} from './limits.ts';
 import { NAME_FREE_FILENAME, nameFreeFilename } from './filename.ts';
 import {
   DIRECT_EXPORT,
@@ -81,5 +88,76 @@ describe('WhatsApp export mode', () => {
     );
 
     for (const { filename } of [...photos, ...videos]) expect(filename).toMatch(NAME_FREE_FILENAME);
+  });
+});
+
+const capturedAt = fc.integer({ min: 0, max: Date.UTC(9999, 11, 31, 23, 59, 59, 999) });
+const videoSeconds = fc.double({
+  min: 0.001,
+  max: WHATSAPP_MAX_VIDEO_DURATION_MS / 1000,
+  noNaN: true,
+});
+const videoChoice: fc.Arbitrary<WhatsAppExportChoice> = fc.oneof(
+  fc.constant(DIRECT_EXPORT),
+  fc.constant(SILENT_EXPORT),
+  fc
+    .tuple(fc.double({ min: -60, max: 700, noNaN: true }), videoSeconds)
+    .map(([requested, duration]) => ({
+      mode: 'frame' as const,
+      timestampSeconds: clampFrameSecond(requested, duration),
+    }))
+);
+const capture = fc.oneof(
+  fc.record({
+    kind: fc.constant('photo' as const),
+    mimeType: fc.constantFrom(...WHATSAPP_PHOTO_MIME_TYPES),
+    edited: fc.boolean(),
+    choice: videoChoice,
+  }),
+  fc.record({
+    kind: fc.constant('video' as const),
+    mimeType: fc.constantFrom(...WHATSAPP_VIDEO_MIME_TYPES),
+    edited: fc.boolean(),
+    choice: videoChoice,
+  })
+);
+
+describe('WhatsApp export selection properties', () => {
+  it('saves every export under a name-free filename its history receipt accepts', () => {
+    fc.assert(
+      fc.property(capture, capturedAt, ({ kind, mimeType, edited, choice }, at) => {
+        const { filename } = whatsappExportSelection(
+          { kind, edited },
+          choice,
+          nameFreeFilename(at, mimeType)
+        );
+        const receipt = decodeWhatsAppHistoryReceipt({
+          source: 'whatsapp',
+          mediaKind: kind,
+          timestamp: at,
+          savedFilename: filename,
+          outcome: 'accepted',
+        });
+        expect(filename).toMatch(NAME_FREE_FILENAME);
+        expect(Either.isRight(receipt)).toBe(true);
+      })
+    );
+  });
+
+  it('exports a photo directly, as JPEG once edited, and a video by exactly the chosen mode', () => {
+    fc.assert(
+      fc.property(capture, capturedAt, ({ kind, mimeType, edited, choice }, at) => {
+        const selection = whatsappExportSelection(
+          { kind, edited },
+          choice,
+          nameFreeFilename(at, mimeType)
+        );
+        if (kind === 'video') expect(selection.mode).toBe(choice.mode);
+        else expect(selection.mode).toBe('direct');
+        if (kind === 'photo' && edited) expect(selection.filename).toMatch(/\.jpg$/u);
+        if (selection.mode === 'frame' && choice.mode === 'frame')
+          expect(selection.frameTimestampSeconds).toBe(choice.timestampSeconds);
+      })
+    );
   });
 });
