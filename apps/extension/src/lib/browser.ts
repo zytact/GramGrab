@@ -1,8 +1,8 @@
 /**
  * Minimal browser API shim for Chrome/Firefox compatibility.
  *
- * - Firefox (and any env with a native `browser` global): used as-is.
- * - Chromium: wraps callback-based `chrome.*` APIs into Promises.
+ * - Firefox reads the `browser` global and Chromium the `chrome` global. Both are promise-based
+ *   under MV3, so one shim fills in whatever optional API a browser lacks.
  * - Test / SSR: falls back to a no-op stub so imports never throw.
  *
  * Only the APIs actually used by this extension are exposed here.
@@ -280,81 +280,7 @@ export type ContextMenuClickedCallback = (info: {
 }) => void;
 export type ContextMenuShownCallback = (info: { pageUrl?: string; linkUrl?: string }) => void;
 
-// ---------------------------------------------------------------------------
-// Internal Chrome type, narrowed to what we need
-// ---------------------------------------------------------------------------
-
-interface ChromeRuntime {
-  getURL: (path: string) => string;
-  getManifest?: () => { version?: string };
-  lastError?: { message?: string };
-  sendMessage: (msg: unknown, callback: (response: unknown) => void) => void;
-  connectNative?: (application: string) => NativePort;
-  openOptionsPage: (callback: () => void) => void;
-  onMessage: { addListener: (callback: OnMessageCallback) => void };
-  onStartup?: { addListener: (callback: () => void) => void };
-  onInstalled?: BrowserShim['runtime']['onInstalled'];
-}
-
-interface ChromeGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlobal, 'cookies'> {
-  runtime: ChromeRuntime;
-  tabs: {
-    query: (q: unknown, cb: (tabs: unknown[]) => void) => void;
-    connect?: (id: number, connectInfo?: { frameId?: number; name?: string }) => NativePort;
-    create: (q: unknown, cb: (tab: unknown) => void) => void;
-    update: (id: number, q: unknown, cb: () => void) => void;
-    sendMessage: (id: number, message: unknown, cb: (response: unknown) => void) => void;
-    remove: (id: number, cb: () => void) => void;
-    onRemoved?: PortEvent<(tabId: number) => void>;
-    onUpdated?: PortEvent<(tabId: number, changeInfo: { url?: string; status?: string }) => void>;
-  };
-  scripting?: {
-    executeScript: (details: ExecuteScriptDetails, callback?: (results: unknown[]) => void) => void;
-  };
-  windows: {
-    create: (q: unknown, cb: (window: unknown) => void) => void;
-    update: (id: number, q: unknown, cb: () => void) => void;
-    remove: (id: number, cb: () => void) => void;
-  };
-  downloads: {
-    download: (
-      opts: { url: string; filename?: string; saveAs?: boolean },
-      cb?: (id: number) => void
-    ) => void;
-    cancel?: (downloadId: number, callback?: () => void) => void;
-    search: (query: DownloadQuery, callback: (items: BrowserDownload[]) => void) => void;
-    onChanged: PortEvent<(delta: DownloadDelta) => void>;
-  };
-  storage: {
-    local: {
-      get: (keys: unknown, cb: (result: Record<string, unknown>) => void) => void;
-      set: (items: Record<string, unknown>, cb?: () => void) => void;
-      remove: (keys: string | string[], cb?: () => void) => void;
-      onChanged: PortEvent<(changes: StorageChanges) => void>;
-    };
-    session?: {
-      get: (keys: unknown, cb: (result: Record<string, unknown>) => void) => void;
-      set: (items: Record<string, unknown>, cb?: () => void) => void;
-      remove: (keys: string | string[], cb?: () => void) => void;
-      onChanged: PortEvent<(changes: StorageChanges) => void>;
-    };
-  };
-  cookies: LinkedLoginGlobal['cookies'] & {
-    get: (
-      details: { url: string; name: string },
-      callback: (cookie: { value: string } | null) => void
-    ) => void;
-  };
-  contextMenus: {
-    create: (properties: ContextMenuCreateProperties) => void;
-    removeAll: (callback?: () => void) => void;
-    update: (id: string, properties: { visible: boolean }, callback?: () => void) => void;
-    refresh: (callback?: () => void) => void;
-    onClicked: { addListener: (callback: ContextMenuClickedCallback) => void };
-    onShown: { addListener: (callback: ContextMenuShownCallback) => void };
-  };
-}
-
+/** The promise-based APIs that Firefox's `browser` and Chromium's `chrome` globals share. */
 interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlobal, 'cookies'> {
   runtime: {
     getURL: (path: string) => string;
@@ -410,6 +336,10 @@ interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlo
     update: (windowId: number, updateInfo: { focused: boolean }) => Promise<unknown>;
     remove: (windowId: number) => Promise<void>;
   };
+}
+
+/** Firefox's `browser` global, whose context menus also return promises. */
+interface FirefoxGlobal extends NativeBrowserGlobal {
   contextMenus: {
     create: (properties: ContextMenuCreateProperties) => void;
     removeAll: () => Promise<void>;
@@ -420,219 +350,18 @@ interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlo
   };
 }
 
-// ---------------------------------------------------------------------------
-// Chrome shim builder
-// ---------------------------------------------------------------------------
-
-function lastError(cr: ChromeRuntime): Error | undefined {
-  return cr.lastError ? new Error(cr.lastError.message ?? 'chrome lastError') : undefined;
-}
-
-function buildChromeShim(chrome: ChromeGlobal): BrowserShim {
-  const contextMenus = chrome.contextMenus ?? noopContextMenus;
-  const session = chrome.storage.session;
-  return {
-    runtime: {
-      getURL: path => chrome.runtime.getURL(path),
-      getManifest: () => chrome.runtime.getManifest?.() ?? {},
-      sendMessage: msg =>
-        new Promise((resolve, reject) => {
-          chrome.runtime.sendMessage(msg, response => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(response);
-          });
-        }),
-      connectNative: application => chrome.runtime.connectNative?.(application) ?? noopNativePort,
-      openOptionsPage: () =>
-        callbackPromise(chrome, callback => chrome.runtime.openOptionsPage(callback)),
-      onMessage: {
-        addListener: callback => chrome.runtime.onMessage.addListener(callback),
-      },
-      onStartup: {
-        addListener: callback => chrome.runtime.onStartup?.addListener(callback),
-      },
-      onInstalled: chrome.runtime.onInstalled ?? noopRuntimeStartup,
-    },
-    tabs: {
-      query: queryInfo =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.query(queryInfo, tabs => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(tabs as { id?: number; url?: string; windowId?: number }[]);
-          });
-        }),
-      connect: (tabId, connectInfo) => chrome.tabs.connect?.(tabId, connectInfo) ?? noopNativePort,
-      create: createProperties =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.create(createProperties, tab => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(tab as { id?: number });
-          });
-        }),
-      update: (tabId, updateProperties) =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.update(tabId, updateProperties, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      sendMessage: (tabId, message) =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.sendMessage(tabId, message, response => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(response);
-          });
-        }),
-      remove: tabId =>
-        new Promise((resolve, reject) => {
-          chrome.tabs.remove(tabId, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      onRemoved: chrome.tabs.onRemoved ?? noopTabRemoved,
-      onUpdated: chrome.tabs.onUpdated ?? noopTabUpdated,
-    },
-    scripting: {
-      executeScript: details =>
-        new Promise((resolve, reject) => {
-          if (!chrome.scripting) {
-            reject(new Error('The scripting permission is unavailable.'));
-            return;
-          }
-          chrome.scripting.executeScript(details, results => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(results);
-          });
-        }),
-    },
-    downloads: {
-      download: options =>
-        new Promise((resolve, reject) => {
-          chrome.downloads.download(options, id => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(id);
-          });
-        }),
-      cancel: downloadId =>
-        new Promise((resolve, reject) => {
-          if (!chrome.downloads.cancel) {
-            reject(new Error('The downloads cancel API is unavailable.'));
-            return;
-          }
-          chrome.downloads.cancel(downloadId, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      onChanged: chrome.downloads.onChanged,
-      search: query =>
-        new Promise((resolve, reject) => {
-          chrome.downloads.search(query, items => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(items);
-          });
-        }),
-    },
-    storage: {
-      get: keys =>
-        new Promise((resolve, reject) => {
-          chrome.storage.local.get(keys, result => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(result);
-          });
-        }),
-      set: items =>
-        new Promise((resolve, reject) => {
-          chrome.storage.local.set(items, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      remove: keys =>
-        new Promise((resolve, reject) => {
-          chrome.storage.local.remove(keys, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      onChanged: chrome.storage.local.onChanged,
-    },
-    sessionStorage: session
-      ? {
-          get: keys =>
-            new Promise((resolve, reject) => {
-              session.get(keys, result => {
-                const err = lastError(chrome.runtime);
-                if (err) reject(err);
-                else resolve(result);
-              });
-            }),
-          set: items => callbackPromise(chrome, callback => session.set(items, callback)),
-          remove: keys => callbackPromise(chrome, callback => session.remove(keys, callback)),
-          onChanged: session.onChanged,
-        }
-      : unavailableSessionStorage,
-    cookies: {
-      get: details =>
-        new Promise((resolve, reject) => {
-          chrome.cookies.get(details, cookie => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(cookie);
-          });
-        }),
-    },
-    windows: {
-      create: createData =>
-        new Promise((resolve, reject) => {
-          chrome.windows.create(createData, window => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve(window as { id?: number; tabs?: { id?: number }[] });
-          });
-        }),
-      update: (windowId, updateInfo) =>
-        new Promise((resolve, reject) => {
-          chrome.windows.update(windowId, updateInfo, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-      remove: windowId =>
-        new Promise((resolve, reject) => {
-          chrome.windows.remove(windowId, () => {
-            const err = lastError(chrome.runtime);
-            if (err) reject(err);
-            else resolve();
-          });
-        }),
-    },
-    contextMenus: {
-      create: properties => contextMenus.create(properties),
-      removeAll: () => callbackPromise(chrome, callback => contextMenus.removeAll(callback)),
-      update: (id, properties) =>
-        callbackPromise(chrome, callback => contextMenus.update(id, properties, callback)),
-      refresh: () => callbackPromise(chrome, callback => contextMenus.refresh(callback)),
-      onClicked: contextMenus.onClicked ?? noopContextMenus.onClicked,
-      onShown: contextMenus.onShown ?? noopContextMenus.onShown,
-    },
-    ...promisedApis(chrome),
-    linkedLogin: linkedLoginApis(chrome),
+/**
+ * Chromium's `chrome` global. Under MV3 it returns promises like Firefox's `browser`, except that
+ * `contextMenus.removeAll` and `update` do so only from Chromium 123, and GramGrab supports 111.
+ * Chromium has no `contextMenus.refresh` or `onShown`.
+ */
+interface ChromiumGlobal extends NativeBrowserGlobal {
+  runtime: NativeBrowserGlobal['runtime'] & { lastError?: { message?: string } };
+  contextMenus: {
+    create: (properties: ContextMenuCreateProperties) => void;
+    removeAll: (callback: () => void) => void;
+    update: (id: string, properties: { visible: boolean }, callback: () => void) => void;
+    onClicked: { addListener: (callback: ContextMenuClickedCallback) => void };
   };
 }
 
@@ -647,20 +376,7 @@ function promisedApis(global: Partial<PromisedApis>): PromisedApis {
   };
 }
 
-function callbackPromise(
-  chrome: ChromeGlobal,
-  invoke: (callback: () => void) => void
-): Promise<void> {
-  return new Promise((resolve, reject) =>
-    invoke(() => {
-      const err = lastError(chrome.runtime);
-      if (err) reject(err);
-      else resolve();
-    })
-  );
-}
-
-function hasNativeStorageLocal(value: unknown): value is NativeBrowserGlobal {
+function hasNativeStorageLocal(value: unknown): value is FirefoxGlobal {
   const storage = (value as { storage?: { local?: unknown } } | undefined)?.storage;
   return typeof storage?.local === 'object' && storage.local !== null;
 }
@@ -698,7 +414,7 @@ function nativeDownloads(native: NativeBrowserGlobal): BrowserShim['downloads'] 
   };
 }
 
-function nativeContextMenus(native: NativeBrowserGlobal): BrowserShim['contextMenus'] {
+function firefoxContextMenus(native: FirefoxGlobal): BrowserShim['contextMenus'] {
   return {
     ...noopContextMenus,
     ...native.contextMenus,
@@ -707,7 +423,30 @@ function nativeContextMenus(native: NativeBrowserGlobal): BrowserShim['contextMe
   };
 }
 
-function buildNativeShim(native: NativeBrowserGlobal): BrowserShim {
+function chromiumContextMenus({
+  runtime,
+  contextMenus,
+}: ChromiumGlobal): BrowserShim['contextMenus'] {
+  const settled = (invoke: (callback: () => void) => void) =>
+    new Promise<void>((resolve, reject) =>
+      invoke(() => {
+        if (runtime.lastError) reject(new Error(runtime.lastError.message ?? 'chrome lastError'));
+        else resolve();
+      })
+    );
+  return {
+    ...noopContextMenus,
+    create: properties => contextMenus.create(properties),
+    removeAll: () => settled(callback => contextMenus.removeAll(callback)),
+    update: (id, properties) => settled(callback => contextMenus.update(id, properties, callback)),
+    onClicked: contextMenus.onClicked,
+  };
+}
+
+function buildNativeShim(
+  native: NativeBrowserGlobal,
+  contextMenus: BrowserShim['contextMenus']
+): BrowserShim {
   return {
     runtime: nativeRuntime(native),
     tabs: nativeTabs(native),
@@ -723,15 +462,11 @@ function buildNativeShim(native: NativeBrowserGlobal): BrowserShim {
       },
       remove: windowId => native.windows.remove(windowId),
     },
-    contextMenus: nativeContextMenus(native),
+    contextMenus,
     ...promisedApis(native),
     linkedLogin: linkedLoginApis(native),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Fallback stub (tests / environments without either global)
-// ---------------------------------------------------------------------------
 
 const noopTabRemoved: BrowserShim['tabs']['onRemoved'] = {
   addListener: () => {},
@@ -847,10 +582,6 @@ const noopShim: BrowserShim = {
   ...noopPromisedApis,
 };
 
-// ---------------------------------------------------------------------------
-// Export
-// ---------------------------------------------------------------------------
-
 /**
  * Resolve the active browser implementation on every property access.
  * Using a Proxy here means callers always see the current globalThis.browser /
@@ -858,10 +589,11 @@ const noopShim: BrowserShim = {
  * needing to reload the module.
  */
 function getActiveBrowser(): BrowserShim {
-  const g = globalThis as Record<string, unknown>;
-  const nativeBrowser = g['browser'];
-  const chrome = g['chrome'] as ChromeGlobal | undefined;
-  if (hasNativeStorageLocal(nativeBrowser)) return buildNativeShim(nativeBrowser);
+  const nativeBrowser = globalThis.browser;
+  const chrome = globalThis.chrome as ChromiumGlobal | undefined;
+  if (hasNativeStorageLocal(nativeBrowser)) {
+    return buildNativeShim(nativeBrowser, firefoxContextMenus(nativeBrowser));
+  }
   if (nativeBrowser) {
     const partialBrowser = nativeBrowser as Partial<BrowserShim>;
     return {
@@ -871,7 +603,7 @@ function getActiveBrowser(): BrowserShim {
       contextMenus: partialBrowser.contextMenus ?? noopContextMenus,
     };
   }
-  return chrome ? buildChromeShim(chrome) : noopShim;
+  return chrome ? buildNativeShim(chrome, chromiumContextMenus(chrome)) : noopShim;
 }
 
 export const browser: BrowserShim = new Proxy({} as BrowserShim, {
