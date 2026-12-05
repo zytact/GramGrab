@@ -16,12 +16,7 @@ import {
   type InputVideoTrack,
 } from 'mediabunny';
 import type { OperationId, RequestId } from '../download/contracts.ts';
-import {
-  isOperationFailure,
-  OperationFailure,
-  diagnosticCause,
-  type InstagramFailureCode,
-} from '../errors/contracts.ts';
+import { isOperationFailure, OperationFailure, instagramFailure } from '../errors/contracts.ts';
 import { SilentPreflight } from './contracts.ts';
 import { combineRotations, swapsAxes, type Rotation } from '../rotation/contracts.ts';
 import { cropPixels, type Crop } from '../crop/contracts.ts';
@@ -35,18 +30,6 @@ import {
 import { FAILURE_PRESENTATION } from '../errors/presentation.ts';
 
 const mp4 = new Mp4OutputFormat({ fastStart: false });
-
-const silentFailure = (
-  code: InstagramFailureCode,
-  phase: OperationFailure['phase'],
-  cause?: unknown
-) =>
-  OperationFailure.make({
-    code,
-    phase,
-    scope: 'item',
-    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
-  });
 
 function inputFromFile(file: Blob) {
   return new Input({
@@ -63,7 +46,7 @@ export async function inspectSilentVideo(
   const input = inputFromFile(file);
   try {
     const video = await input.getPrimaryVideoTrack();
-    if (!video) throw silentFailure('SILENT_SOURCE_NO_VIDEO', 'silent-inspection');
+    if (!video) throw instagramFailure('SILENT_SOURCE_NO_VIDEO', 'silent-inspection');
     const [audio, codec, duration, sourceBitrate, width, height] = await Promise.all([
       input.getAudioTracks(),
       video.getCodec(),
@@ -126,7 +109,7 @@ export async function processSilentVideo(
   const preflight = await inspectSilentVideo(operationId, requestId, file);
   if (preflight.audioTrackCount === 0 && !edits.rotation && !edits.crop) return {};
   if ((!preflight.copyCompatible || edits.crop) && !transcode)
-    throw silentFailure('SILENT_COPY_FAILED', 'silent-copy');
+    throw instagramFailure('SILENT_COPY_FAILED', 'silent-copy');
   const owned = await createOutput(operationId);
   try {
     await writeProcessedVideo(
@@ -160,7 +143,7 @@ export async function writeProcessedVideo(
 
 function normalizeProcessingFailure(error: unknown, transcode: boolean): OperationFailure {
   if (isOperationFailure(error)) return error;
-  return silentFailure(
+  return instagramFailure(
     transcode ? 'SILENT_REENCODE_FAILED' : 'SILENT_COPY_FAILED',
     transcode ? 'silent-reencode' : 'silent-copy',
     error
@@ -183,7 +166,7 @@ async function copyVideo(
   try {
     const track = await input.getPrimaryVideoTrack();
     const codec = await track?.getCodec();
-    if (!track || !codec) throw silentFailure('SILENT_SOURCE_NO_VIDEO', 'silent-copy');
+    if (!track || !codec) throw instagramFailure('SILENT_SOURCE_NO_VIDEO', 'silent-copy');
     const source = new EncodedVideoPacketSource(codec);
     const output = new Output({ format: mp4, target });
     output.addVideoTrack(source, {
@@ -234,11 +217,11 @@ async function transcodeVideo(
   onProgress: (progress: number) => void
 ) {
   if (!(await canEncodeVideo('avc')))
-    throw silentFailure('SILENT_H264_ENCODER_UNAVAILABLE', 'silent-reencode');
+    throw instagramFailure('SILENT_H264_ENCODER_UNAVAILABLE', 'silent-reencode');
   const input = inputFromFile(file);
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw silentFailure('SILENT_SOURCE_NO_VIDEO', 'silent-reencode');
+    if (!track) throw instagramFailure('SILENT_SOURCE_NO_VIDEO', 'silent-reencode');
     const output = new Output({ format: mp4, target });
     const conversion = await Conversion.init({
       input,
@@ -251,7 +234,7 @@ async function transcodeVideo(
       edits.keepAudio &&
       conversion.discardedTracks.some(discarded => discarded.track.isAudioTrack());
     if (!conversion.isValid || lostAudio)
-      throw silentFailure('SILENT_SOURCE_CONVERSION_UNSUPPORTED', 'silent-reencode');
+      throw instagramFailure('SILENT_SOURCE_CONVERSION_UNSUPPORTED', 'silent-reencode');
     conversion.onProgress = onProgress;
     await conversion.execute();
   } finally {
@@ -263,9 +246,9 @@ export async function validateProcessedVideo(file: Blob, keepAudio: boolean): Pr
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   try {
     if (!(await input.getPrimaryVideoTrack()))
-      throw silentFailure('SILENT_OUTPUT_NO_VIDEO', 'silent-validation');
+      throw instagramFailure('SILENT_OUTPUT_NO_VIDEO', 'silent-validation');
     if (!keepAudio && (await input.getAudioTracks()).length !== 0)
-      throw silentFailure('SILENT_OUTPUT_HAS_AUDIO', 'silent-validation');
+      throw instagramFailure('SILENT_OUTPUT_HAS_AUDIO', 'silent-validation');
   } finally {
     input.dispose();
   }

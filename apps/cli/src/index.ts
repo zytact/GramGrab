@@ -625,7 +625,7 @@ function printTerminal(event: EventPayload, json: boolean): void {
   if (unsuccessful(event.result)) process.exitCode = 1;
 }
 
-export function formatCliError(error: unknown, json: boolean): string {
+function formatCliError(error: unknown, json: boolean): string {
   const message = error instanceof Error ? error.message : String(error);
   return json ? `${JSON.stringify({ type: 'error', message })}\n` : `${message}\n`;
 }
@@ -643,7 +643,7 @@ async function runLocalCommand(arguments_: readonly string[]): Promise<boolean> 
 const wantsUpdateNotice = (arguments_: readonly string[]): boolean =>
   process.stderr.isTTY && arguments_[0] !== 'update' && !arguments_.includes('--json');
 
-export async function runCli(arguments_: readonly string[], signal?: AbortSignal): Promise<void> {
+async function runCli(arguments_: readonly string[], signal?: AbortSignal): Promise<void> {
   const notice = wantsUpdateNotice(arguments_)
     ? updateNotice({ current: version }).catch(() => undefined)
     : undefined;
@@ -692,7 +692,7 @@ function expandedExport(
     : Export.make({ sourceUrl: pending.sourceUrl, operations });
 }
 
-if (import.meta.main) {
+export function main(): void {
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   process.once('SIGTERM', () => controller.abort());
@@ -701,3 +701,5 @@ if (import.meta.main) {
     process.exitCode = 2;
   });
 }
+
+if (import.meta.main) main();

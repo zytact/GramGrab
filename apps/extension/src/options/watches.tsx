@@ -60,7 +60,14 @@ import {
   useInboxExport,
 } from './inbox-export.tsx';
 import { RecoveryActions } from './recovery-actions.tsx';
-import { AllInbox, WatchDetail, healthText, runCommand, runRead } from './watch-detail.tsx';
+import {
+  AllInbox,
+  WatchDetail,
+  WatchHeading,
+  healthText,
+  runCommand,
+  runRead,
+} from './watch-detail.tsx';
 import { Avatar } from './avatar.tsx';
 import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { WatchTransfer } from './watch-transfer.tsx';
@@ -1392,25 +1399,7 @@ function HeldDetail({
 }) {
   return (
     <>
-      <div className="opt-row opt-between">
-        <Avatar
-          src={avatar}
-          username={watch.username}
-          size="lg"
-          placeholderHint={WATCH_AVATAR_NOTE}
-        />
-        <div className="opt-account-text opt-grow">
-          <a
-            className="opt-h1 opt-profile-link"
-            href={`https://www.instagram.com/${watch.username}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            @{watch.username}
-          </a>
-          <span className="opt-meta">{OWNER_LABEL[owner]}</span>
-        </div>
-      </div>
+      <WatchHeading username={watch.username} avatar={avatar} note={OWNER_LABEL[owner]} />
       <p className="opt-banner">
         {HELD_DETAIL[owner]} Or move it to a signed-in login. Its inbox and baselines are kept.
       </p>

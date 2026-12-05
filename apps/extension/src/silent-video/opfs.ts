@@ -1,10 +1,5 @@
 import type { StreamTargetChunk } from 'mediabunny';
-import {
-  isOperationFailure,
-  OperationFailure,
-  diagnosticCause,
-  type InstagramFailureCode,
-} from '../errors/contracts.ts';
+import { isOperationFailure, instagramFailure } from '../errors/contracts.ts';
 
 const DIRECTORY = 'gramgrab-silent-v1';
 const WORKER_STALE_MS = 24 * 60 * 60 * 1000;
@@ -21,26 +16,13 @@ interface OwnershipLedger {
 
 async function directory(): Promise<FileSystemDirectoryHandle> {
   if (!navigator.storage?.getDirectory)
-    throw storageFailure('SILENT_STORAGE_UNAVAILABLE', 'silent-storage');
+    throw instagramFailure('SILENT_STORAGE_UNAVAILABLE', 'silent-storage');
   try {
     const root = await navigator.storage.getDirectory();
     return await root.getDirectoryHandle(DIRECTORY, { create: true });
   } catch (cause) {
-    throw storageFailure('SILENT_STORAGE_UNAVAILABLE', 'silent-storage', cause);
+    throw instagramFailure('SILENT_STORAGE_UNAVAILABLE', 'silent-storage', cause);
   }
-}
-
-function storageFailure(
-  code: InstagramFailureCode,
-  phase: OperationFailure['phase'],
-  cause?: unknown
-): OperationFailure {
-  return OperationFailure.make({
-    code,
-    phase,
-    scope: 'item',
-    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
-  });
 }
 
 export function outputName(requestId: string): string {
@@ -89,9 +71,9 @@ export async function cacheInput(
         : response.status === 404
           ? 'MEDIA_NOT_FOUND'
           : 'MEDIA_NETWORK_FAILED';
-    throw storageFailure(code, 'media-transfer');
+    throw instagramFailure(code, 'media-transfer');
   }
-  if (!response.body) throw storageFailure('MEDIA_RESPONSE_EMPTY', 'media-transfer');
+  if (!response.body) throw instagramFailure('MEDIA_RESPONSE_EMPTY', 'media-transfer');
 
   const parent = await directory();
   const name = inputName(operationId);
@@ -114,9 +96,9 @@ export async function cacheInput(
   } catch (error) {
     await removeOutput(outputName(operationId)).catch(() => undefined);
     if (error instanceof DOMException && error.name === 'QuotaExceededError')
-      throw storageFailure('SILENT_STORAGE_CAPACITY_EXCEEDED', 'silent-storage', error);
+      throw instagramFailure('SILENT_STORAGE_CAPACITY_EXCEEDED', 'silent-storage', error);
     if (isOperationFailure(error)) throw error;
-    throw storageFailure('SILENT_STORAGE_WRITE_FAILED', 'silent-storage', error);
+    throw instagramFailure('SILENT_STORAGE_WRITE_FAILED', 'silent-storage', error);
   }
 }
 
@@ -125,7 +107,7 @@ export async function readInput(operationId: string): Promise<File> {
     return await (await (await directory()).getFileHandle(inputName(operationId))).getFile();
   } catch (cause) {
     if (isOperationFailure(cause)) throw cause;
-    throw storageFailure('SILENT_STORAGE_READ_FAILED', 'silent-storage', cause);
+    throw instagramFailure('SILENT_STORAGE_READ_FAILED', 'silent-storage', cause);
   }
 }
 

@@ -42,12 +42,12 @@ import { InstagramRequests, requireOk, type WatchRequestDeferred } from './reque
 type ShortcodeMediaResponse = Schema.Schema.Type<typeof ShortcodeMediaResponseSchema>;
 
 /** The media a person asked for, and how a Watch check would identify it. */
-export interface Resolution {
+interface Resolution {
   readonly items: MediaItem[];
   readonly fetched: readonly FetchedMedia[];
 }
 
-export function parseInstagramUrl(url: string): InstagramTarget | null {
+function parseInstagramUrl(url: string): InstagramTarget | null {
   return canonicalizeInstagramUrl(url)?.target ?? null;
 }
 

@@ -5,7 +5,6 @@ import { BlobSource, Input, MP4, QTFF, type BlobSourceOptions } from 'mediabunny
 export {
   BufferTarget,
   CanvasSink,
-  Conversion,
   EncodedAudioPacketSource,
   EncodedPacketSink,
   EncodedVideoPacketSource,

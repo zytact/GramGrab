@@ -1,9 +1,8 @@
 import { describeCause } from '@gramgrab/protocol';
 import {
   OperationFailure,
-  diagnosticCause,
+  instagramFailure,
   type InstagramFailureCode,
-  type FailurePhase,
   type WhatsAppFailureCode,
   type WhatsAppExclusiveFailureCode,
   type WhatsAppFailurePhase,
@@ -25,20 +24,6 @@ import {
   UsernameUnresolved,
 } from '../effect/errors.ts';
 
-function failure(
-  code: InstagramFailureCode,
-  phase: FailurePhase,
-  cause?: unknown,
-  scope: OperationFailure['scope'] = 'item'
-): OperationFailure {
-  return OperationFailure.make({
-    code,
-    phase,
-    scope,
-    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
-  });
-}
-
 function statusCode(status: number) {
   if (status === 401) return 'IG_NOT_AUTHENTICATED';
   if (status === 403) return 'IG_ACCESS_FORBIDDEN';
@@ -48,30 +33,31 @@ function statusCode(status: number) {
 
 export function normalizeSourceFailure(cause: unknown): OperationFailure {
   if (cause instanceof InvalidInstagramUrl)
-    return failure('INPUT_INVALID_SOURCE_URL', 'input', cause, 'batch');
+    return instagramFailure('INPUT_INVALID_SOURCE_URL', 'input', cause, 'batch');
   if (cause instanceof UsernameUnresolved)
-    return failure('SOURCE_USERNAME_UNRESOLVED', 'source', cause, 'batch');
+    return instagramFailure('SOURCE_USERNAME_UNRESOLVED', 'source', cause, 'batch');
   if (cause instanceof MediaNotFound)
-    return failure('SOURCE_MEDIA_NOT_FOUND', 'source', cause, 'batch');
+    return instagramFailure('SOURCE_MEDIA_NOT_FOUND', 'source', cause, 'batch');
   if (cause instanceof MediaDashOnlyUnsupported)
-    return failure('MEDIA_DASH_ONLY_UNSUPPORTED', 'source', cause);
+    return instagramFailure('MEDIA_DASH_ONLY_UNSUPPORTED', 'source', cause);
   if (cause instanceof LinkedLoginUnavailable)
-    return failure(
+    return instagramFailure(
       cause.reason === 'ended' ? 'IG_LINKED_LOGIN_ENDED' : 'IG_LINKED_LOGIN_MISSING',
       'source',
       undefined,
       'batch'
     );
-  if (cause instanceof RateLimited) return failure('IG_RATE_LIMITED', 'source', cause, 'batch');
+  if (cause instanceof RateLimited)
+    return instagramFailure('IG_RATE_LIMITED', 'source', cause, 'batch');
   if (cause instanceof ResponseShapeUnknown)
-    return failure('IG_RESPONSE_SHAPE_UNKNOWN', 'source', cause, 'batch');
+    return instagramFailure('IG_RESPONSE_SHAPE_UNKNOWN', 'source', cause, 'batch');
   if (cause instanceof NetworkError)
-    return failure('SOURCE_NETWORK_FAILED', 'source', cause, 'batch');
+    return instagramFailure('SOURCE_NETWORK_FAILED', 'source', cause, 'batch');
   if (cause instanceof AnswerUntrusted)
-    return failure('SOURCE_SERVER_FAILED', 'source', cause, 'batch');
+    return instagramFailure('SOURCE_SERVER_FAILED', 'source', cause, 'batch');
   if (cause instanceof GraphQLRequestFailed || cause instanceof HttpError)
-    return failure(statusCode(cause.status), 'source', cause, 'batch');
-  return failure('SOURCE_UNEXPECTED_FAILURE', 'source', cause, 'batch');
+    return instagramFailure(statusCode(cause.status), 'source', cause, 'batch');
+  return instagramFailure('SOURCE_UNEXPECTED_FAILURE', 'source', cause, 'batch');
 }
 
 /**
@@ -81,14 +67,14 @@ export function normalizeSourceFailure(cause: unknown): OperationFailure {
  */
 export function normalizeMediaTransferFailure(cause: unknown): OperationFailure {
   if (cause instanceof NetworkError)
-    return failure('MEDIA_NETWORK_FAILED', 'media-transfer', cause);
+    return instagramFailure('MEDIA_NETWORK_FAILED', 'media-transfer', cause);
   if (cause instanceof HttpError) {
     if (cause.status === 401 || cause.status === 403)
-      return failure('MEDIA_URL_EXPIRED', 'media-transfer', cause);
-    if (cause.status === 404) return failure('MEDIA_NOT_FOUND', 'media-transfer', cause);
-    return failure('MEDIA_NETWORK_FAILED', 'media-transfer', cause);
+      return instagramFailure('MEDIA_URL_EXPIRED', 'media-transfer', cause);
+    if (cause.status === 404) return instagramFailure('MEDIA_NOT_FOUND', 'media-transfer', cause);
+    return instagramFailure('MEDIA_NETWORK_FAILED', 'media-transfer', cause);
   }
-  return failure('MEDIA_UNEXPECTED_FAILURE', 'media-transfer', cause);
+  return instagramFailure('MEDIA_UNEXPECTED_FAILURE', 'media-transfer', cause);
 }
 
 /**
@@ -125,7 +111,7 @@ export function normalizeBrowserDownloadFailure(
         : 'DOWNLOAD_UNEXPECTED_FAILURE';
   return platform === 'whatsapp'
     ? whatsappFailure(code, 'browser-download', 'unknown')
-    : failure(code, 'browser-download', cause);
+    : instagramFailure(code, 'browser-download', cause);
 }
 
 function structuralNodeShape(shape: WhatsAppShapeEvidence | undefined) {
@@ -276,5 +262,9 @@ export function normalizeFrameFailure(reason: string, cause?: unknown): Operatio
     'no-blob': 'FRAME_IMAGE_ENCODING_FAILED',
   };
   const code = codes[reason] ?? 'FRAME_UNEXPECTED_FAILURE';
-  return failure(code, reason === 'no-duration' ? 'frame-metadata' : 'frame-export', cause);
+  return instagramFailure(
+    code,
+    reason === 'no-duration' ? 'frame-metadata' : 'frame-export',
+    cause
+  );
 }
