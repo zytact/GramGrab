@@ -1,4 +1,4 @@
-import { Effect, Schema } from 'effect';
+import { Effect, FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { normalizeInstantItems, normalizeReelsMediaItems } from './normalize.ts';
 import { ReelsMediaResponseSchema } from '../effect/schemas.ts';
@@ -32,39 +32,48 @@ describe('normalizeReelsMediaItems', () => {
   });
 });
 
+const instantPhoto = (username: string) => ({
+  __typename: 'XDTMediaDict' as const,
+  id: '1_25025320',
+  taken_at: 1_788_256_237,
+  source_type: 4,
+  audience: 'besties',
+  caption: null,
+  user: {
+    id: '25025320',
+    username,
+    full_name: 'A Friend',
+    profile_pic_url: 'https://cdn.instagram.com/profile.jpg',
+  },
+  quick_snap_info: {},
+  prompt_info: null,
+  wearable_attribution_info: null,
+  media_type: 1 as const,
+  image_versions2: {
+    candidates: [{ width: 1080, height: 1920, url: 'https://cdn.instagram.com/instant.jpg' }],
+  },
+  video_versions: null,
+  video_dash_manifest: null,
+  video_duration: null,
+});
+
 describe('normalizeInstantItems', () => {
   it('keeps creator usernames from producing hidden download filenames', async () => {
-    const media = await Effect.runPromise(
-      normalizeInstantItems([
-        {
-          __typename: 'XDTMediaDict',
-          id: '1_25025320',
-          taken_at: 1_788_256_237,
-          source_type: 4,
-          audience: 'besties',
-          caption: null,
-          user: {
-            id: '25025320',
-            username: '._instagram_',
-            full_name: 'A Friend',
-            profile_pic_url: 'https://cdn.instagram.com/profile.jpg',
-          },
-          quick_snap_info: {},
-          prompt_info: null,
-          wearable_attribution_info: null,
-          media_type: 1,
-          image_versions2: {
-            candidates: [
-              { width: 1080, height: 1920, url: 'https://cdn.instagram.com/instant.jpg' },
-            ],
-          },
-          video_versions: null,
-          video_dash_manifest: null,
-          video_duration: null,
-        },
-      ])
-    );
+    const media = await Effect.runPromise(normalizeInstantItems([instantPhoto('._instagram_')]));
 
     expect(media[0]?.filenameHint).toBe('instagram_instant_1788256237_1_25025320');
+  });
+
+  it('starts every creator name and download filename with a letter or digit', () => {
+    const username = fc
+      .array(fc.constantFrom(...'._-@ aZ09é'.split('')), { maxLength: 40 })
+      .map(characters => characters.join(''));
+    fc.assert(
+      fc.property(username, name => {
+        const [media] = Effect.runSync(normalizeInstantItems([instantPhoto(name)]));
+        expect(media?.creatorUsername).toMatch(/^[a-z0-9][a-z0-9._]{0,29}$/u);
+        expect(media?.filenameHint).toMatch(/^[a-z0-9]/u);
+      })
+    );
   });
 });
