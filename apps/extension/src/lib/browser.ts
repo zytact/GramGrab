@@ -280,7 +280,6 @@ export type ContextMenuClickedCallback = (info: {
 }) => void;
 export type ContextMenuShownCallback = (info: { pageUrl?: string; linkUrl?: string }) => void;
 
-/** The promise-based APIs that Firefox's `browser` and Chromium's `chrome` globals share. */
 interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlobal, 'cookies'> {
   runtime: {
     getURL: (path: string) => string;
@@ -338,7 +337,6 @@ interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlo
   };
 }
 
-/** Firefox's `browser` global, whose context menus also return promises. */
 interface FirefoxGlobal extends NativeBrowserGlobal {
   contextMenus: {
     create: (properties: ContextMenuCreateProperties) => void;
@@ -357,7 +355,7 @@ interface FirefoxGlobal extends NativeBrowserGlobal {
  */
 interface ChromiumGlobal extends NativeBrowserGlobal {
   runtime: NativeBrowserGlobal['runtime'] & { lastError?: { message?: string } };
-  contextMenus: {
+  contextMenus?: {
     create: (properties: ContextMenuCreateProperties) => void;
     removeAll: (callback: () => void) => void;
     update: (id: string, properties: { visible: boolean }, callback: () => void) => void;
@@ -376,7 +374,7 @@ function promisedApis(global: Partial<PromisedApis>): PromisedApis {
   };
 }
 
-function hasNativeStorageLocal(value: unknown): value is FirefoxGlobal {
+function isFirefoxGlobal(value: unknown): value is FirefoxGlobal {
   const storage = (value as { storage?: { local?: unknown } } | undefined)?.storage;
   return typeof storage?.local === 'object' && storage.local !== null;
 }
@@ -427,6 +425,7 @@ function chromiumContextMenus({
   runtime,
   contextMenus,
 }: ChromiumGlobal): BrowserShim['contextMenus'] {
+  if (!contextMenus) return noopContextMenus;
   const settled = (invoke: (callback: () => void) => void) =>
     new Promise<void>((resolve, reject) =>
       invoke(() => {
@@ -591,7 +590,7 @@ const noopShim: BrowserShim = {
 function getActiveBrowser(): BrowserShim {
   const nativeBrowser = globalThis.browser;
   const chrome = globalThis.chrome as ChromiumGlobal | undefined;
-  if (hasNativeStorageLocal(nativeBrowser)) {
+  if (isFirefoxGlobal(nativeBrowser)) {
     return buildNativeShim(nativeBrowser, firefoxContextMenus(nativeBrowser));
   }
   if (nativeBrowser) {

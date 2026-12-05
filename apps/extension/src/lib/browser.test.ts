@@ -141,7 +141,20 @@ describe('browser shim', () => {
       await expect(shim.storage.get('foo')).resolves.toEqual({ foo: 'bar' });
       await shim.storage.set({ key: 'value' });
       expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'TEST' });
+      const listener = vi.fn();
+      shim.runtime.onMessage.addListener(listener);
+      expect(chrome.runtime.onMessage.addListener).toHaveBeenCalledWith(listener);
       expect(chrome.storage.local.set).toHaveBeenCalledWith({ key: 'value' });
+    });
+
+    it('keeps every other API working when Chromium exposes no context menus', async () => {
+      const chrome: Partial<ReturnType<typeof makeChrome>> = makeChrome();
+      delete chrome.contextMenus;
+      (globalThis as G)['chrome'] = chrome;
+
+      const shim = await loadShim();
+      await expect(shim.contextMenus.removeAll()).resolves.toBeUndefined();
+      await expect(shim.tabs.query({})).resolves.toEqual([{ id: 1 }]);
     });
 
     it('passes a rejected chrome call through to the caller', async () => {
