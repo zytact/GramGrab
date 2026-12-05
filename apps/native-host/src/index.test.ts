@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer, type Server, type Socket } from 'node:net';
+import { connect, createServer, Socket, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { Effect, Schema } from 'effect';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
   decodeClientMessage,
   decodeJsonFrame,
@@ -290,6 +290,116 @@ describe('native host request ownership', () => {
     });
     await new Promise<void>((resolve, reject) =>
       server.close(error => (error ? reject(error) : resolve()))
+    );
+  });
+});
+
+describe('native host client isolation', () => {
+  const CLIENTS = 3;
+  const REQUESTS = 3;
+  const requestIds = Array.from(
+    { length: REQUESTS },
+    (_, index) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+  );
+  const step = fc.oneof(
+    fc.record({
+      kind: fc.constant('send' as const),
+      client: fc.nat({ max: CLIENTS - 1 }),
+      request: fc.nat({ max: REQUESTS - 1 }),
+      cancel: fc.boolean(),
+    }),
+    fc.record({
+      kind: fc.constant('event' as const),
+      request: fc.nat({ max: REQUESTS - 1 }),
+      terminal: fc.boolean(),
+    }),
+    fc.record({ kind: fc.constant('close' as const), client: fc.nat({ max: CLIENTS - 1 }) })
+  );
+
+  const cancellation = (request: number) => ({
+    _tag: 'CancelRequest',
+    version: PROTOCOL_VERSION,
+    requestId: requestIds[request],
+  });
+  const status = (request: number) => ({
+    version: PROTOCOL_VERSION,
+    requestId: requestIds[request],
+    command: { _tag: 'Status' },
+  });
+  const extensionEvent = (request: number, terminal: boolean) => ({
+    version: PROTOCOL_VERSION,
+    requestId: requestIds[request],
+    event: terminal
+      ? { _tag: 'Completed', result: { _tag: 'EchoResult', value: 'instagram' } }
+      : { _tag: 'Accepted' },
+  });
+
+  function fakeClient() {
+    const socket = new Socket();
+    const decoder = new FrameDecoder();
+    const received: unknown[] = [];
+    vi.spyOn(socket, 'write').mockImplementation((chunk: Uint8Array | string) => {
+      if (typeof chunk !== 'string') received.push(...decoder.push(chunk).map(decodeJsonFrame));
+      return true;
+    });
+    return { socket, received, expected: [] as unknown[], open: true };
+  }
+
+  function connectedHost() {
+    const relayed: unknown[] = [];
+    const expectedRelayed: unknown[] = [];
+    const owners = new Map<number, number>();
+    const clients = Array.from({ length: CLIENTS }, fakeClient);
+    for (const { socket } of clients)
+      attachClient(socket, payload => relayed.push(decodeJsonFrame(payload)));
+
+    const close = (client: number) => {
+      if (!clients[client]!.open) return;
+      clients[client]!.open = false;
+      for (const [request, owner] of owners)
+        if (owner === client) {
+          owners.delete(request);
+          expectedRelayed.push(cancellation(request));
+        }
+      clients[client]!.socket.emit('close', false);
+    };
+
+    const send = (client: number, request: number, cancel: boolean) => {
+      if (!clients[client]!.open) return;
+      const owner = owners.get(request);
+      const message = cancel ? cancellation(request) : status(request);
+      const accepted = owner === undefined ? !cancel : owner === client;
+      if (accepted && cancel) owners.delete(request);
+      if (accepted && !cancel) owners.set(request, client);
+      if (accepted) expectedRelayed.push(message);
+      clients[client]!.socket.emit('data', Buffer.from(encodeJsonFrame(message)));
+    };
+
+    const answer = (request: number, terminal: boolean) => {
+      const event = extensionEvent(request, terminal);
+      const owner = owners.get(request);
+      if (owner !== undefined) clients[owner]!.expected.push(event);
+      if (terminal) owners.delete(request);
+      relayExtensionFrame(new TextEncoder().encode(JSON.stringify(event)));
+    };
+
+    return { clients, relayed, expectedRelayed, close, send, answer };
+  }
+
+  it('answers and cancels each request only for the client that sent it', () => {
+    fc.assert(
+      fc.property(fc.array(step, { maxLength: 40 }), steps => {
+        const host = connectedHost();
+        for (const action of steps) {
+          if (action.kind === 'close') host.close(action.client);
+          else if (action.kind === 'send') host.send(action.client, action.request, action.cancel);
+          else host.answer(action.request, action.terminal);
+        }
+        for (const client of host.clients.keys()) host.close(client);
+
+        for (const client of host.clients) expect(client.received).toEqual(client.expected);
+        expect(host.relayed).toEqual(host.expectedRelayed);
+      })
     );
   });
 });

@@ -1,3 +1,4 @@
+import { FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   clampFrameSecond,
@@ -33,5 +34,22 @@ describe('frame timestamp policy', () => {
     expect(frameTimestampAriaValue(1)).toBe('1 second');
     expect(frameTimestampAriaValue(65)).toBe('65 seconds');
     expect(frameFilename('clip', 65)).toBe('clip_frame_01-05.jpg');
+  });
+});
+
+describe('frame timestamp properties', () => {
+  it('clamps any requested second to a whole second the video contains', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ noNaN: true, min: -1e6, max: 1e6 }),
+        fc.double({ min: 1e-3, max: 36_000, noNaN: true }),
+        (requested, duration) => {
+          const second = clampFrameSecond(requested, duration);
+          expect(Number.isInteger(second)).toBe(true);
+          expect(second).toBeGreaterThanOrEqual(0);
+          expect(second).toBeLessThan(duration);
+        }
+      )
+    );
   });
 });
