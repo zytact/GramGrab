@@ -1,5 +1,5 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { connect, createServer } from 'node:net';
+import { connect, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
@@ -33,6 +33,17 @@ async function testEndpoint(): Promise<string> {
   if (process.platform === 'win32')
     return String.raw`\\.\pipe\gramgrab-native-host-${crypto.randomUUID()}`;
   return temporarySocketFile();
+}
+
+async function connectedClient(server: Server, path: string): Promise<Socket> {
+  const attached = new Promise<void>(resolve => server.once('connection', () => resolve()));
+  const client = connect(path);
+  await new Promise<void>((resolve, reject) => {
+    client.once('error', reject);
+    client.once('connect', resolve);
+  });
+  await attached;
+  return client;
 }
 
 describe('native host endpoint ownership', () => {
@@ -107,17 +118,16 @@ describe('native host request ownership', () => {
       server.once('error', reject);
       server.listen(path, resolve);
     });
-    const attached = new Promise<void>(resolve => server.once('connection', () => resolve()));
-    const client = connect(path);
-    await new Promise<void>((resolve, reject) => {
-      client.once('error', reject);
-      client.once('connect', resolve);
-    });
-    await attached;
+    const client = await connectedClient(server, path);
+    const requestId = crypto.randomUUID();
+    client.write(
+      encodeJsonFrame({ version: PROTOCOL_VERSION - 1, requestId, command: { _tag: 'Status' } })
+    );
+    await new Promise(resolve => setTimeout(resolve, 10));
     const received = new Promise<Buffer>(resolve => client.once('data', resolve));
     const rejection = {
       version: PROTOCOL_VERSION - 1,
-      requestId: crypto.randomUUID(),
+      requestId,
       event: {
         _tag: 'Rejected',
         failure: { _tag: 'TransportFailure', code: 'PROTOCOL_VERSION_UNSUPPORTED' },
@@ -129,6 +139,93 @@ describe('native host request ownership', () => {
     expect(decodeJsonFrame(decoder.push(await received)[0]!)).toEqual(rejection);
     client.end();
     await new Promise<void>(resolve => client.once('close', resolve));
+    await new Promise<void>((resolve, reject) =>
+      server.close(error => (error ? reject(error) : resolve()))
+    );
+  });
+
+  it('delivers each event only to the client that sent its request', async () => {
+    const path = await testEndpoint();
+    const relayed: Uint8Array[] = [];
+    const server = createServer(socket => attachClient(socket, payload => relayed.push(payload)));
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(path, resolve);
+    });
+    const current = await connectedClient(server, path);
+    const skewed = await connectedClient(server, path);
+    const currentRequest = crypto.randomUUID();
+    const skewedRequest = crypto.randomUUID();
+    current.write(
+      encodeJsonFrame({
+        version: PROTOCOL_VERSION,
+        requestId: currentRequest,
+        command: { _tag: 'Status' },
+      })
+    );
+    skewed.write(
+      encodeJsonFrame({
+        version: PROTOCOL_VERSION + 1,
+        requestId: skewedRequest,
+        command: { _tag: 'Status' },
+      })
+    );
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const reachedCurrent: unknown[] = [];
+    current.on('data', chunk => reachedCurrent.push(chunk));
+    skewed.write(
+      encodeJsonFrame({
+        _tag: 'CancelRequest',
+        version: PROTOCOL_VERSION,
+        requestId: currentRequest,
+      })
+    );
+    relayExtensionFrame(
+      encodeJsonFrame({
+        version: PROTOCOL_VERSION + 1,
+        requestId: skewedRequest,
+        event: {
+          _tag: 'Rejected',
+          failure: { _tag: 'TransportFailure', code: 'PROTOCOL_VERSION_UNSUPPORTED' },
+        },
+      }).subarray(4)
+    );
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    expect(reachedCurrent).toEqual([]);
+    expect(relayed).toHaveLength(2);
+    const closed = [current, skewed].map(
+      client => new Promise<void>(resolve => client.once('close', resolve))
+    );
+    current.destroy();
+    skewed.destroy();
+    await Promise.all(closed);
+    await new Promise<void>((resolve, reject) =>
+      server.close(error => (error ? reject(error) : resolve()))
+    );
+  });
+
+  it('closes a client whose request is larger than the browser accepts from a native host', async () => {
+    const path = await testEndpoint();
+    const relayed: Uint8Array[] = [];
+    const server = createServer(socket => attachClient(socket, payload => relayed.push(payload)));
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(path, resolve);
+    });
+    const client = await connectedClient(server, path);
+    const closed = new Promise<void>(resolve => client.once('close', resolve));
+    client.on('error', () => undefined);
+    client.write(
+      encodeJsonFrame({
+        version: PROTOCOL_VERSION,
+        requestId: crypto.randomUUID(),
+        command: { _tag: 'Echo', value: 'x'.repeat(1024 * 1024) },
+      })
+    );
+    await closed;
+
+    expect(relayed).toEqual([]);
     await new Promise<void>((resolve, reject) =>
       server.close(error => (error ? reject(error) : resolve()))
     );

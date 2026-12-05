@@ -4,6 +4,8 @@ const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 export class FrameDecoder {
   private buffer = new Uint8Array();
 
+  constructor(private readonly maxFrameBytes = MAX_FRAME_BYTES) {}
+
   push(chunk: Uint8Array): Uint8Array[] {
     const joined = new Uint8Array(this.buffer.length + chunk.length);
     joined.set(this.buffer);
@@ -17,7 +19,8 @@ export class FrameDecoder {
         this.buffer.byteOffset,
         HEADER_BYTES
       ).getUint32(0, true);
-      if (length > MAX_FRAME_BYTES) throw new Error(`Frame exceeds ${MAX_FRAME_BYTES} bytes.`);
+      if (length > this.maxFrameBytes)
+        throw new Error(`Frame exceeds ${this.maxFrameBytes} bytes.`);
       if (this.buffer.length < HEADER_BYTES + length) break;
       frames.push(this.buffer.slice(HEADER_BYTES, HEADER_BYTES + length));
       this.buffer = this.buffer.slice(HEADER_BYTES + length);
