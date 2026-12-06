@@ -64,19 +64,21 @@ export function summarize(watch: Watch, manualCheck?: ManualCheck, now = Date.no
     kinds: WATCH_KINDS.map(kind => kindHealth(watch, kind)),
     actions: watch.actions,
     attentionCount: watchAttention(watch).length,
-    inboxCount: inInboxOf(watch, now).length,
+    inboxCount: inboxDiscoveries(watch, now).length,
     createdAt: watch.createdAt,
     ...(lastCheck === undefined ? {} : { lastCheckAt: lastCheck }),
     ...(manualCheck ? { manualCheck } : {}),
   });
 }
 
-const inInboxOf = (watch: Watch, now: number) =>
+export const inboxDiscoveries = (watch: Watch, now: number) =>
   watch.discoveries.filter(discovery => inInbox(discovery, now));
 
 /** The Watch's discoveries still in its inbox, newest first. */
 export const inbox = (watch: Watch, now = Date.now()) =>
-  newestFirst(inInboxOf(watch, now).map(discovery => summarizeDiscovery(watch, discovery, now)));
+  newestFirst(
+    inboxDiscoveries(watch, now).map(discovery => summarizeDiscovery(watch, discovery, now))
+  );
 
 /** The Watch's discoveries with an action that needs the person, newest first. */
 export const attentionEntries = (watch: Watch, now = Date.now()) =>

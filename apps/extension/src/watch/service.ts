@@ -67,9 +67,16 @@ import {
   watchAttentionItems,
 } from './attention.ts';
 import { MANUAL_CHECK_INTERVAL_MS, lastCheckAt } from './check.ts';
-import { attentionEntries, discoveries, inbox, initialized, summarize } from './summary.ts';
+import {
+  attentionEntries,
+  discoveries,
+  inbox,
+  inboxDiscoveries,
+  initialized,
+  summarize,
+} from './summary.ts';
 import { retryNotify } from './notify.ts';
-import { inInbox, summarizeDiscovery } from './discoveries.ts';
+import { actionOutcomes, inInbox } from './discoveries.ts';
 import { finishActions } from './auto-download.ts';
 import { recoverable, applyRecovery, recoveryOutcome } from './recovery.ts';
 import { reacquire, exportAuthorization, learnedAvailability, type Learned } from './export.ts';
@@ -640,9 +647,7 @@ const inboxRemove = (command: Extract<WatchCommand, { _tag: 'WatchInboxRemove' }
       const now = Date.now();
       const removable = new Set(
         owned(store, viewer).flatMap(watch =>
-          watch.discoveries
-            .filter(discovery => inInbox(discovery, now))
-            .map(discovery => discovery.id)
+          inboxDiscoveries(watch, now).map(discovery => discovery.id)
         )
       );
       const removedEntryIds = command.entryIds.filter(id => removable.has(id));
@@ -781,13 +786,9 @@ const recover = (command: Extract<WatchCommand, { _tag: 'WatchRecover' }>) =>
     }
     yield* Effect.promise(refreshBadge);
     const after = yield* loadOrReject;
-    const wanted = new Set(result.before.map(before => before.id));
-    const now = Date.now();
     const entries = new Map(
       owned(after, viewer).flatMap(watch =>
-        watch.discoveries
-          .filter(discovery => wanted.has(discovery.id))
-          .map(discovery => [discovery.id, summarizeDiscovery(watch, discovery, now)] as const)
+        watch.discoveries.map(discovery => [discovery.id, actionOutcomes(discovery)] as const)
       )
     );
     const outcomes = result.before.map(before =>

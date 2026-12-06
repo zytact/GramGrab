@@ -356,6 +356,8 @@ export function actionOutcomes(discovery: Discovery) {
   };
 }
 
+export type ActionOutcomes = ReturnType<typeof actionOutcomes>;
+
 function collectOutcome(collect: NonNullable<Discovery['collect']>): ActionOutcome {
   if (!('status' in collect)) return ActionOutcome.make({ state: 'done' });
   if (collect.status === 'pending') return ActionOutcome.make({ state: 'waiting' });
