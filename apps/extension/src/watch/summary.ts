@@ -12,7 +12,12 @@ import {
 import type { Watch } from './contracts.ts';
 import { watchAttention } from './attention.ts';
 import { lastCheckAt } from './check.ts';
-import { inInbox, needsPerson, summarizeDiscovery, type KindProblemCause } from './discoveries.ts';
+import {
+  inboxDiscoveries,
+  needsPerson,
+  summarizeDiscovery,
+  type KindProblemCause,
+} from './discoveries.ts';
 
 /** Whether `kind` has a committed baseline, which pausing or deselecting it keeps. */
 export function initialized(watch: Watch, kind: WatchKind): boolean {
@@ -70,9 +75,6 @@ export function summarize(watch: Watch, manualCheck?: ManualCheck, now = Date.no
     ...(manualCheck ? { manualCheck } : {}),
   });
 }
-
-export const inboxDiscoveries = (watch: Watch, now: number) =>
-  watch.discoveries.filter(discovery => inInbox(discovery, now));
 
 /** The Watch's discoveries still in its inbox, newest first. */
 export const inbox = (watch: Watch, now = Date.now()) =>

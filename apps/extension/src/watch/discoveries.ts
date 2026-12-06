@@ -302,6 +302,9 @@ export const inInbox = (discovery: Discovery, now: number) =>
   discovery.collect.removedAt === undefined &&
   discovery.discoveredAt + RETENTION_MS > now;
 
+export const inboxDiscoveries = (watch: Watch, now: number) =>
+  watch.discoveries.filter(discovery => inInbox(discovery, now));
+
 /** An expired Story has nothing left on its page, so its entry opens the profile instead. */
 const entryPage = (username: string, ref: MediaRef, now: number) =>
   ref._tag === 'Story' && ref.expiresAt * SECOND_MS <= now
@@ -345,7 +348,6 @@ export function summarizeDiscovery(
   });
 }
 
-/** Where each selected action stands for a discovery, without the rest of its summary. */
 export function actionOutcomes(discovery: Discovery) {
   return {
     ...(discovery.notify ? { notify: notifyOutcome(discovery.notify) } : {}),
