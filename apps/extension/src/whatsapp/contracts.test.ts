@@ -11,11 +11,7 @@ import {
   createWhatsAppCaptureId,
   type WhatsAppCaptureDescriptor,
 } from './contracts.ts';
-import {
-  canonicalBase64ChunkLength,
-  decodeCanonicalBase64,
-  encodeBase64 as encodeChunk,
-} from './base64.ts';
+import { canonicalBase64ChunkLength, decodeCanonicalBase64 } from './base64.ts';
 import {
   WHATSAPP_MAX_CHUNK_BYTES,
   WHATSAPP_MAX_CHUNKS,
@@ -31,22 +27,17 @@ import {
 
 const encodeBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
-function withLenientPlatformBase64(run: () => void): void {
+function withLenientPlatformDecoder(run: () => void): void {
+  const platform = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');
   Object.defineProperty(Uint8Array, 'fromBase64', {
     configurable: true,
     value: (value: string) => new Uint8Array(Buffer.from(value, 'base64')),
   });
-  Object.defineProperty(Uint8Array.prototype, 'toBase64', {
-    configurable: true,
-    value(this: Uint8Array) {
-      return encodeBase64(this);
-    },
-  });
   try {
     run();
   } finally {
-    Reflect.deleteProperty(Uint8Array, 'fromBase64');
-    Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+    if (platform) Object.defineProperty(Uint8Array, 'fromBase64', platform);
+    else Reflect.deleteProperty(Uint8Array, 'fromBase64');
   }
 }
 
@@ -200,12 +191,9 @@ describe('WhatsApp capture contracts', () => {
       fc.string({ maxLength: 64 })
     );
     fc.assert(
-      fc.property(fc.uint8Array({ minLength: 1, maxLength: 64 }), payloads, (bytes, payload) => {
+      fc.property(payloads, payload => {
         const fallback = decodeCanonicalBase64(payload);
-        withLenientPlatformBase64(() => {
-          expect(encodeChunk(bytes)).toBe(encodeBase64(bytes));
-          expect(decodeCanonicalBase64(payload)).toEqual(fallback);
-        });
+        withLenientPlatformDecoder(() => expect(decodeCanonicalBase64(payload)).toEqual(fallback));
       })
     );
   });

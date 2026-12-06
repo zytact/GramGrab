@@ -10,9 +10,9 @@ export class FrameDecoder {
   push(chunk: Uint8Array): Uint8Array[] {
     this.pending.push(chunk);
     this.pendingBytes += chunk.length;
-    if (this.pendingBytes < this.bytesUntilNextFrame()) return [];
+    if (this.pendingBytes < this.bytesThroughNextFrame()) return [];
 
-    const buffer = joined(this.pending, this.pendingBytes);
+    const buffer = concatenated(this.pending, this.pendingBytes);
     const frames: Uint8Array[] = [];
     let offset = 0;
     while (buffer.length - offset >= HEADER_BYTES) {
@@ -31,7 +31,7 @@ export class FrameDecoder {
     if (this.pendingBytes !== 0) throw new Error('Stream ended with an incomplete frame.');
   }
 
-  private bytesUntilNextFrame(): number {
+  private bytesThroughNextFrame(): number {
     const [first] = this.pending;
     return first && first.length >= HEADER_BYTES
       ? HEADER_BYTES + this.frameLength(first, 0)
@@ -48,7 +48,7 @@ export class FrameDecoder {
   }
 }
 
-function joined(chunks: readonly Uint8Array[], length: number): Uint8Array {
+function concatenated(chunks: readonly Uint8Array[], length: number): Uint8Array {
   const buffer = new Uint8Array(length);
   let offset = 0;
   for (const chunk of chunks) {
