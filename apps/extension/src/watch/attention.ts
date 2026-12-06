@@ -6,7 +6,7 @@ import {
   type ActionOutcome,
   AttentionOperation,
 } from '@gramgrab/protocol';
-import { summarizeDiscovery } from './discoveries.ts';
+import { actionOutcomes } from './discoveries.ts';
 import { recoverable } from './recovery.ts';
 import { browser } from '../lib/browser.ts';
 import { ledgerOf, loginOf } from '../instagram/requests.ts';
@@ -93,13 +93,13 @@ function attentionAction(
 }
 
 function actionAttention(watch: Watch, entry: Discovery): ActionAttention[] {
-  const summary = summarizeDiscovery(watch, entry, Date.now());
+  const outcomes = actionOutcomes(entry);
   return [
-    ...attentionAction(watch, entry, 'notify', summary.notify),
-    ...attentionAction(watch, entry, 'collect', summary.collect),
+    ...attentionAction(watch, entry, 'notify', outcomes.notify),
+    ...attentionAction(watch, entry, 'collect', outcomes.collect),
     ...(entry.download?.dismissed
       ? []
-      : (summary.downloadChildren?.flatMap((outcome, index) =>
+      : (outcomes.downloadChildren?.flatMap((outcome, index) =>
           attentionAction(watch, entry, 'download', outcome, index)
         ) ?? [])),
   ];

@@ -340,13 +340,20 @@ export function summarizeDiscovery(
       : {}),
     ...(discovery.unavailable ? { unavailable: discovery.unavailable } : {}),
     ...(discovery.missingChildren ? { missingChildren: discovery.missingChildren.length } : {}),
-    ...(discovery.notify ? { notify: notifyOutcome(discovery.notify) } : {}),
     ...(download ? { download } : {}),
+    ...actionOutcomes(discovery),
+  });
+}
+
+/** Where each selected action stands for a discovery, without the rest of its summary. */
+export function actionOutcomes(discovery: Discovery) {
+  return {
+    ...(discovery.notify ? { notify: notifyOutcome(discovery.notify) } : {}),
     ...(discovery.download
       ? { downloadChildren: discovery.download.children.map(childOutcome) }
       : {}),
     ...(discovery.collect ? { collect: collectOutcome(discovery.collect) } : {}),
-  });
+  };
 }
 
 function collectOutcome(collect: NonNullable<Discovery['collect']>): ActionOutcome {
