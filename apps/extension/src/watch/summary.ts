@@ -12,7 +12,12 @@ import {
 import type { Watch } from './contracts.ts';
 import { watchAttention } from './attention.ts';
 import { lastCheckAt } from './check.ts';
-import { needsPerson, summarizeDiscovery, type KindProblemCause } from './discoveries.ts';
+import {
+  inboxDiscoveries,
+  needsPerson,
+  summarizeDiscovery,
+  type KindProblemCause,
+} from './discoveries.ts';
 
 /** Whether `kind` has a committed baseline, which pausing or deselecting it keeps. */
 export function initialized(watch: Watch, kind: WatchKind): boolean {
@@ -64,7 +69,7 @@ export function summarize(watch: Watch, manualCheck?: ManualCheck, now = Date.no
     kinds: WATCH_KINDS.map(kind => kindHealth(watch, kind)),
     actions: watch.actions,
     attentionCount: watchAttention(watch).length,
-    inboxCount: inbox(watch, now).length,
+    inboxCount: inboxDiscoveries(watch, now).length,
     createdAt: watch.createdAt,
     ...(lastCheck === undefined ? {} : { lastCheckAt: lastCheck }),
     ...(manualCheck ? { manualCheck } : {}),
@@ -73,7 +78,9 @@ export function summarize(watch: Watch, manualCheck?: ManualCheck, now = Date.no
 
 /** The Watch's discoveries still in its inbox, newest first. */
 export const inbox = (watch: Watch, now = Date.now()) =>
-  discoveries(watch, now).filter(discovery => discovery.inboxUntil !== undefined);
+  newestFirst(
+    inboxDiscoveries(watch, now).map(discovery => summarizeDiscovery(watch, discovery, now))
+  );
 
 /** The Watch's discoveries with an action that needs the person, newest first. */
 export const attentionEntries = (watch: Watch, now = Date.now()) =>

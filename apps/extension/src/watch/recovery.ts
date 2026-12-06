@@ -2,10 +2,10 @@ import {
   RecoveryOutcome,
   WatchRecover,
   type WatchCommand,
-  type DiscoverySummary,
   type ActionOutcome,
 } from '@gramgrab/protocol';
 import type { ChildDownload, Discovery } from './contracts.ts';
+import type { ActionOutcomes } from './discoveries.ts';
 import { retryableDownload } from './auto-download.ts';
 
 type Recovery = Extract<WatchCommand, { _tag: 'WatchRecover' }>;
@@ -82,7 +82,7 @@ export function applyRecovery(entry: Discovery, command: Recovery): Discovery {
 
 function affectedOutcomes(
   before: Discovery,
-  after: DiscoverySummary,
+  after: ActionOutcomes,
   command: Recovery
 ): readonly ActionOutcome[] {
   if (command.action !== 'download') {
@@ -118,7 +118,7 @@ function recovered(outcomes: readonly ActionOutcome[], operation: Recovery['oper
 
 export function recoveryOutcome(
   before: Discovery,
-  after: DiscoverySummary | undefined,
+  after: ActionOutcomes | undefined,
   command: Recovery
 ): RecoveryOutcome {
   if (!after)

@@ -302,6 +302,9 @@ export const inInbox = (discovery: Discovery, now: number) =>
   discovery.collect.removedAt === undefined &&
   discovery.discoveredAt + RETENTION_MS > now;
 
+export const inboxDiscoveries = (watch: Watch, now: number) =>
+  watch.discoveries.filter(discovery => inInbox(discovery, now));
+
 /** An expired Story has nothing left on its page, so its entry opens the profile instead. */
 const entryPage = (username: string, ref: MediaRef, now: number) =>
   ref._tag === 'Story' && ref.expiresAt * SECOND_MS <= now
@@ -340,14 +343,22 @@ export function summarizeDiscovery(
       : {}),
     ...(discovery.unavailable ? { unavailable: discovery.unavailable } : {}),
     ...(discovery.missingChildren ? { missingChildren: discovery.missingChildren.length } : {}),
-    ...(discovery.notify ? { notify: notifyOutcome(discovery.notify) } : {}),
     ...(download ? { download } : {}),
+    ...actionOutcomes(discovery),
+  });
+}
+
+export function actionOutcomes(discovery: Discovery) {
+  return {
+    ...(discovery.notify ? { notify: notifyOutcome(discovery.notify) } : {}),
     ...(discovery.download
       ? { downloadChildren: discovery.download.children.map(childOutcome) }
       : {}),
     ...(discovery.collect ? { collect: collectOutcome(discovery.collect) } : {}),
-  });
+  };
 }
+
+export type ActionOutcomes = ReturnType<typeof actionOutcomes>;
 
 function collectOutcome(collect: NonNullable<Discovery['collect']>): ActionOutcome {
   if (!('status' in collect)) return ActionOutcome.make({ state: 'done' });
