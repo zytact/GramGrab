@@ -124,7 +124,6 @@ function discoveryAttentionCount(entry: Discovery): number {
   return count;
 }
 
-/** How many items `watchAttentionItems` lists for `watch`, counted without building them. */
 export function watchAttentionCount(watch: Watch): number {
   let count = 0;
   if (watch.enabled) for (const kind of watch.kinds) if (watch.tracking[kind]?.problem) count++;

@@ -199,7 +199,7 @@ async function mediaWithHistory(
   const stored = await getHistory();
   if (stored.kind === 'unknown-version')
     return { failure: historyFailure('HISTORY_VERSION_UNSUPPORTED') };
-  const historyMarker = historyMarkers(instagramEntries(stored.entries), origin);
+  const markerFor = historyMarkers(instagramEntries(stored.entries), origin);
   return {
     media: resolved.items.map(item => ({
       url: item.url,
@@ -208,7 +208,7 @@ async function mediaWithHistory(
       type: item.type,
       filenameHint: item.filenameHint,
       ...(item.previewUrl ? { previewUrl: item.previewUrl } : {}),
-      history: historyMarker(item),
+      history: markerFor(item),
       ...(hasValidMediaDimensions(item) ? { width: item.width, height: item.height } : {}),
       ...(item.creatorUsername ? { creatorUsername: item.creatorUsername } : {}),
       ...(item.expiresAt ? { expiresAt: item.expiresAt } : {}),
@@ -237,12 +237,12 @@ const sameOrigin = (a: HistoryOrigin, b: HistoryOrigin) =>
     ? b.kind === 'instants'
     : b.kind === 'source' && a.sourceUrl === b.sourceUrl;
 
-interface Downloads {
+interface DownloadTally {
   count: number;
   latestDownloadedAt: number;
 }
 
-function mergeDownloads(a: Downloads | undefined, b: Downloads): Downloads {
+function mergeDownloads(a: DownloadTally | undefined, b: DownloadTally): DownloadTally {
   if (!a) return b;
   return {
     count: a.count + b.count,
@@ -256,8 +256,8 @@ function historyMarkers(
   entries: readonly DownloadHistoryEntry[],
   origin: HistoryOrigin
 ): (item: MediaItem) => HistoryMarker {
-  const byMediaId = new Map<string, Downloads>();
-  const byItemIndex = new Map<string, Downloads>();
+  const byMediaId = new Map<string, DownloadTally>();
+  const byItemIndex = new Map<string, DownloadTally>();
   for (const entry of entries) {
     if (!sameOrigin(entry.origin, origin)) continue;
     const [downloads, key] = entry.mediaId
@@ -919,7 +919,11 @@ async function runDirectExport(
         })
       )
     : response.results;
-  const resultsByOperationId = new Map(results.map(result => [result.operationId, result]));
+  const resultsByOperationId = new Map<string, DownloadOperationResult>();
+  for (const result of results) {
+    if (!resultsByOperationId.has(result.operationId))
+      resultsByOperationId.set(result.operationId, result);
+  }
   return ProtocolExportResult.make({
     outcomes: command.operations.map(requested => {
       const result = resultsByOperationId.get(requested.operationId);

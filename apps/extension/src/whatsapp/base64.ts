@@ -1,6 +1,9 @@
+import type { Brand } from 'effect';
 import { WHATSAPP_MAX_CHUNK_BYTES } from './limits.ts';
 
 export { encodeBase64 } from '../lib/base64.ts';
+
+export type CanonicalBase64Chunk = string & Brand.Brand<'CanonicalBase64Chunk'>;
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const CANONICAL_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
@@ -31,7 +34,7 @@ export function canonicalBase64ChunkLength(value: string): number | undefined {
     : undefined;
 }
 
-export function isCanonicalBase64Chunk(value: string): boolean {
+export function isCanonicalBase64Chunk(value: string): value is CanonicalBase64Chunk {
   return canonicalBase64ChunkLength(value) !== undefined;
 }
 
@@ -39,7 +42,7 @@ export function decodeCanonicalBase64(value: string): Uint8Array<ArrayBuffer> | 
   return isCanonicalBase64Chunk(value) ? decodeValidatedBase64(value) : undefined;
 }
 
-export function decodeValidatedBase64(value: string): Uint8Array<ArrayBuffer> {
+export function decodeValidatedBase64(value: CanonicalBase64Chunk): Uint8Array<ArrayBuffer> {
   return 'fromBase64' in Uint8Array ? Uint8Array.fromBase64(value) : decodeWithAtob(value);
 }
 
