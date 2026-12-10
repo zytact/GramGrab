@@ -40,6 +40,18 @@ const ExtensionEnvelope = Schema.Struct({
   requestId: RequestIdSchema,
   event: Schema.Struct({ _tag: Schema.String }),
 });
+const StatusCompletion = Schema.Struct({
+  event: Schema.Struct({
+    _tag: Schema.Literal('Completed'),
+    result: Schema.Struct({ _tag: Schema.Literal('StatusResult') }),
+  }),
+});
+const decodeClientEnvelope = Schema.decodeUnknownSync(ClientEnvelope);
+const decodeExtensionEnvelope = Schema.decodeUnknownSync(ExtensionEnvelope);
+const isStatusCompletion = Schema.is(StatusCompletion);
+const encodeEvent = Schema.encodeSync(Event);
+const encodeCancelRequest = Schema.encodeSync(CancelRequest);
+const textEncoder = new TextEncoder();
 
 async function socketIsActive(path: string): Promise<boolean> {
   return new Promise(resolve => {
@@ -70,14 +82,14 @@ function writeNative(payload: Uint8Array): void {
   process.stdout.write(encodeFrame(payload));
 }
 
-function enrichHostMetadata(payload: Uint8Array): Uint8Array {
+function enrichHostMetadata(payload: Uint8Array, raw: unknown): Uint8Array {
   try {
-    const event = Effect.runSync(decodeEvent(decodeJsonFrame(payload)));
+    const event = Effect.runSync(decodeEvent(raw));
     if (event.event._tag !== 'Completed' || event.event.result._tag !== 'StatusResult')
       return encodeFrame(payload);
     const status = event.event.result;
     return encodeJsonFrame(
-      Schema.encodeSync(Event)(
+      encodeEvent(
         Event.make({
           version: event.version,
           requestId: event.requestId,
@@ -102,10 +114,10 @@ function releaseRequestsOf(socket: Socket, write: (payload: Uint8Array) => void)
   for (const [requestId, owner] of owners) {
     if (owner !== socket) continue;
     owners.delete(requestId);
-    const cancellation = Schema.encodeSync(CancelRequest)(
+    const cancellation = encodeCancelRequest(
       CancelRequest.make({ version: PROTOCOL_VERSION, requestId })
     );
-    write(new TextEncoder().encode(JSON.stringify(cancellation)));
+    write(textEncoder.encode(JSON.stringify(cancellation)));
   }
 }
 
@@ -119,7 +131,7 @@ export function attachClient(
     try {
       if (typeof chunk === 'string') return socket.destroy();
       for (const frame of decoder.push(chunk)) {
-        const envelope = Schema.decodeUnknownSync(ClientEnvelope)(decodeJsonFrame(frame));
+        const envelope = decodeClientEnvelope(decodeJsonFrame(frame));
         const owner = owners.get(envelope.requestId);
         if (owner && owner !== socket) continue;
         if (envelope._tag !== 'CancelRequest') owners.set(envelope.requestId, socket);
@@ -144,11 +156,13 @@ export function attachClient(
  * version, and no other client ever sees it.
  */
 export function relayExtensionFrame(frame: Uint8Array): void {
-  const event = Schema.decodeUnknownSync(ExtensionEnvelope)(decodeJsonFrame(frame));
+  const raw = decodeJsonFrame(frame);
+  const event = decodeExtensionEnvelope(raw);
   const owner = owners.get(event.requestId);
   if (event.event._tag === 'Completed' || event.event._tag === 'Rejected')
     owners.delete(event.requestId);
-  owner?.write(enrichHostMetadata(frame));
+  if (!owner) return;
+  owner.write(isStatusCompletion(raw) ? enrichHostMetadata(frame, raw) : encodeFrame(frame));
 }
 
 export async function startNativeHost(): Promise<void> {

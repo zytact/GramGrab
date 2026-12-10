@@ -13,6 +13,7 @@ import {
   Request,
   Status,
 } from '@gramgrab/protocol';
+import { version as HOST_VERSION } from '../../../package.json';
 import { attachClient, prepareLocalIpcEndpoint, relayExtensionFrame } from './index.ts';
 
 const temporaryDirectories: string[] = [];
@@ -291,6 +292,69 @@ describe('native host request ownership', () => {
     await new Promise<void>((resolve, reject) =>
       server.close(error => (error ? reject(error) : resolve()))
     );
+  });
+});
+
+describe('native host status metadata', () => {
+  function clientAwaiting(requestId: string): Uint8Array[] {
+    const socket = new Socket();
+    const decoder = new FrameDecoder();
+    const received: Uint8Array[] = [];
+    vi.spyOn(socket, 'write').mockImplementation((chunk: Uint8Array | string) => {
+      received.push(...decoder.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk));
+      return true;
+    });
+    attachClient(socket, () => undefined);
+    socket.emit(
+      'data',
+      Buffer.from(
+        encodeJsonFrame({ version: PROTOCOL_VERSION, requestId, command: { _tag: 'Status' } })
+      )
+    );
+    return received;
+  }
+
+  it('stamps its own version onto a StatusResult', () => {
+    const requestId = crypto.randomUUID();
+    const received = clientAwaiting(requestId);
+    const status = {
+      _tag: 'StatusResult',
+      browser: 'chromium',
+      extensionVersion: '1.2.3',
+      hostVersion: '0.0.0',
+      protocolVersion: PROTOCOL_VERSION,
+      compatible: true,
+    };
+    relayExtensionFrame(
+      encodeJsonFrame({
+        version: PROTOCOL_VERSION,
+        requestId,
+        event: { _tag: 'Completed', result: status },
+      }).subarray(4)
+    );
+
+    expect(received.map(decodeJsonFrame)).toEqual([
+      {
+        version: PROTOCOL_VERSION,
+        requestId,
+        event: { _tag: 'Completed', result: { ...status, hostVersion: HOST_VERSION } },
+      },
+    ]);
+  });
+
+  it('relays every other completion byte for byte', () => {
+    const requestId = crypto.randomUUID();
+    const received = clientAwaiting(requestId);
+    const frame = new TextEncoder().encode(
+      JSON.stringify({
+        event: { result: { value: 'instagram', _tag: 'EchoResult' }, _tag: 'Completed' },
+        requestId,
+        version: PROTOCOL_VERSION,
+      })
+    );
+    relayExtensionFrame(frame);
+
+    expect(received).toEqual([frame]);
   });
 });
 
