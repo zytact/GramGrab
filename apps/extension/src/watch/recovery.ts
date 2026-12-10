@@ -1,9 +1,4 @@
-import {
-  RecoveryOutcome,
-  WatchRecover,
-  type WatchCommand,
-  type ActionOutcome,
-} from '@gramgrab/protocol';
+import { RecoveryOutcome, type WatchCommand, type ActionOutcome } from '@gramgrab/protocol';
 import type { ChildDownload, Discovery } from './contracts.ts';
 import type { ActionOutcomes } from './discoveries.ts';
 import { retryableDownload } from './auto-download.ts';
@@ -18,9 +13,16 @@ function recoverChild(child: ChildDownload, operation: Recovery['operation']): C
   return operation === 'confirm' ? { status: 'confirmed', at: Date.now() } : { status: 'pending' };
 }
 
-export function recoverable(entry: Discovery, command: Recovery): boolean {
-  const { action, operation } = command;
-  if (action !== 'download' && command.child !== undefined) return false;
+export const recoverable = (entry: Discovery, command: Recovery): boolean =>
+  canRecover(entry, command.action, command.operation, command.child);
+
+export function canRecover(
+  entry: Discovery,
+  action: Recovery['action'],
+  operation: Recovery['operation'],
+  child?: number
+): boolean {
+  if (action !== 'download' && child !== undefined) return false;
   if (action === 'notify')
     return (
       entry.notify?.status === 'failed' &&
@@ -38,13 +40,13 @@ export function recoverable(entry: Discovery, command: Recovery): boolean {
   const download = entry.download;
   if (!download || download.dismissed) return false;
   const children = download.children.filter(
-    (child, index) =>
-      (command.child === undefined || command.child === index) &&
-      !(child.status === 'failed' && child.dismissed)
+    (candidate, index) =>
+      (child === undefined || child === index) &&
+      !(candidate.status === 'failed' && candidate.dismissed)
   );
   if (operation === 'retry') return children.some(retryableDownload);
   return children.some(
-    child => child.status === (operation === 'dismiss' ? 'failed' : 'uncertain')
+    candidate => candidate.status === (operation === 'dismiss' ? 'failed' : 'uncertain')
   );
 }
 
@@ -92,15 +94,7 @@ function affectedOutcomes(
   return (
     before.download?.children.flatMap((_, index) => {
       if (command.child !== undefined && command.child !== index) return [];
-      const selected = recoverable(
-        before,
-        WatchRecover.make({
-          action: 'download',
-          operation: command.operation,
-          entryIds: command.entryIds,
-          child: index,
-        })
-      );
+      const selected = canRecover(before, 'download', command.operation, index);
       const outcome = after.downloadChildren?.[index];
       return selected && outcome ? [outcome] : [];
     }) ?? []

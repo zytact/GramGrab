@@ -39,6 +39,7 @@ const refIdentity = (ref: MediaRef): string =>
   ref._tag === 'Avatar' ? ref.pictureId : ref.mediaId;
 
 type TimedKind = Exclude<WatchKind, 'avatar'>;
+type SeenMedia = NonNullable<TimedTracking['seen']>[number];
 const TIMED_KINDS = ['posts', 'stories', 'instants'] as const satisfies readonly TimedKind[];
 
 /** Every media ID the Watch has seen: what its checks found, and what the person fetched. */
@@ -50,9 +51,12 @@ const seenIds = (watch: Watch) =>
 
 /** The kind's fetched media that can still be eligible, so later checks keep skipping it. */
 export const keptSeen = (tracking: TimedTracking | undefined, now: number) => {
-  const seen = tracking?.seen?.filter(media => media.takenAt >= windowStartAt(now));
-  return seen?.length ? { seen } : {};
+  const seen = keptSeenMedia(tracking, windowStartAt(now));
+  return seen.length ? { seen } : {};
 };
+
+const keptSeenMedia = (tracking: TimedTracking | undefined, windowStart: number): SeenMedia[] =>
+  tracking?.seen?.filter(media => media.takenAt >= windowStart) ?? [];
 
 /** Records a discovery with every selected action waiting, and collection done with it. */
 function discover(ref: MediaRef, watch: Watch, checkId: string, now: number): Discovery {
@@ -190,22 +194,29 @@ export function applyTimedCheck(
  */
 export function markFetched(watch: Watch, fetched: readonly FetchedMedia[], now: number): Watch {
   const known = seenIds(watch);
-  let tracking = watch.tracking;
+  const windowStart = windowStartAt(now);
+  const added = new Map<TimedKind, SeenMedia[]>();
   for (const media of fetched) {
-    const { mediaId, takenAt } = media;
-    const timed = tracking[media.kind];
+    const { kind, mediaId, takenAt } = media;
+    const cutoff = watch.tracking[kind]?.baselineCutoff;
     if (
       !media.owners.includes(watch.targetId) ||
-      timed?.baselineCutoff === undefined ||
-      !eligible(takenAt, timed.baselineCutoff, windowStartAt(now)) ||
+      cutoff === undefined ||
+      !eligible(takenAt, cutoff, windowStart) ||
       known.has(mediaId)
     )
       continue;
     known.add(mediaId);
-    const seen = [...(keptSeen(timed, now).seen ?? []), { mediaId, takenAt }];
-    tracking = { ...tracking, [media.kind]: { ...timed, seen } };
+    const seen = added.get(kind) ?? keptSeenMedia(watch.tracking[kind], windowStart);
+    seen.push({ mediaId, takenAt });
+    added.set(kind, seen);
   }
-  return tracking === watch.tracking ? watch : { ...watch, tracking };
+  if (added.size === 0) return watch;
+  const tracking = [...added].reduce<Watch['tracking']>(
+    (current, [kind, seen]) => ({ ...current, [kind]: { ...current[kind], seen } }),
+    watch.tracking
+  );
+  return { ...watch, tracking };
 }
 
 /**

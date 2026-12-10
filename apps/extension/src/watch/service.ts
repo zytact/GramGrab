@@ -62,7 +62,6 @@ import { definitionOf, newWatch } from './definition.ts';
 import {
   LINKED_ATTENTION_ID,
   linkedAttention,
-  loginAttention,
   refreshBadge,
   watchAttentionItems,
 } from './attention.ts';
@@ -105,6 +104,7 @@ const reject = (code: FailureCode, detail?: WatchFailureDetail) =>
   Effect.fail(new WatchRejection({ code, ...(detail ? { detail } : {}) }));
 
 const decodeUuid = Schema.decodeUnknownSync(Schema.UUID);
+const isAccountId = Schema.is(AccountId);
 
 const load = Effect.promise(readStore);
 
@@ -112,11 +112,14 @@ const loadOrReject = Effect.flatMap(load, read =>
   read.kind === 'ok' ? Effect.succeed(read.store) : reject(read.code)
 );
 
-const save = <T>(change: (store: WatchStore) => { store: WatchStore; value: T }) =>
+const commit = <T>(change: (store: WatchStore) => { store: WatchStore; value: T }) =>
   Effect.flatMap(
     Effect.promise(() => mutateStore(change)),
-    write => (write.kind === 'ok' ? Effect.succeed(write.value) : reject(write.code))
+    write => (write.kind === 'ok' ? Effect.succeed(write) : reject(write.code))
   );
+
+const save = <T>(change: (store: WatchStore) => { store: WatchStore; value: T }) =>
+  Effect.map(commit(change), write => write.value);
 
 /**
  * Verifies the signed-in viewer before any owner-bound work. Without a verified viewer, the only
@@ -215,27 +218,34 @@ async function heldWatches(store: WatchStore | undefined, viewerId: string): Pro
   );
 }
 
-const list = Effect.fn(function* (known?: WatchViewer) {
+const listWithStore = Effect.fn(function* (known?: WatchViewer) {
   const read = yield* load;
   const store = read.kind === 'ok' ? read.store : undefined;
   const viewer = yield* viewerFrom(store, known);
   const storage = yield* Effect.promise(() => storageState(read));
   const schedule = yield* Effect.promise(() => scheduleOf(viewer.accountId));
-  const watches = store
-    ? owned(store, viewer).map(watch => summarize(watch, schedule.manualChecks.get(watch.id)))
-    : [];
-  return WatchListResult.make({
+  const mine = store ? owned(store, viewer) : [];
+  const watches = mine.map(watch => summarize(watch, schedule.manualChecks.get(watch.id)));
+  const ownedAttention =
+    watches.length > 0
+      ? watches.reduce(
+          (sum, watch) => sum + watch.attentionCount,
+          schedule.schedule.pausedUntil ? 1 : 0
+        )
+      : 0;
+  const result = WatchListResult.make({
     viewer: WatchViewer.make({ accountId: viewer.accountId, username: viewer.username }),
     schedule: schedule.schedule,
     heldWatches: yield* Effect.promise(() => heldWatches(store, viewer.accountId)),
     storage,
-    attentionCount:
-      (store ? (yield* Effect.promise(() => loginAttention(store, viewer.accountId))).length : 0) +
-      (storage.status === 'ok' ? 0 : 1),
+    attentionCount: ownedAttention + (storage.status === 'ok' ? 0 : 1),
     watches,
-    attentionEntries: store ? owned(store, viewer).flatMap(watch => attentionEntries(watch)) : [],
+    attentionEntries: mine.flatMap(watch => attentionEntries(watch)),
   });
+  return { result, store, mine };
 });
+
+const list = (known?: WatchViewer) => Effect.map(listWithStore(known), listed => listed.result);
 
 const findOwned = (store: WatchStore, viewer: Account, selector: WatchSelector) =>
   Effect.fromNullable(owned(store, viewer).find(watch => matches(watch, selector))).pipe(
@@ -273,8 +283,7 @@ const resolveTarget = (target: string) =>
           : reject(normalizeSourceFailure(error).code)
       )
     );
-    if (!accountId || !Schema.is(AccountId)(accountId))
-      return yield* reject('SOURCE_USERNAME_UNRESOLVED');
+    if (!accountId || !isAccountId(accountId)) return yield* reject('SOURCE_USERNAME_UNRESOLVED');
     return yield* confirmTarget(accountId);
   });
 
@@ -355,10 +364,11 @@ const importWatches = (command: Extract<WatchCommand, { _tag: 'WatchesImport' }>
     yield* requireDisclosure(command.acceptUnattended);
     const store = yield* loadOrReject;
     const viewer = yield* verifyViewer(store);
-    const watched = (current: WatchStore, accountId: string) =>
-      owned(current, viewer).some(watch => watch.targetId === accountId);
+    const watchedTargets = (current: WatchStore) =>
+      new Set(owned(current, viewer).map(watch => watch.targetId));
+    const watchedBefore = watchedTargets(store);
     const candidates = command.file.watches.filter(
-      definition => !watched(store, definition.accountId)
+      definition => !watchedBefore.has(definition.accountId)
     );
     const confirmed: WatchDefinition[] = [];
     const unconfirmed: string[] = [];
@@ -374,8 +384,9 @@ const importWatches = (command: Extract<WatchCommand, { _tag: 'WatchesImport' }>
       }
     }
     return yield* save(current => {
+      const watched = watchedTargets(current);
       const added = confirmed
-        .filter(definition => !watched(current, definition.accountId))
+        .filter(definition => !watched.has(definition.accountId))
         .map(definition => newWatch(viewer.accountId, definition));
       return {
         store:
@@ -437,10 +448,11 @@ const lifecycle = (command: Extract<WatchCommand, { _tag: 'WatchLifecycle' }>) =
           ? watch
           : { ...watch, enabled: command.operation === 'resume' }
       );
+      const changedById = new Map(changed.map(watch => [watch.id, watch]));
       const watches =
         command.operation === 'delete'
           ? store.watches.filter(watch => !selected.has(watch.id))
-          : store.watches.map(watch => changed.find(next => next.id === watch.id) ?? watch);
+          : store.watches.map(watch => changedById.get(watch.id) ?? watch);
       return {
         store: selected.size === 0 ? store : { ...store, watches },
         value: WatchLifecycleResult.make({
@@ -457,26 +469,32 @@ const move = (command: Extract<WatchCommand, { _tag: 'WatchMove' }>) =>
   Effect.gen(function* () {
     const viewer = yield* verifyViewer(yield* loadOrReject);
     return yield* save(store => {
-      let watches = store.watches;
+      const byId = new Map(store.watches.map(watch => [watch.id, watch]));
+      const ownedTargets = new Set(owned(store, viewer).map(watch => watch.targetId));
+      const updated = new Map<string, Watch>();
       const moved: Watch[] = [];
       const alreadyWatched: Watch[] = [];
       const unknownWatches: string[] = [];
       for (const watchId of new Set(command.watches.map(selector => selector.watchId))) {
-        const watch = watches.find(candidate => candidate.id === watchId);
+        const watch = byId.get(watchId);
         if (!watch) unknownWatches.push(watchId);
         else if (watch.viewerId === viewer.accountId) moved.push(watch);
-        else if (
-          owned({ ...store, watches }, viewer).some(mine => mine.targetId === watch.targetId)
-        )
-          alreadyWatched.push(watch);
+        else if (ownedTargets.has(watch.targetId)) alreadyWatched.push(watch);
         else {
           const next = { ...watch, viewerId: viewer.accountId };
-          watches = watches.map(candidate => (candidate.id === watchId ? next : candidate));
+          ownedTargets.add(next.targetId);
+          updated.set(watchId, next);
           moved.push(next);
         }
       }
       return {
-        store: watches === store.watches ? store : { ...store, watches },
+        store:
+          updated.size === 0
+            ? store
+            : {
+                ...store,
+                watches: store.watches.map(watch => updated.get(watch.id) ?? watch),
+              },
         value: WatchMoveResult.make({
           moved: moved.map(watch => summarize(watch)),
           alreadyWatched: alreadyWatched.map(watch => summarize(watch)),
@@ -720,79 +738,103 @@ const inboxExport = (
     });
   });
 
+type RecoverCommand = Extract<WatchCommand, { _tag: 'WatchRecover' }>;
+
+function recoverInStore(store: WatchStore, viewer: Account, command: RecoverCommand) {
+  const entries = new Map(
+    owned(store, viewer).flatMap(watch =>
+      watch.discoveries.map(discovery => [discovery.id, { watch, discovery }] as const)
+    )
+  );
+  const known = command.entryIds.flatMap(id => entries.get(id) ?? []);
+  const recovered = known.filter(
+    ({ watch, discovery }) => watch.enabled && recoverable(discovery, command)
+  );
+  const recoveredIds = recovered.map(({ discovery }) => discovery.id);
+  const recoveredSet = new Set(recoveredIds);
+  const watches = store.watches.map(watch => ({
+    ...watch,
+    discoveries: watch.discoveries.map(discovery =>
+      recoveredSet.has(discovery.id) ? applyRecovery(discovery, command) : discovery
+    ),
+  }));
+  return {
+    store: recovered.length > 0 ? { ...store, watches } : store,
+    value: {
+      before: recovered.map(({ discovery }) => discovery),
+      retried: recovered.map(({ watch, discovery }) => ({
+        watchId: watch.id,
+        entryId: discovery.id,
+      })),
+      result: WatchRecoverResult.make({
+        recoveredEntryIds: recoveredIds,
+        refused: known
+          .filter(({ discovery }) => !recoveredSet.has(discovery.id))
+          .map(({ discovery }) => ({
+            entryId: discovery.id,
+            code: 'WATCH_RECOVERY_NOT_APPLICABLE' as const,
+          })),
+        unknownEntryIds: command.entryIds.filter(id => !entries.has(id)),
+      }),
+    },
+  };
+}
+
+type RecoveryChange = ReturnType<typeof recoverInStore>['value'];
+
+const retryRecovered = (
+  command: RecoverCommand,
+  retried: RecoveryChange['retried'],
+  store: WatchStore,
+  viewer: Account
+) =>
+  Effect.gen(function* () {
+    if (command.action === 'notify') {
+      if (command.operation !== 'retry') return false;
+      yield* Effect.promise(() => retryNotify(retried));
+      return true;
+    }
+    if (command.operation !== 'retry' && command.operation !== 'download-again') return false;
+    const ids = new Set(retried.map(entry => entry.watchId));
+    for (const watch of owned(store, viewer)) if (ids.has(watch.id)) yield* finishActions(watch);
+    return true;
+  });
+
+function recoveredResult(
+  after: WatchStore,
+  viewer: Account,
+  command: RecoverCommand,
+  change: RecoveryChange
+) {
+  const entries = new Map(
+    owned(after, viewer).flatMap(watch =>
+      watch.discoveries.map(discovery => [discovery.id, actionOutcomes(discovery)] as const)
+    )
+  );
+  const outcomes = change.before.map(before =>
+    recoveryOutcome(before, entries.get(before.id), command)
+  );
+  return WatchRecoverResult.make({
+    refused: change.result.refused,
+    unknownEntryIds: change.result.unknownEntryIds,
+    recoveredEntryIds: outcomes
+      .filter(outcome => outcome.state === 'recovered')
+      .map(outcome => outcome.entryId),
+    outcomes,
+  });
+}
+
 /**
  * Recovers only the selected failed action or uncertain children, preserving accepted work.
  */
-const recover = (command: Extract<WatchCommand, { _tag: 'WatchRecover' }>) =>
+const recover = (command: RecoverCommand) =>
   Effect.gen(function* () {
     const viewer = yield* verifyViewer(yield* loadOrReject);
-    const result = yield* save(store => {
-      const entries = new Map(
-        owned(store, viewer).flatMap(watch =>
-          watch.discoveries.map(discovery => [discovery.id, { watch, discovery }] as const)
-        )
-      );
-      const known = command.entryIds.flatMap(id => entries.get(id) ?? []);
-      const recovered = known.filter(
-        ({ watch, discovery }) => watch.enabled && recoverable(discovery, command)
-      );
-      const recoveredIds = recovered.map(({ discovery }) => discovery.id);
-      const watches = store.watches.map(watch => ({
-        ...watch,
-        discoveries: watch.discoveries.map(discovery => {
-          if (!recoveredIds.includes(discovery.id)) return discovery;
-          return applyRecovery(discovery, command);
-        }),
-      }));
-      return {
-        store: recovered.length > 0 ? { ...store, watches } : store,
-        value: {
-          before: recovered.map(({ discovery }) => discovery),
-          retried: recovered.map(({ watch, discovery }) => ({
-            watchId: watch.id,
-            entryId: discovery.id,
-          })),
-          result: WatchRecoverResult.make({
-            recoveredEntryIds: recoveredIds,
-            refused: known
-              .filter(({ discovery }) => !recoveredIds.includes(discovery.id))
-              .map(({ discovery }) => ({
-                entryId: discovery.id,
-                code: 'WATCH_RECOVERY_NOT_APPLICABLE' as const,
-              })),
-            unknownEntryIds: command.entryIds.filter(id => !entries.has(id)),
-          }),
-        },
-      };
-    });
-    if (command.action === 'notify' && command.operation === 'retry')
-      yield* Effect.promise(() => retryNotify(result.retried));
-    if (
-      command.action !== 'notify' &&
-      (command.operation === 'retry' || command.operation === 'download-again')
-    ) {
-      const read = yield* loadOrReject;
-      const ids = new Set(result.retried.map(entry => entry.watchId));
-      for (const watch of owned(read, viewer)) if (ids.has(watch.id)) yield* finishActions(watch);
-    }
-    yield* Effect.promise(refreshBadge);
-    const after = yield* loadOrReject;
-    const entries = new Map(
-      owned(after, viewer).flatMap(watch =>
-        watch.discoveries.map(discovery => [discovery.id, actionOutcomes(discovery)] as const)
-      )
-    );
-    const outcomes = result.before.map(before =>
-      recoveryOutcome(before, entries.get(before.id), command)
-    );
-    return WatchRecoverResult.make({
-      refused: result.result.refused,
-      unknownEntryIds: result.result.unknownEntryIds,
-      recoveredEntryIds: outcomes
-        .filter(outcome => outcome.state === 'recovered')
-        .map(outcome => outcome.entryId),
-      outcomes,
-    });
+    const saved = yield* commit(store => recoverInStore(store, viewer, command));
+    const reload = yield* retryRecovered(command, saved.value.retried, saved.store, viewer);
+    const after = reload ? yield* loadOrReject : saved.store;
+    yield* Effect.promise(() => refreshBadge(after));
+    return recoveredResult(after, viewer, command, saved.value);
   });
 
 const NEEDS_STORAGE_CODE = {
@@ -803,15 +845,9 @@ const NEEDS_STORAGE_CODE = {
 } as const;
 
 const needs = Effect.gen(function* () {
-  const snapshot = yield* list();
-  const read = yield* load;
-  const items =
-    read.kind === 'ok'
-      ? read.store.watches
-          .filter(watch => watch.viewerId === snapshot.viewer.accountId)
-          .flatMap(watchAttentionItems)
-      : [];
-  if (read.kind === 'ok' && (yield* Effect.promise(() => linkedAttention(read.store))).length)
+  const { result: snapshot, store, mine } = yield* listWithStore();
+  const items = mine.flatMap(watchAttentionItems);
+  if (store && (yield* Effect.promise(() => linkedAttention(store))).length)
     items.unshift(
       LinkedLoginAttention.make({
         attentionId: LINKED_ATTENTION_ID,
@@ -976,7 +1012,7 @@ const runForPerson = <A>(
         })
       ),
       Effect.provide(PersonRequests(login)),
-      Effect.ensuring(Effect.promise(refreshBadge))
+      Effect.ensuring(Effect.promise(() => refreshBadge()))
     )
   );
 
@@ -1090,11 +1126,12 @@ export const restoreInboxEntries = (
   runForPerson(
     Effect.gen(function* () {
       const viewer = yield* verifyViewer(yield* loadOrReject);
+      const targetIds = new Set(entryIds);
       return yield* save(store => {
         const restorable = new Set(
           owned(store, viewer).flatMap(watch =>
             watch.discoveries.flatMap(discovery =>
-              entryIds.includes(discovery.id) &&
+              targetIds.has(discovery.id) &&
               discovery.collect &&
               !('status' in discovery.collect) &&
               discovery.collect.removedAt !== undefined

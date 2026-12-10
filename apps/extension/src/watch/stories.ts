@@ -26,6 +26,7 @@ const StoriesResponse = Schema.Struct({
   }),
   errors: Schema.optional(Schema.Array(Schema.Unknown)),
 });
+const decodeStoriesResponse = Schema.decodeUnknown(StoriesResponse);
 
 /** Story metadata may be at most this far in the future before it counts as malformed. */
 const CLOCK_SKEW_SECONDS = 5 * 60;
@@ -39,7 +40,7 @@ const untrusted = () => new ResponseShapeUnknown({ context: 'watch_stories' });
  */
 export const readStories = (raw: unknown, targetId: string, nowSeconds: number) =>
   Effect.gen(function* () {
-    const { data, errors = [] } = yield* Schema.decodeUnknown(StoriesResponse)(raw).pipe(
+    const { data, errors = [] } = yield* decodeStoriesResponse(raw).pipe(
       Effect.mapError(untrusted)
     );
     if (errors.length > 0) return yield* Effect.fail(untrusted());

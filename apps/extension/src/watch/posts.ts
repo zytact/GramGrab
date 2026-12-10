@@ -41,6 +41,8 @@ export const PostsResponse = Schema.Struct({
     }),
   }),
 });
+const decodePostsResponse = Schema.decodeUnknown(PostsResponse);
+const decodeUsername = Schema.decodeUnknownSync(InstagramUsername);
 
 /** A GraphQL answer that reports errors, which Instagram sends with or without `data`. */
 const isErrored = Schema.is(Schema.Struct({ errors: Schema.NonEmptyArray(Schema.Unknown) }));
@@ -136,7 +138,7 @@ export const readPostsPage = (raw: unknown, targetId: string, nowSeconds: number
   Effect.gen(function* () {
     if (isErrored(raw) && !raw.errors.every(isHarmless))
       return yield* Effect.fail(incomplete('graphql-errors'));
-    const decoded = yield* Schema.decodeUnknown(PostsResponse)(raw).pipe(
+    const decoded = yield* decodePostsResponse(raw).pipe(
       Effect.mapError(() => new ResponseShapeUnknown({ context: 'watch_posts' }))
     );
     const connection = decoded.data.xdt_api__v1__feed__user_timeline_graphql_connection;
@@ -186,10 +188,7 @@ function pageRequest(username: string, after: string | undefined) {
 
 /** Requests one page of the account's Posts by its verified current username. */
 export const fetchPostsPage = (username: string, after: string | undefined) => {
-  const { operation, variables } = pageRequest(
-    Schema.decodeUnknownSync(InstagramUsername)(username),
-    after
-  );
+  const { operation, variables } = pageRequest(decodeUsername(username), after);
   return postWebQuery(operation, variables);
 };
 
@@ -211,12 +210,13 @@ const Traversal = Schema.Struct({
 export type Traversal = Schema.Schema.Type<typeof Traversal>;
 
 const Traversals = Schema.Record({ key: Schema.String, value: Traversal });
+const decodeTraversals = Schema.decodeUnknownOption(Traversals);
 
 const loadTraversals = async () => {
   const stored = await browser.sessionStorage
     .get(TRAVERSALS_KEY)
     .catch((): Record<string, unknown> => ({}));
-  const decoded = Schema.decodeUnknownOption(Traversals)(stored[TRAVERSALS_KEY]);
+  const decoded = decodeTraversals(stored[TRAVERSALS_KEY]);
   return decoded._tag === 'Some' ? decoded.value : {};
 };
 
