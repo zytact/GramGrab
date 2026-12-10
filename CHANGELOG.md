@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.3](https://github.com/zytact/GramGrab/compare/v4.11.2...v4.11.3) (2026-12-10)
+
+
+### Performance Improvements
+
+* count Watch attention 880x faster, decode history 17x faster, and relay IPC frames 10x faster ([#452](https://github.com/zytact/GramGrab/issues/452)) ([d511370](https://github.com/zytact/GramGrab/commit/d51137099baf65b2bcba53846283c501d16feee9))
+
 ## [4.11.2](https://github.com/zytact/GramGrab/compare/v4.11.1...v4.11.2) (2026-12-06)
 
 
