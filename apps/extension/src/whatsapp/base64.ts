@@ -1,4 +1,9 @@
+import type { Brand } from 'effect';
 import { WHATSAPP_MAX_CHUNK_BYTES } from './limits.ts';
+
+export { encodeBase64 } from '../lib/base64.ts';
+
+export type CanonicalBase64Chunk = string & Brand.Brand<'CanonicalBase64Chunk'>;
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const CANONICAL_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
@@ -29,12 +34,15 @@ export function canonicalBase64ChunkLength(value: string): number | undefined {
     : undefined;
 }
 
-export function isCanonicalBase64Chunk(value: string): boolean {
+export function isCanonicalBase64Chunk(value: string): value is CanonicalBase64Chunk {
   return canonicalBase64ChunkLength(value) !== undefined;
 }
 
 export function decodeCanonicalBase64(value: string): Uint8Array<ArrayBuffer> | undefined {
-  if (!isCanonicalBase64Chunk(value)) return undefined;
+  return isCanonicalBase64Chunk(value) ? decodeValidatedBase64(value) : undefined;
+}
+
+export function decodeValidatedBase64(value: CanonicalBase64Chunk): Uint8Array<ArrayBuffer> {
   return 'fromBase64' in Uint8Array ? Uint8Array.fromBase64(value) : decodeWithAtob(value);
 }
 
@@ -43,18 +51,4 @@ function decodeWithAtob(value: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   return bytes;
-}
-
-export function encodeBase64(bytes: Uint8Array): string {
-  return 'toBase64' in Uint8Array.prototype ? bytes.toBase64() : encodeWithBtoa(bytes);
-}
-
-function encodeWithBtoa(bytes: Uint8Array): string {
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 8_192) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, Math.min(offset + 8_192, bytes.length))
-    );
-  }
-  return btoa(binary);
 }

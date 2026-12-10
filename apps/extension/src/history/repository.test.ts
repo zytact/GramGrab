@@ -355,3 +355,72 @@ describe('download history repair properties', () => {
     );
   });
 });
+
+describe('stored entry validation', () => {
+  beforeEach(resetBrowserMocks);
+
+  const valid = {
+    id: 'entry',
+    origin: {
+      kind: 'source',
+      sourceUrl: 'https://www.instagram.com/p/example/',
+      sourceKind: 'post',
+    },
+    itemIndex: 0,
+    mediaId: 'media-1',
+    mediaType: 'image',
+    filenameHint: 'instagram',
+    downloadedAt: 1,
+    outcome: 'accepted',
+  };
+  const receipt = {
+    source: 'whatsapp',
+    mediaKind: 'photo',
+    timestamp: 1,
+    savedFilename: 'whatsapp-visible-status-20260101T000000Z.jpg',
+    outcome: 'accepted',
+  };
+  const read = async (entries: readonly unknown[]) => {
+    vi.mocked(getMockBrowser().storage.get).mockResolvedValueOnce({
+      'download-history': { version: 4, entries },
+    });
+    const history = await getHistory();
+    if (history.kind !== 'ok') throw new Error(`Unexpected ${history.kind} history`);
+    return history.entries;
+  };
+
+  it.each([
+    ['an empty id', { id: '' }],
+    ['an empty filename hint', { filenameHint: '' }],
+    ['a negative download time', { downloadedAt: -1 }],
+    ['an unknown origin kind', { origin: { ...valid.origin, kind: 'saved' } }],
+    ['an invalid requested export', { requestedExport: { mode: { _tag: 'Unknown' } } }],
+  ])('drops an entry with %s, as the CLI would', async (_, change) => {
+    const entry = { ...valid, ...change };
+    expect(Option.isNone(protocolHistoryEntry(entry as DownloadHistoryEntry))).toBe(true);
+    await expect(read([entry])).resolves.toEqual([]);
+  });
+
+  it('keeps an entry with an empty media id, as the CLI would', async () => {
+    const entry = { ...valid, mediaId: '' };
+    expect(Option.isSome(protocolHistoryEntry(entry as DownloadHistoryEntry))).toBe(true);
+    await expect(read([entry])).resolves.toEqual([{ ...entry, requestedExport: undefined }]);
+  });
+
+  it('keeps Instagram entries and WhatsApp receipts in their stored order', async () => {
+    const second = { ...valid, id: 'second', itemIndex: 1 };
+    const entries = await read([valid, receipt, second]);
+
+    expect(entries.map(entry => ('id' in entry ? entry.id : entry.source))).toEqual([
+      'entry',
+      'whatsapp',
+      'second',
+    ]);
+    expect(entries[1]).toBeInstanceOf(WhatsAppHistoryReceipt);
+  });
+
+  it('reads an Instagram entry that also carries a WhatsApp source field', async () => {
+    const entry = { ...valid, source: 'whatsapp' };
+    await expect(read([entry])).resolves.toEqual([{ ...entry, requestedExport: undefined }]);
+  });
+});

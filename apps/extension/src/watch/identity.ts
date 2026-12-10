@@ -52,6 +52,7 @@ const PolarisViewer = Schema.parseJson(
     ),
   })
 );
+const decodePolarisViewer = Schema.decodeUnknown(PolarisViewer);
 const VIEWER_MARKER = '"PolarisViewer",[],';
 
 /** A JSON string, consumed whole so its braces never count, or a brace. */
@@ -90,6 +91,7 @@ const ProfileResponse = Schema.Struct({
   }),
   errors: Schema.optional(Schema.Array(Schema.Unknown)),
 });
+const decodeProfileResponse = Schema.decodeUnknown(ProfileResponse);
 
 export async function cachedViewer(login: InstagramLogin): Promise<Account | undefined> {
   const key = VIEWER_KEYS[login];
@@ -120,7 +122,7 @@ export const fetchViewer = Effect.gen(function* () {
   delete recentViewers[requests.login];
   const { page } = yield* readHomePage(text => viewerBlock(text) !== undefined);
   return yield* Effect.gen(function* () {
-    const { data: user } = yield* Schema.decodeUnknown(PolarisViewer)(viewerBlock(page)).pipe(
+    const { data: user } = yield* decodePolarisViewer(viewerBlock(page)).pipe(
       Effect.mapError(() => new ResponseShapeUnknown({ context: 'watch_viewer' }))
     );
     if (!user) return yield* Effect.fail(new ViewerMissing());
@@ -210,7 +212,7 @@ export const confirmProfile = (targetId: string) =>
       __relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider: false,
       __relay_internal__pv__PolarisShortDramaEnabledrelayprovider: false,
     });
-    const decoded = yield* Schema.decodeUnknown(ProfileResponse)(response).pipe(
+    const decoded = yield* decodeProfileResponse(response).pipe(
       Effect.mapError(() => new ResponseShapeUnknown({ context: 'watch_profile' }))
     );
     const profile = confirmedProfile(decoded, targetId);

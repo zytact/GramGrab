@@ -1,5 +1,7 @@
 const HEADER_BYTES = 4;
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 export class FrameDecoder {
   private pending: Uint8Array[] = [];
@@ -67,7 +69,7 @@ export function encodeFrame(payload: Uint8Array): Uint8Array {
 }
 
 export const encodeJsonFrame = (value: unknown): Uint8Array =>
-  encodeFrame(new TextEncoder().encode(JSON.stringify(value)));
+  encodeFrame(textEncoder.encode(JSON.stringify(value)));
 
 export const decodeJsonFrame = (payload: Uint8Array): unknown =>
-  JSON.parse(new TextDecoder().decode(payload));
+  JSON.parse(textDecoder.decode(payload));

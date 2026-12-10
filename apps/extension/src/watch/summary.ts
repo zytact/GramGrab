@@ -10,7 +10,7 @@ import {
   type WatchKind,
 } from '@gramgrab/protocol';
 import type { Watch } from './contracts.ts';
-import { watchAttention } from './attention.ts';
+import { watchAttentionCount } from './attention.ts';
 import { lastCheckAt } from './check.ts';
 import {
   inboxDiscoveries,
@@ -68,7 +68,7 @@ export function summarize(watch: Watch, manualCheck?: ManualCheck, now = Date.no
     enabled: watch.enabled,
     kinds: WATCH_KINDS.map(kind => kindHealth(watch, kind)),
     actions: watch.actions,
-    attentionCount: watchAttention(watch).length,
+    attentionCount: watchAttentionCount(watch),
     inboxCount: inboxDiscoveries(watch, now).length,
     createdAt: watch.createdAt,
     ...(lastCheck === undefined ? {} : { lastCheckAt: lastCheck }),

@@ -36,6 +36,7 @@ export type Slot =
 const gone = (code: Unavailable): Slot => ({ _tag: 'gone', code });
 
 const untrusted = () => new ResponseShapeUnknown({ context: 'watch_export' });
+const decodeReelsMedia = Schema.decodeUnknown(ReelsMediaResponseSchema);
 
 /**
  * The one fresh item with this exact identity and type. Its absence is `absent`; two matches, or
@@ -66,9 +67,7 @@ const storyItems = (targetId: string, nowSeconds: number) =>
   Effect.gen(function* () {
     const raw = yield* requestReels(targetId);
     yield* readStories(raw, targetId, nowSeconds);
-    const { data } = yield* Schema.decodeUnknown(ReelsMediaResponseSchema)(raw).pipe(
-      Effect.mapError(untrusted)
-    );
+    const { data } = yield* decodeReelsMedia(raw).pipe(Effect.mapError(untrusted));
     return normalizeReelsMediaItems(data.xdt_api__v1__feed__reels_media.reels_media, 'story');
   });
 

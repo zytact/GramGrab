@@ -1,120 +1,147 @@
 import {
   ActionAttention,
   CheckAttention,
-  WatchRecover,
   type WatchAttention,
-  type ActionOutcome,
+  type FailureCode,
   AttentionOperation,
 } from '@gramgrab/protocol';
-import { actionOutcomes } from './discoveries.ts';
-import { recoverable } from './recovery.ts';
+import { canRecover } from './recovery.ts';
 import { browser } from '../lib/browser.ts';
 import { ledgerOf, loginOf } from '../instagram/requests.ts';
 import { readLinkedLogin } from '../instagram/linked-login.ts';
-import type { Discovery, Watch, WatchStore } from './contracts.ts';
-import { readStore, storeHealth } from './store.ts';
+import type { ChildDownload, Discovery, Watch, WatchStore } from './contracts.ts';
+import { readStore, storeHealth, type StoreRead } from './store.ts';
 import { verifiedViewerId } from './identity.ts';
 
 /**
- * Stable IDs of what needs the person, for one Watch. A check problem is
+ * What needs the person for one Watch, each item under a stable ID. A check problem is
  * `check.<watchId>.<kind>` and clears only when that kind checks successfully again; it is held
  * back while the Watch is paused. A failed action is `action.<action>.<entryId>` with a child index for downloads until it is retried or
  * dismissed.
  */
-export function watchAttention(watch: Watch): string[] {
-  return watchAttentionItems(watch).map(item => item.attentionId);
-}
-
 export function watchAttentionItems(watch: Watch): WatchAttention[] {
-  const checks = watch.enabled
-    ? watch.kinds.flatMap(kind => {
-        const tracking = watch.tracking[kind];
-        const problem = tracking?.problem;
-        return problem
-          ? [
-              CheckAttention.make({
-                attentionId: `check.${watch.id}.${kind}`,
-                watchId: watch.id,
-                kind,
-                code: problem.code,
-                since: problem.at,
-                ...(tracking.lastSuccessAt === undefined
-                  ? {}
-                  : { lastSuccessAt: tracking.lastSuccessAt }),
-              }),
-            ]
-          : [];
-      })
-    : [];
-  return [...checks, ...watch.discoveries.flatMap(entry => actionAttention(watch, entry))];
+  const items: WatchAttention[] = watch.enabled ? checkAttention(watch) : [];
+  for (const entry of watch.discoveries) items.push(...actionAttention(watch, entry));
+  return items;
 }
 
-function attentionAction(
+function checkAttention(watch: Watch): CheckAttention[] {
+  const items: CheckAttention[] = [];
+  for (const kind of watch.kinds) {
+    const tracking = watch.tracking[kind];
+    const problem = tracking?.problem;
+    if (!problem) continue;
+    items.push(
+      CheckAttention.make(
+        {
+          attentionId: `check.${watch.id}.${kind}`,
+          watchId: watch.id,
+          kind,
+          code: problem.code,
+          since: problem.at,
+          ...(tracking.lastSuccessAt === undefined
+            ? {}
+            : { lastSuccessAt: tracking.lastSuccessAt }),
+        },
+        { disableValidation: true }
+      )
+    );
+  }
+  return items;
+}
+
+type Unresolved =
+  | { readonly status: 'failed'; readonly code: FailureCode }
+  | { readonly status: 'uncertain' };
+
+const failedAction = (
+  record: Discovery['notify'] | Discovery['collect'] | ChildDownload
+): Unresolved | undefined =>
+  record && 'status' in record && record.status === 'failed' && !record.dismissed
+    ? record
+    : undefined;
+
+const unresolvedChild = (child: ChildDownload): Unresolved | undefined =>
+  child.status === 'uncertain' ? child : failedAction(child);
+
+const NO_CHILDREN: readonly ChildDownload[] = [];
+
+const liveChildren = (entry: Discovery): readonly ChildDownload[] =>
+  entry.download && !entry.download.dismissed ? entry.download.children : NO_CHILDREN;
+
+const attentionId = (
+  entryId: string,
+  action: ActionAttention['action'],
+  unresolved: Unresolved,
+  child: number | undefined
+) =>
+  unresolved.status === 'uncertain'
+    ? `uncertain.${entryId}.${child}`
+    : `action.${action}.${entryId}${child === undefined ? '' : `.${child}`}`;
+
+function attentionOf(
   watch: Watch,
   entry: Discovery,
   action: ActionAttention['action'],
-  outcome: ActionOutcome | undefined,
+  unresolved: Unresolved,
   child?: number
-): ActionAttention[] {
-  if (
-    !outcome ||
-    outcome.dismissed ||
-    (outcome.state !== 'failed' && outcome.state !== 'unconfirmed')
-  )
-    return [];
-  const attentionId =
-    outcome.state === 'unconfirmed'
-      ? `uncertain.${entry.id}.${child}`
-      : `action.${action}.${entry.id}${child === undefined ? '' : `.${child}`}`;
-  const operations = AttentionOperation.literals.filter(
-    operation =>
-      watch.enabled &&
-      recoverable(
-        entry,
-        WatchRecover.make({
-          action,
-          operation,
-          entryIds: [entry.id],
-          ...(child === undefined ? {} : { child }),
-        })
-      )
-  );
-  return [
-    ActionAttention.make({
-      attentionId,
+): ActionAttention {
+  return ActionAttention.make(
+    {
+      attentionId: attentionId(entry.id, action, unresolved, child),
       entryId: entry.id,
       action,
-      state: outcome.state,
-      operations,
-      ...(outcome.code ? { code: outcome.code } : {}),
+      state: unresolved.status === 'uncertain' ? 'unconfirmed' : 'failed',
+      operations: watch.enabled
+        ? AttentionOperation.literals.filter(operation =>
+            canRecover(entry, action, operation, child)
+          )
+        : [],
+      ...(unresolved.status === 'failed' ? { code: unresolved.code } : {}),
       ...(child === undefined ? {} : { child }),
-    }),
-  ];
+    },
+    { disableValidation: true }
+  );
 }
 
 function actionAttention(watch: Watch, entry: Discovery): ActionAttention[] {
-  const outcomes = actionOutcomes(entry);
-  return [
-    ...attentionAction(watch, entry, 'notify', outcomes.notify),
-    ...attentionAction(watch, entry, 'collect', outcomes.collect),
-    ...(entry.download?.dismissed
-      ? []
-      : (outcomes.downloadChildren?.flatMap((outcome, index) =>
-          attentionAction(watch, entry, 'download', outcome, index)
-        ) ?? [])),
-  ];
+  const items: ActionAttention[] = [];
+  const notify = failedAction(entry.notify);
+  if (notify) items.push(attentionOf(watch, entry, 'notify', notify));
+  const collect = failedAction(entry.collect);
+  if (collect) items.push(attentionOf(watch, entry, 'collect', collect));
+  liveChildren(entry).forEach((child, index) => {
+    const unresolved = unresolvedChild(child);
+    if (unresolved) items.push(attentionOf(watch, entry, 'download', unresolved, index));
+  });
+  return items;
+}
+
+function discoveryAttentionCount(entry: Discovery): number {
+  let count = Number(failedAction(entry.notify) !== undefined);
+  count += Number(failedAction(entry.collect) !== undefined);
+  for (const child of liveChildren(entry)) if (unresolvedChild(child)) count++;
+  return count;
+}
+
+export function watchAttentionCount(watch: Watch): number {
+  let count = 0;
+  if (watch.enabled) for (const kind of watch.kinds) if (watch.tracking[kind]?.problem) count++;
+  for (const entry of watch.discoveries) count += discoveryAttentionCount(entry);
+  return count;
 }
 
 /**
- * Everything that needs the given login, across its Watches. A rate-limit pause is one item,
+ * How many things need the given login, across its Watches. A rate-limit pause is one item,
  * `pause.<viewerId>`, however many Watches it holds back.
  */
-export async function loginAttention(store: WatchStore, viewerId: string): Promise<string[]> {
+async function loginAttentionCount(store: WatchStore, viewerId: string): Promise<number> {
+  const watches = store.watches.filter(watch => watch.viewerId === viewerId);
+  if (watches.length === 0) return 0;
   const ledger = ledgerOf(await loginOf(viewerId));
   await ledger.ready();
-  const paused = ledger.pausedUntil(Date.now()) ? [`pause.${viewerId}`] : [];
-  const watches = store.watches.filter(watch => watch.viewerId === viewerId);
-  return watches.length > 0 ? [...paused, ...watches.flatMap(watchAttention)] : [];
+  const paused = Number(Boolean(ledger.pausedUntil(Date.now())));
+  return watches.reduce((sum, watch) => sum + watchAttentionCount(watch), paused);
 }
 
 export const LINKED_ATTENTION_ID = 'linked-login';
@@ -131,8 +158,8 @@ export async function linkedAttention(store: WatchStore): Promise<string[]> {
  * How many things need the last verified logins, as the toolbar badge and the popup show it. A
  * store that cannot be read or saved counts as one more, and so does a signed-out linked login.
  */
-export async function attentionCount(): Promise<number> {
-  const read = await readStore();
+export async function attentionCount(preloaded?: WatchStore): Promise<number> {
+  const read: StoreRead = preloaded ? { kind: 'ok', store: preloaded } : await readStore();
   if (read.kind === 'failed') return 1;
   const linked = await readLinkedLogin();
   const linkedViewer = await verifiedViewerId('linked');
@@ -144,12 +171,12 @@ export async function attentionCount(): Promise<number> {
   );
   const store = (await storeHealth()) ? 1 : 0;
   let count = store + (await linkedAttention(read.store)).length;
-  for (const viewerId of viewerIds) count += (await loginAttention(read.store, viewerId)).length;
+  for (const viewerId of viewerIds) count += await loginAttentionCount(read.store, viewerId);
   return count;
 }
 
-export async function refreshBadge(): Promise<void> {
-  const count = await attentionCount();
+export async function refreshBadge(preloaded?: WatchStore): Promise<void> {
+  const count = await attentionCount(preloaded);
   await browser.action
     .setBadgeText({ text: count > 0 ? String(count) : '' })
     .catch(() => undefined);
