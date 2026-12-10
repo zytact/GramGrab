@@ -47,9 +47,10 @@ export class WhatsAppHistoryReceipt extends Schema.Class<WhatsAppHistoryReceipt>
 
 const strictParseOptions = { onExcessProperty: 'error' as const };
 
-export function decodeWhatsAppHistoryReceipt(value: unknown) {
-  return Schema.decodeUnknownEither(WhatsAppHistoryReceipt, strictParseOptions)(value);
-}
+export const decodeWhatsAppHistoryReceipt = Schema.decodeUnknownEither(
+  WhatsAppHistoryReceipt,
+  strictParseOptions
+);
 
 export function isWhatsAppHistoryReceipt(value: unknown): value is WhatsAppHistoryReceipt {
   return Either.isRight(decodeWhatsAppHistoryReceipt(value));

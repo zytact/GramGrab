@@ -1,5 +1,11 @@
 import { Either, Option, Schema } from 'effect';
-import { ExportModeKind, ExportRecovery, MediaType, SourceKind } from '@gramgrab/protocol';
+import {
+  ExportModeKind,
+  ExportRecovery,
+  ExportSettings,
+  MediaType,
+  SourceKind,
+} from '@gramgrab/protocol';
 import { browser } from '../lib/browser.ts';
 import { CropSchema } from '../crop/contracts.ts';
 import { RotationSchema } from '../rotation/contracts.ts';
@@ -12,74 +18,102 @@ import {
   type DownloadHistoryEntry,
   type DownloadHistoryStoreV4,
   type HistoryEntry,
+  type HistoryOrigin,
   type HistoryReadResult,
   type WhatsAppHistoryReceipt,
 } from './contracts.ts';
-import { protocolHistoryEntry, type HistoryMetadata } from './protocol.ts';
-import { historySource } from './source.ts';
+import type { HistoryMetadata } from './protocol.ts';
+import { historySource, type HistorySource } from './source.ts';
+
+type SourceCache = Map<string, HistorySource | null>;
 
 let mutationQueue: Promise<void> = Promise.resolve();
 
-const isSourceKind = Schema.is(SourceKind);
-const isMediaType = Schema.is(MediaType);
-const isExportModeKind = Schema.is(ExportModeKind);
-const isExportRecovery = Schema.is(ExportRecovery);
-const isRotation = Schema.is(RotationSchema);
+const sourceKinds: ReadonlySet<unknown> = new Set<unknown>(SourceKind.literals);
+const mediaTypes: ReadonlySet<unknown> = new Set<unknown>(MediaType.literals);
+const exportModeKinds: ReadonlySet<unknown> = new Set<unknown>(ExportModeKind.literals);
+const exportRecoveries: ReadonlySet<unknown> = new Set<unknown>(ExportRecovery.literals);
+const rotations: ReadonlySet<unknown> = new Set<unknown>(RotationSchema.literals);
 const isCrop = Schema.is(CropSchema);
+const decodeRequestedExport = Schema.decodeUnknownOption(ExportSettings);
 const supportedHistoryVersions = new Set([1, 2, 3, 4]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function validInstagramMetadata(value: unknown): value is HistoryMetadata {
+function validInstagramMetadata(value: unknown, sources: SourceCache): value is HistoryMetadata {
   const item = value as Partial<HistoryMetadata> | null;
-  return Boolean(item && hasValidIdentity(item) && hasValidMedia(item) && hasValidOutcome(item));
+  return Boolean(
+    item && hasValidIdentity(item, sources) && hasValidMedia(item) && hasValidOutcome(item)
+  );
 }
 
-function decodeInstagramEntry(value: unknown): DownloadHistoryEntry | undefined {
-  if (!isRecord(value) || !validInstagramMetadata(value)) return undefined;
-  return Option.match(protocolHistoryEntry(value), {
+function decodeInstagramEntry(
+  value: unknown,
+  sources: SourceCache
+): DownloadHistoryEntry | undefined {
+  if (!isRecord(value) || !validInstagramMetadata(value, sources)) return undefined;
+  if (value.requestedExport === undefined) return { ...value, requestedExport: undefined };
+  return Option.match(decodeRequestedExport(value.requestedExport), {
     onNone: () => undefined,
-    onSome: ({ requestedExport }) => ({ ...value, requestedExport }),
+    onSome: requestedExport => ({ ...value, requestedExport }),
   });
 }
 
-function hasValidIdentity(item: Partial<HistoryMetadata>): boolean {
-  if (typeof item.id !== 'string' || !item.origin) return false;
-  if (item.origin.kind === 'instants') return true;
-  const source = historySource(item.origin.sourceUrl);
-  return source?.url === item.origin.sourceUrl && source?.kind === item.origin.sourceKind;
+function cachedHistorySource(sourceUrl: string, sources: SourceCache): HistorySource | null {
+  const cached = sources.get(sourceUrl);
+  if (cached !== undefined) return cached;
+  const source = historySource(sourceUrl);
+  sources.set(sourceUrl, source);
+  return source;
+}
+
+function hasValidIdentity(item: Partial<HistoryMetadata>, sources: SourceCache): boolean {
+  return typeof item.id === 'string' && item.id.length > 0 && hasValidOrigin(item.origin, sources);
+}
+
+function hasValidOrigin(origin: HistoryOrigin | undefined, sources: SourceCache): boolean {
+  if (origin?.kind === 'instants') return true;
+  if (origin?.kind !== 'source' || typeof origin.sourceUrl !== 'string') return false;
+  const source = cachedHistorySource(origin.sourceUrl, sources);
+  return source?.url === origin.sourceUrl && source.kind === origin.sourceKind;
 }
 
 // fallow-ignore-next-line complexity
 function hasValidMedia(item: Partial<HistoryMetadata>): boolean {
   return Boolean(
-    (item.origin?.kind === 'instants' || isSourceKind(item.origin?.sourceKind)) &&
+    (item.origin?.kind === 'instants' || sourceKinds.has(item.origin?.sourceKind)) &&
     typeof item.itemIndex === 'number' &&
     Number.isSafeInteger(item.itemIndex) &&
     item.itemIndex >= 0 &&
     (item.mediaId === undefined || typeof item.mediaId === 'string') &&
-    isMediaType(item.mediaType) &&
+    mediaTypes.has(item.mediaType) &&
     typeof item.filenameHint === 'string' &&
-    (item.exportMode === undefined || isExportModeKind(item.exportMode)) &&
+    item.filenameHint.length > 0 &&
+    (item.exportMode === undefined || exportModeKinds.has(item.exportMode)) &&
     (item.frameTimestampSeconds === undefined ||
       (Number.isFinite(item.frameTimestampSeconds) && item.frameTimestampSeconds >= 0)) &&
     (item.exportMode !== 'frame' || item.frameTimestampSeconds !== undefined) &&
-    (item.rotation === undefined || isRotation(item.rotation)) &&
+    (item.rotation === undefined || rotations.has(item.rotation)) &&
     (item.crop === undefined || isCrop(item.crop))
   );
 }
 
 function hasValidOutcome(item: Partial<HistoryMetadata>): boolean {
   return (
+    typeof item.downloadedAt === 'number' &&
     Number.isFinite(item.downloadedAt) &&
+    item.downloadedAt >= 0 &&
     item.outcome === 'accepted' &&
-    (item.recovery === undefined || isExportRecovery(item.recovery))
+    (item.recovery === undefined || exportRecoveries.has(item.recovery))
   );
 }
 
-function migrateLegacyEntry(entry: unknown): DownloadHistoryEntry | undefined {
+function migrateLegacyEntry(
+  entry: unknown,
+  sources: SourceCache
+): DownloadHistoryEntry | undefined {
   if (!isRecord(entry)) return undefined;
   const { sourceUrl, sourceKind, ...legacy } = entry;
   if (typeof sourceUrl !== 'string' || !sourceKind) return undefined;
@@ -91,16 +125,23 @@ function migrateLegacyEntry(entry: unknown): DownloadHistoryEntry | undefined {
       sourceKind,
     },
   };
-  return decodeInstagramEntry(migrated);
+  return decodeInstagramEntry(migrated, sources);
 }
 
-function decodeEntry(entry: unknown, version: number): HistoryEntry | undefined {
-  if (version === DOWNLOAD_HISTORY_VERSION) {
-    const receipt = decodeWhatsAppHistoryReceipt(entry);
-    return Either.isRight(receipt) ? receipt.right : decodeInstagramEntry(entry);
-  }
-  if (version === 3) return decodeInstagramEntry(entry);
-  return migrateLegacyEntry(entry);
+function decodeReceipt(entry: unknown): WhatsAppHistoryReceipt | undefined {
+  if (!isRecord(entry) || entry.source !== 'whatsapp') return undefined;
+  return Either.getOrUndefined(decodeWhatsAppHistoryReceipt(entry));
+}
+
+function decodeEntry(
+  entry: unknown,
+  version: number,
+  sources: SourceCache
+): HistoryEntry | undefined {
+  if (version === DOWNLOAD_HISTORY_VERSION)
+    return decodeReceipt(entry) ?? decodeInstagramEntry(entry, sources);
+  if (version === 3) return decodeInstagramEntry(entry, sources);
+  return migrateLegacyEntry(entry, sources);
 }
 
 function decode(value: unknown): HistoryReadResult {
@@ -112,8 +153,9 @@ function decode(value: unknown): HistoryReadResult {
     return { kind: 'ok', entries: [], repaired: true };
   if (!supportedHistoryVersions.has(store.version)) return { kind: 'unknown-version', entries: [] };
   const version = store.version;
+  const sources: SourceCache = new Map();
   const entries = store.entries.flatMap(entry => {
-    const decoded = decodeEntry(entry, version);
+    const decoded = decodeEntry(entry, version, sources);
     return decoded ? [decoded] : [];
   });
   return {

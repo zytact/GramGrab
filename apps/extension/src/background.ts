@@ -199,7 +199,7 @@ async function mediaWithHistory(
   const stored = await getHistory();
   if (stored.kind === 'unknown-version')
     return { failure: historyFailure('HISTORY_VERSION_UNSUPPORTED') };
-  const history = instagramEntries(stored.entries);
+  const historyMarker = historyMarkers(instagramEntries(stored.entries), origin);
   return {
     media: resolved.items.map(item => ({
       url: item.url,
@@ -208,7 +208,7 @@ async function mediaWithHistory(
       type: item.type,
       filenameHint: item.filenameHint,
       ...(item.previewUrl ? { previewUrl: item.previewUrl } : {}),
-      history: historyMarker(history, origin, item),
+      history: historyMarker(item),
       ...(hasValidMediaDimensions(item) ? { width: item.width, height: item.height } : {}),
       ...(item.creatorUsername ? { creatorUsername: item.creatorUsername } : {}),
       ...(item.expiresAt ? { expiresAt: item.expiresAt } : {}),
@@ -237,24 +237,42 @@ const sameOrigin = (a: HistoryOrigin, b: HistoryOrigin) =>
     ? b.kind === 'instants'
     : b.kind === 'source' && a.sourceUrl === b.sourceUrl;
 
-function historyMarker(
-  entries: readonly DownloadHistoryEntry[],
-  origin: HistoryOrigin,
-  item: MediaItem
-): HistoryMarker {
-  const matches = entries.filter(
-    entry =>
-      sameOrigin(entry.origin, origin) && reconcileHistoryEntry(entry, [item]).kind === 'found'
-  );
-  const latest = matches.reduce<number | undefined>(
-    (value, entry) =>
-      value === undefined || entry.downloadedAt > value ? entry.downloadedAt : value,
-    undefined
-  );
+interface Downloads {
+  count: number;
+  latestDownloadedAt: number;
+}
+
+function mergeDownloads(a: Downloads | undefined, b: Downloads): Downloads {
+  if (!a) return b;
   return {
-    downloaded: matches.length > 0,
-    count: matches.length,
-    ...(latest === undefined ? {} : { latestDownloadedAt: latest }),
+    count: a.count + b.count,
+    latestDownloadedAt: Math.max(a.latestDownloadedAt, b.latestDownloadedAt),
+  };
+}
+
+const downloadKey = (identity: string | number, type: MediaType) => `${identity}\0${type}`;
+
+function historyMarkers(
+  entries: readonly DownloadHistoryEntry[],
+  origin: HistoryOrigin
+): (item: MediaItem) => HistoryMarker {
+  const byMediaId = new Map<string, Downloads>();
+  const byItemIndex = new Map<string, Downloads>();
+  for (const entry of entries) {
+    if (!sameOrigin(entry.origin, origin)) continue;
+    const [downloads, key] = entry.mediaId
+      ? [byMediaId, downloadKey(entry.mediaId, entry.mediaType)]
+      : [byItemIndex, downloadKey(entry.itemIndex, entry.mediaType)];
+    downloads.set(
+      key,
+      mergeDownloads(downloads.get(key), { count: 1, latestDownloadedAt: entry.downloadedAt })
+    );
+  }
+  return item => {
+    const byId = item.mediaId ? byMediaId.get(downloadKey(item.mediaId, item.type)) : undefined;
+    const byIndex = byItemIndex.get(downloadKey(item.itemIndex, item.type));
+    const downloads = byIndex ? mergeDownloads(byId, byIndex) : byId;
+    return downloads ? { downloaded: true, ...downloads } : { downloaded: false, count: 0 };
   };
 }
 
@@ -734,11 +752,14 @@ async function withRunner<T>(signal: AbortSignal, use: () => Promise<T>): Promis
   }
 }
 
+const decodeProtocolExportResult = Schema.decodeUnknownSync(ProtocolExportResult);
+const decodeCommandResult = Schema.decodeUnknownSync(CommandResult);
+
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
   return withRunner(new AbortController().signal, async () =>
-    Schema.decodeUnknownSync(ProtocolExportResult)(
+    decodeProtocolExportResult(
       await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
     )
   );
@@ -753,7 +774,7 @@ async function exportInRunner(
   preparedMedia?: readonly MediaItem[]
 ): Promise<CommandResult> {
   const send = async () =>
-    Schema.decodeUnknownSync(CommandResult)(
+    decodeCommandResult(
       await abortable(
         getRunner().then(tabId =>
           sendTabMessage(tabId, {
@@ -845,16 +866,16 @@ async function runDirectExport(
   login: InstagramLogin | undefined
 ) {
   const inspected = await abortable(inspect(command, login), signal);
+  const itemsByMediaId = new Map<string, InspectedMedia | undefined>();
+  for (const item of inspected.items) {
+    const mediaId = item.mediaIdentity.mediaId;
+    if (mediaId) itemsByMediaId.set(mediaId, itemsByMediaId.has(mediaId) ? undefined : item);
+  }
   const operations: DownloadOperation[] = [];
   for (const requested of command.operations) {
     const requestedMediaId = requested.mediaIdentity?.mediaId;
-    const matches = requestedMediaId
-      ? inspected.items.filter(item => item.mediaIdentity.mediaId === requestedMediaId)
-      : [];
     const item = requestedMediaId
-      ? matches.length === 1
-        ? matches[0]
-        : undefined
+      ? itemsByMediaId.get(requestedMediaId)
       : inspected.items[requested.itemNumber - 1];
     if (
       !item ||
@@ -898,9 +919,10 @@ async function runDirectExport(
         })
       )
     : response.results;
+  const resultsByOperationId = new Map(results.map(result => [result.operationId, result]));
   return ProtocolExportResult.make({
     outcomes: command.operations.map(requested => {
-      const result = results.find(candidate => candidate.operationId === requested.operationId);
+      const result = resultsByOperationId.get(requested.operationId);
       const identity =
         requested.mediaIdentity ??
         MediaIdentity.make({
