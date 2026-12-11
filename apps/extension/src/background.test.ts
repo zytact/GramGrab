@@ -1493,7 +1493,12 @@ describe('background dispatcher', () => {
         globalThis.fetch = lookupFetchMock({
           posts: () =>
             jsonResponse({
-              errors: [{ message: 'A server error field_exception occured.' }],
+              errors: [
+                {
+                  message: 'A server error field_exception occured.',
+                  path: ['xdt_api__v1__feed__user_timeline_graphql_connection'],
+                },
+              ],
               extensions: { is_final: true },
             }),
           page: () => new Response('<!DOCTYPE html><title>Instagram</title>'),
@@ -1505,6 +1510,18 @@ describe('background dispatcher', () => {
         expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
       }
     );
+
+    it('reports an unknown shape when the Posts query fails elsewhere', async () => {
+      globalThis.fetch = lookupFetchMock({
+        posts: () => jsonResponse({ errors: [{ message: 'Unknown doc_id' }] }),
+        page: () => new Response('{"page_id":"profilePage_4242","profile_id":"4242"}'),
+      });
+
+      const listener = await loadBackground();
+      const result = await invoke(listener, { type: 'FETCH_MEDIA', url: storyUrl });
+
+      expect(result).toMatchObject({ failure: { code: 'IG_RESPONSE_SHAPE_UNKNOWN' } });
+    });
   });
 
   // ── FETCH_MEDIA (profile) ─────────────────────────────────────────────────

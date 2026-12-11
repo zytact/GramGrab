@@ -51,11 +51,13 @@ function parseInstagramUrl(url: string): InstagramTarget | null {
   return canonicalizeInstagramUrl(url)?.target ?? null;
 }
 
-/** Owners of a Posts page. Instagram answers only `errors` for an unknown username. */
+const POSTS_CONNECTION = 'xdt_api__v1__feed__user_timeline_graphql_connection';
+
+/** Owners of a Posts page. Instagram answers an unknown username with an error on the page itself. */
 const PostOwners = Schema.Union(
   Schema.Struct({
     data: Schema.Struct({
-      xdt_api__v1__feed__user_timeline_graphql_connection: Schema.Struct({
+      [POSTS_CONNECTION]: Schema.Struct({
         edges: Schema.Array(
           Schema.Struct({
             node: Schema.Struct({
@@ -66,7 +68,11 @@ const PostOwners = Schema.Union(
       }),
     }),
   }),
-  Schema.Struct({ errors: Schema.NonEmptyArray(Schema.Unknown) })
+  Schema.Struct({
+    errors: Schema.NonEmptyArray(
+      Schema.Struct({ path: Schema.Tuple(Schema.Literal(POSTS_CONNECTION)) })
+    ),
+  })
 );
 
 /** The account ID on `username`'s own Posts. A collab Post can belong to another account. */
@@ -79,7 +85,7 @@ const idFromPosts = (username: string) =>
     ),
     Effect.map(owners =>
       'data' in owners
-        ? owners.data.xdt_api__v1__feed__user_timeline_graphql_connection.edges.find(
+        ? owners.data[POSTS_CONNECTION].edges.find(
             ({ node }) => node.user.username.toLowerCase() === username.toLowerCase()
           )?.node.user.pk
         : undefined

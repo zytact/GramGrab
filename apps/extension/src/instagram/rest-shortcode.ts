@@ -248,7 +248,7 @@ const invalidMediaId = (id: string) =>
     })
   );
 
-const readFailure = (response: Response) =>
+const jsonOrUndefined = (response: Response) =>
   Effect.promise((): Promise<unknown> => response.json().catch(() => undefined));
 
 export const fetchRestShortcodeRaw = (shortcode: string) =>
@@ -265,7 +265,7 @@ export const fetchRestShortcodeRaw = (shortcode: string) =>
       },
     });
     if (response.status === 429) return yield* Effect.fail(new RateLimited({ status: 429 }));
-    if (response.status === 400 && invalidMediaId(id)(yield* readFailure(response)))
+    if (response.status === 400 && invalidMediaId(id)(yield* jsonOrUndefined(response)))
       return yield* Effect.fail(new MediaNotFound({ hint: shortcode }));
     if (!response.ok)
       return yield* Effect.fail(
