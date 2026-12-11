@@ -87,11 +87,14 @@ real host may own it:
 
 ```bash
 fallback="/tmp/gramgrab-$(id -u)"
-[ -e "$fallback" ] && echo "skip: $fallback is in use"
-(sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
-sleep 1; stat -c '%a %U %n' "$fallback" "$fallback/gramgrab.sock"
-env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
-sleep 5; rm -rf "$fallback"
+if [ -e "$fallback" ]; then
+  echo "skip: $fallback is in use"
+else
+  (sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
+  sleep 1; stat -c '%a %U %n' "$fallback" "$fallback/gramgrab.sock"
+  env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+  sleep 5; rm -rf "$fallback"
+fi
 ```
 
 ## What proves it works
