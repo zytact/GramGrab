@@ -383,10 +383,11 @@ Proof standards for this repo:
 - Do not mock Instagram. The extension already isolates the network at
   `src/effect/`; a fixture proves the decoder, and `vp test run` covers that.
   This skill exists for what fixtures cannot show.
-- `gramgrab debug export` opens a native Save As dialog (`saveAs: true` in
-  `background.ts`) and parks the download `in_progress` until a human answers.
-  Use `debug get` in a scripted run. Every media download uses `saveAs: false`
-  and completes on its own.
+- `gramgrab debug export` asks for a native Save As dialog (`saveAs: true` in
+  `background.ts`). Headed, the download waits `in_progress` for a human;
+  headless, it ends `interrupted` with no file. Read its bytes from the
+  download item's data URL as [CLI bridge](features/cli-bridge.md) shows. Every
+  media download uses `saveAs: false` and completes on its own.
 
 Downloads are isolated by writing `download.default_directory` into the
 profile's `Preferences` on every launch, not only the first, because Chromium
