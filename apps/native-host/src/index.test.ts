@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect, createServer, Socket, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test';
 import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
@@ -140,26 +142,25 @@ describe('native host endpoint ownership', () => {
 });
 
 function accepts(path: string): Promise<boolean> {
-  return new Promise(resolve => {
+  return new Promise(settle => {
     const socket = connect(path);
     socket.once('connect', () => {
       socket.destroy();
-      resolve(true);
+      settle(true);
     });
-    socket.once('error', () => resolve(false));
+    socket.once('error', () => settle(false));
   });
 }
 
+const NATIVE_HOST_BIN = fileURLToPath(new URL('../bin/gramgrab-native-host.mjs', import.meta.url));
+
 function startHost(path: string) {
-  const host = spawn(process.execPath, [resolve('apps/native-host/bin/gramgrab-native-host.mjs')], {
+  const host = spawn(process.execPath, [NATIVE_HOST_BIN], {
     env: { ...process.env, GRAMGRAB_IPC_PATH: path },
     stdio: ['pipe', 'ignore', 'ignore'],
   });
   onTestFinished(() => void host.kill('SIGKILL'));
-  const exited = new Promise(resolve =>
-    host.once('exit', (code, signal) => resolve({ code, signal }))
-  );
-  return { host, exited };
+  return { host, exited: once(host, 'exit') };
 }
 
 describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
@@ -169,7 +170,7 @@ describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
 
     const { exited } = startHost(path);
 
-    expect(await exited).toEqual({ code: 1, signal: null });
+    expect(await exited).toEqual([1, null]);
   }, 15_000);
 
   it.each(['SIGTERM', 'SIGINT'] as const)(
@@ -181,7 +182,7 @@ describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
 
       host.kill(signal);
 
-      expect(await exited).toEqual({ code: 0, signal: null });
+      expect(await exited).toEqual([0, null]);
       await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
     },
     15_000

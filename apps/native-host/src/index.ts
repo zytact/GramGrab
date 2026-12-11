@@ -181,10 +181,7 @@ export async function startNativeHost(): Promise<void> {
     if (closing) return;
     closing = true;
     for (const client of clients) client.destroy();
-    server.close(async notListening => {
-      if (!notListening && platform() !== 'win32') await rm(endpoint, { force: true });
-      process.exit();
-    });
+    server.close(() => process.exit());
   };
   server.on('error', error => {
     console.error(`GramGrab native host failed: ${error.message}`);
@@ -207,7 +204,6 @@ export async function startNativeHost(): Promise<void> {
   process.stdin.on('end', close);
   process.on('SIGTERM', close);
   process.on('SIGINT', close);
-  if (process.stdin.readableEnded) close();
 }
 
 if (import.meta.main) void startNativeHost();
