@@ -21,7 +21,8 @@ inside the extension; the CLI only asks.
 - Endpoint ownership: the host and the CLI both refuse a Unix endpoint whose
   directory is not one only this user owns and can write, or whose socket
   another user owns. Without `XDG_RUNTIME_DIR` the host creates
-  `$TMPDIR/gramgrab-$UID/` as `0700` and listens on `gramgrab.sock` inside it.
+  `gramgrab-$UID/` as `0700` and listens on `gramgrab.sock` inside it, under
+  `$TMPDIR` on macOS and `/tmp` on Linux.
 - Concurrent clients: the native host sends each event only to the client
   whose request it answers, so a CLI speaking another protocol version cannot
   break a running command. A client frame over 1 MB, the most a browser takes
@@ -80,14 +81,17 @@ GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/native-host/bin/gramgrab-na
 kill %1; rm -rf "$planted"
 ```
 
-The default fallback works with neither variable set. Run a host and the CLI
-against a fresh temporary directory:
+The default fallback works with neither variable set. On Linux it is
+`/tmp/gramgrab-$UID/`, so skip this when that path already exists, because a
+real host may own it:
 
 ```bash
-fallback="$(mktemp -d)"
-(sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH TMPDIR="$fallback" node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
-sleep 1; stat -c '%a %U %n' "$fallback"/gramgrab-*/ "$fallback"/gramgrab-*/gramgrab.sock
-env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH TMPDIR="$fallback" node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+fallback="/tmp/gramgrab-$(id -u)"
+[ -e "$fallback" ] && echo "skip: $fallback is in use"
+(sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
+sleep 1; stat -c '%a %U %n' "$fallback" "$fallback/gramgrab.sock"
+env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+sleep 5; rm -rf "$fallback"
 ```
 
 ## What proves it works
@@ -148,7 +152,7 @@ env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH TMPDIR="$fallback" node apps/cli/bin
   `$?` then belongs to `head`.
 - The CLI resolves its endpoint at import time from `GRAMGRAB_IPC_PATH`, then
   `$XDG_RUNTIME_DIR/gramgrab-$UID.sock`, then
-  `$TMPDIR/gramgrab-$UID/gramgrab.sock` (`/tmp` when `TMPDIR` is unset), or
+  `gramgrab-$UID/gramgrab.sock` under `$TMPDIR` on macOS or `/tmp` on Linux, or
   `\\.\pipe\gramgrab` on Windows.
   Source `session.env` in the same shell or you will silently talk to the
   developer's real browser.
