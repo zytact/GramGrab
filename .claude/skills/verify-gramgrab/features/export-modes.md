@@ -15,6 +15,10 @@ media APIs a service worker does not have, so the background worker opens
   only, `allow` permits re-encoding when needed, `require` always permits it.
   The UI asks through the `Some videos require re-encoding` dialog instead;
   `--json` never prompts.
+- Frame and Silent apply to videos only. A photo in the same request, such as
+  every photo in `instants export --mode silent` without `--item`, downloads
+  directly under its original `.jpg` name, keeping any rotation or crop, as the
+  workspace does when `Remove audio` meets a photo.
 - Crop: an Export modifier next to rotation. The workspace `Crop` button opens a
   selector on the preview with corner handles, `Free`, `1:1`, `4:5`, `9:16`,
   `Reset`, and `Done`. An image crop re-encodes a JPEG, a frame export crops the
@@ -59,6 +63,13 @@ node apps/cli/bin/gramgrab.mjs export https://www.instagram.com/reel/SHORTCODE/ 
 
 node apps/cli/bin/gramgrab.mjs instants export \
   --item 1 --mode direct --json > "$EV/instant-export.json"
+
+# Pick a video and a photo item number from one inspect, then silent-export both.
+# Each --item takes the --mode that follows it, so repeat the mode per item.
+node apps/cli/bin/gramgrab.mjs instants inspect --json > "$EV/instants.json"
+node apps/cli/bin/gramgrab.mjs instants export \
+  --item VIDEO_N --mode silent --reencode forbid \
+  --item PHOTO_N --mode silent --reencode forbid --json > "$EV/instant-silent.json"
 
 ls -l "$GRAMGRAB_VERIFY_DOWNLOADS"
 ```
@@ -196,6 +207,10 @@ re-encoded video prints `video,720,720` and `audio`.
   after cancelling late.
 - `--reencode` is required for `--mode silent`; omitting it is a parse error
   before anything reaches the browser.
+- An Instants silent export that fails with `SILENT_UNEXPECTED_FAILURE` or
+  `SILENT_INPUT_INSPECTION_FAILED` right after `silent-inspection` reaches 1
+  means a photo reached the silent-video worker (#437). Check the item's
+  `mediaType` in the same inspect before blaming the video.
 - Re-encoding is CPU-bound and can outlast a short timeout. The terminal
   deadline is 30 minutes for a reason.
 - Turning `Frame` on sizes the slider from the preview's own `duration`. A
