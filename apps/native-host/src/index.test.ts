@@ -108,7 +108,7 @@ describe('native host endpoint ownership', () => {
   it.skipIf(process.platform === 'win32')(
     'creates a missing endpoint directory that only this user can enter',
     async () => {
-      const directory = join(dirname(await temporarySocketFile()), 'gramgrab-501');
+      const directory = join(dirname(await temporarySocketFile()), 'missing');
 
       await prepareLocalIpcEndpoint(join(directory, 'gramgrab.sock'), 'linux');
 

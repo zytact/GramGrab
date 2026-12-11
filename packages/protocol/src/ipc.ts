@@ -1,5 +1,5 @@
 import { lstat } from 'node:fs/promises';
-import { platform, tmpdir, userInfo } from 'node:os';
+import { platform, tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 
 export interface IpcEnvironment {
@@ -10,11 +10,13 @@ export interface IpcEnvironment {
   readonly override?: string;
 }
 
+const currentUserId = () => process.getuid?.() ?? -1;
+
 const currentEnvironment = (): IpcEnvironment => ({
   platform: platform(),
   runtimeDirectory: process.env.XDG_RUNTIME_DIR,
   temporaryDirectory: platform() === 'darwin' ? tmpdir() : '/tmp',
-  userId: userInfo().uid,
+  userId: currentUserId(),
   override: process.env.GRAMGRAB_IPC_PATH,
 });
 
@@ -37,7 +39,7 @@ async function lstatIfPresent(path: string) {
 
 export async function assertPrivateIpcEndpoint(
   endpoint: string,
-  userId: number = userInfo().uid
+  userId: number = currentUserId()
 ): Promise<void> {
   if (platform() === 'win32') return;
   const directory = dirname(endpoint);
