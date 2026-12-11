@@ -36,10 +36,10 @@ describe('normalizeReelsMediaItems', () => {
   });
 });
 
-const instantPhoto = (username: string) => ({
+const instantPhoto = (username: string, id = '1_25025320', takenAt = 1_788_256_237) => ({
   __typename: 'XDTMediaDict' as const,
-  id: '1_25025320',
-  taken_at: 1_788_256_237,
+  id,
+  taken_at: takenAt,
   source_type: 4,
   audience: 'besties',
   caption: null,
@@ -77,6 +77,29 @@ describe('normalizeInstantItems', () => {
         const [media] = Effect.runSync(normalizeInstantItems([instantPhoto(name)]));
         expect(media?.creatorUsername).toMatch(/^[a-z0-9][a-z0-9._]{0,29}$/u);
         expect(media?.filenameHint).toMatch(/^[a-z0-9]/u);
+      })
+    );
+  });
+});
+
+describe('Instants order', () => {
+  const feed = [
+    instantPhoto('instagram', '3_25025320', 1_788_256_300),
+    instantPhoto('instagram', '1_25025320', 1_788_256_100),
+    instantPhoto('instagram', '2_25025320', 1_788_256_200),
+    instantPhoto('instagram', '4_25025320', 1_788_256_200),
+  ];
+
+  it('numbers Instants newest first, however the feed orders them', () => {
+    fc.assert(
+      fc.property(fc.shuffledSubarray(feed, { minLength: feed.length }), shuffled => {
+        const media = Effect.runSync(normalizeInstantItems(shuffled));
+        expect(media.map(item => [item.itemIndex, item.mediaId])).toEqual([
+          [0, '3_25025320'],
+          [1, '2_25025320'],
+          [2, '4_25025320'],
+          [3, '1_25025320'],
+        ]);
       })
     );
   });

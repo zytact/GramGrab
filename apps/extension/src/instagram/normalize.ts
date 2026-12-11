@@ -526,13 +526,19 @@ function normalizeInstantVideo(
   });
 }
 
+type KnownInstant = InstantPhoto | InstantVideo;
+
+const newestFirst = (first: KnownInstant, second: KnownInstant) =>
+  second.taken_at - first.taken_at || first.id.localeCompare(second.id);
+
 export const normalizeInstantItems = Effect.fn(function* (items: readonly InstantItem[]) {
-  const normalized: MediaItem[] = [];
+  const known: KnownInstant[] = [];
   for (const item of items) {
-    if (!('media_type' in item)) {
-      console.warn('[GramGrab] unknown Instant __typename:', item.__typename);
-      continue;
-    }
+    if ('media_type' in item) known.push(item);
+    else console.warn('[GramGrab] unknown Instant __typename:', item.__typename);
+  }
+  const normalized: MediaItem[] = [];
+  for (const item of known.toSorted(newestFirst)) {
     const media =
       item.media_type === 1 ? normalizeInstantPhoto(item) : yield* normalizeInstantVideo(item);
     if (media) normalized.push(media);
