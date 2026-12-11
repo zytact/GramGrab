@@ -11,6 +11,7 @@ import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
   decodeClientMessage,
   decodeJsonFrame,
+  encodeFrame,
   encodeJsonFrame,
   FrameDecoder,
   PROTOCOL_VERSION,
@@ -169,6 +170,16 @@ describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
     await chmod(dirname(path), 0o777);
 
     const { exited } = startHost(path);
+
+    expect(await exited).toEqual([1, null]);
+  }, 15_000);
+
+  it('exits when the browser sends a frame it cannot read', async () => {
+    const path = await temporarySocketFile();
+    const { host, exited } = startHost(path);
+    while (!(await accepts(path))) await sleep(50);
+
+    host.stdin.write(encodeFrame(new TextEncoder().encode('not json')));
 
     expect(await exited).toEqual([1, null]);
   }, 15_000);

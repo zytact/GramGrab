@@ -165,16 +165,6 @@ export function relayExtensionFrame(frame: Uint8Array): void {
 
 export async function startNativeHost(): Promise<void> {
   await prepareLocalIpcEndpoint(endpoint, platform());
-  const nativeDecoder = new FrameDecoder();
-  process.stdin.on('data', chunk => {
-    try {
-      if (typeof chunk === 'string') return process.stdin.destroy();
-      for (const frame of nativeDecoder.push(chunk)) relayExtensionFrame(frame);
-    } catch {
-      process.exitCode = 1;
-      process.stdin.destroy();
-    }
-  });
   const server = createServer(attachClient);
   let closing = false;
   const close = () => {
@@ -199,6 +189,16 @@ export async function startNativeHost(): Promise<void> {
         process.exitCode = 1;
         close();
       }
+    }
+  });
+  const nativeDecoder = new FrameDecoder();
+  process.stdin.on('data', chunk => {
+    try {
+      if (typeof chunk === 'string') return close();
+      for (const frame of nativeDecoder.push(chunk)) relayExtensionFrame(frame);
+    } catch {
+      process.exitCode = 1;
+      close();
     }
   });
   process.stdin.on('end', close);
