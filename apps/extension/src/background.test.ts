@@ -1274,6 +1274,21 @@ describe('background dispatcher', () => {
       expect(result.failure.code).toBe('IG_RESPONSE_SHAPE_UNKNOWN');
       expect(apiCalls()).toHaveLength(2);
     });
+
+    it('reports a missing post when Instagram calls its media ID invalid', async () => {
+      installFetchSequence([
+        jsonResponse({ message: 'Invalid media_id 3993125428256372249', status: 'fail' }, 400),
+      ]);
+
+      const listener = await loadBackground();
+      const result = (await invoke(listener, {
+        type: 'FETCH_MEDIA',
+        url: 'https://www.instagram.com/p/DdqbmumzPYZ/',
+      })) as { media: undefined; failure: { code: string } };
+
+      expect(result.failure.code).toBe('SOURCE_MEDIA_NOT_FOUND');
+      expect(apiCalls()).toHaveLength(1);
+    });
   });
 
   // ── Media transfer and history failures ───────────────────────────────────
@@ -1472,17 +1487,24 @@ describe('background dispatcher', () => {
       expect(vi.mocked(fetchSpy).mock.calls.some(([, init]) => bodyOf(init) !== '')).toBe(false);
     });
 
-    it('reports an unresolved username when no lookup knows the account', async () => {
-      globalThis.fetch = lookupFetchMock({
-        posts: () =>
-          jsonResponse({ data: null, errors: [{ description: 'User lookup returned null' }] }),
-      });
+    it.each([storyUrl, 'https://www.instagram.com/instagram/'])(
+      'reports an unresolved username for %s when no lookup knows the account',
+      async url => {
+        globalThis.fetch = lookupFetchMock({
+          posts: () =>
+            jsonResponse({
+              errors: [{ message: 'A server error field_exception occured.' }],
+              extensions: { is_final: true },
+            }),
+          page: () => new Response('<!DOCTYPE html><title>Instagram</title>'),
+        });
 
-      const listener = await loadBackground();
-      const result = await invoke(listener, { type: 'FETCH_MEDIA', url: storyUrl });
+        const listener = await loadBackground();
+        const result = await invoke(listener, { type: 'FETCH_MEDIA', url });
 
-      expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
-    });
+        expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
+      }
+    );
   });
 
   // ── FETCH_MEDIA (profile) ─────────────────────────────────────────────────
