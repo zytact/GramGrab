@@ -18,6 +18,10 @@ inside the extension; the CLI only asks.
 - Cancellation: Ctrl+C, SIGTERM, and client disconnect propagate to the
   extension. A five-second acceptance timeout and a 30-minute terminal deadline
   bound a request.
+- Endpoint ownership: the host and the CLI both refuse a Unix endpoint whose
+  directory is not one only this user owns and can write, or whose socket
+  another user owns. Without `XDG_RUNTIME_DIR` the host creates
+  `$TMPDIR/gramgrab-$UID/` as `0700` and listens on `gramgrab.sock` inside it.
 - Concurrent clients: the native host sends each event only to the client
   whose request it answers, so a CLI speaking another protocol version cannot
   break a running command. A client frame over 1 MB, the most a browser takes
@@ -53,12 +57,37 @@ behind, then send a frame over 1 MB and ask for `status` again:
 ```
 
 To prove the socket really is the transport rather than something ambient,
-point the CLI somewhere empty and watch it refuse:
+point the CLI somewhere empty and watch it refuse. The empty path sits in the
+session directory because the CLI refuses a shared directory such as `/tmp`
+before it ever connects:
 
 ```bash
-GRAMGRAB_IPC_PATH=/tmp/gramgrab-nope.sock node apps/cli/bin/gramgrab.mjs status
+GRAMGRAB_IPC_PATH="$(dirname "$GRAMGRAB_IPC_PATH")/nope.sock" node apps/cli/bin/gramgrab.mjs status
 # Git Bash on Windows
 GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
+```
+
+To prove the CLI and host refuse an endpoint another user could plant, listen
+in a directory everyone can write, then point both at it. One user stands in
+for two, so the shared directory is what the check sees:
+
+```bash
+planted="$(mktemp -d)"; chmod 777 "$planted"
+node -e "require('net').createServer(s => s.on('data', d => console.log('planted listener got', d.length, 'bytes'))).listen(process.argv[1])" "$planted/gramgrab.sock" &
+sleep 1
+GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/native-host/bin/gramgrab-native-host.mjs < /dev/null ; echo "exit=$?"
+kill %1; rm -rf "$planted"
+```
+
+The default fallback works with neither variable set. Run a host and the CLI
+against a fresh temporary directory:
+
+```bash
+fallback="$(mktemp -d)"
+(sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH TMPDIR="$fallback" node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
+sleep 1; stat -c '%a %U %n' "$fallback"/gramgrab-*/ "$fallback"/gramgrab-*/gramgrab.sock
+env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH TMPDIR="$fallback" node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
 ```
 
 ## What proves it works
@@ -74,6 +103,14 @@ GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
   `WhatsApp Status downloads are only available in the browser extension.` and
   exit 2, with no request crossing the socket.
 - The bogus endpoint fails with `IPC_UNAVAILABLE` and exit 2.
+- The planted endpoint: the CLI prints `GramGrab refuses <path> because <dir>
+  is not a directory that only this user owns and can write.` and exits 2, the
+  host prints the same refusal and exits 1, and the planted listener prints
+  nothing.
+- The fallback: the directory is `700`, the socket `600`, both owned by you.
+  `status` reaches the standalone host and then times out with
+  `Timed out waiting for the extension.`, exit 2, because no browser sits
+  behind that host. `IPC_UNAVAILABLE` or a refusal there is a failure.
 - `ipc-isolation.mjs` exits 0. Each `checks` value is `true`: every event a
   client received answers its own request, the skewed client gets its
   `Rejected`, the oversized client gets nothing, and `status` still completes.
@@ -110,7 +147,9 @@ GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
   `history list` as two words. Piping the CLI into `head` hides this, because
   `$?` then belongs to `head`.
 - The CLI resolves its endpoint at import time from `GRAMGRAB_IPC_PATH`, then
-  `$XDG_RUNTIME_DIR/gramgrab-$UID.sock`, or `\\.\pipe\gramgrab` on Windows.
+  `$XDG_RUNTIME_DIR/gramgrab-$UID.sock`, then
+  `$TMPDIR/gramgrab-$UID/gramgrab.sock` (`/tmp` when `TMPDIR` is unset), or
+  `\\.\pipe\gramgrab` on Windows.
   Source `session.env` in the same shell or you will silently talk to the
   developer's real browser.
 - The native host refuses to steal a live socket, so two browser profiles cannot
