@@ -78,7 +78,8 @@ removal and clearing must be explicit commands. Silent re-encoding uses the requ
 not prompt in JSON mode. When `--item` is omitted, the CLI performs a fresh inspection and applies
 the selected mode to every resolved item. When `--mode` is omitted, direct export is used. Frame
 export defaults to timestamp 5 seconds and clamps to the last valid second for shorter videos.
-Frame and silent modes apply to videos. A photo in the same request downloads as is.
+Frame and silent modes apply to videos. A photo in the same request downloads directly, with any
+rotation or crop the operation carries.
 A `--plan` operation may also carry `rotation` (`90`, `180`, or `270`, clockwise), which the
 extension applies to that item's output. It may carry `crop`, `{ "x", "y", "width", "height" }` as
 fractions of the frame after rotation, which the extension applies after the turn. A direct image

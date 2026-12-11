@@ -58,20 +58,21 @@ const ATTEMPT_MODE = {
   SilentExport: 'silent',
 } as const satisfies Record<ExportMode['_tag'], AttemptOperation['mode']>;
 
+const numberedFilename = (item: MediaItem) => `${item.filenameHint}_${item.itemIndex + 1}`;
+
 const originalFilename = (item: MediaItem) =>
-  `${item.filenameHint}_${item.itemIndex + 1}.${item.type === 'video' ? 'mp4' : 'jpg'}`;
+  `${numberedFilename(item)}.${item.type === 'video' ? 'mp4' : 'jpg'}`;
 
 function exportFilename(
   mode: ExportMode,
   item: MediaItem,
   requestedExport: RunnerRequest['requestedExport']
 ): string {
-  const numbered = `${item.filenameHint}_${item.itemIndex + 1}`;
-  if (mode._tag === 'SilentExport') return `${numbered}_silent.mp4`;
+  if (mode._tag === 'SilentExport') return `${numberedFilename(item)}_silent.mp4`;
   if (mode._tag === 'DirectExport') return originalFilename(item);
   return requestedExport
     ? frameFilename(item.filenameHint, mode.timestampSeconds)
-    : `${numbered}_frame.jpg`;
+    : `${numberedFilename(item)}_frame.jpg`;
 }
 
 export function runnerOperation(
