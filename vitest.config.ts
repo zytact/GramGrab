@@ -11,6 +11,7 @@ export default defineConfig({
       ...configDefaults.forceRerunTriggers,
       '**/__fixtures__/**',
       'apps/cli/bin/**',
+      'apps/native-host/bin/**',
       'apps/native-host/manifests/**',
       'install.sh',
       'README.md',

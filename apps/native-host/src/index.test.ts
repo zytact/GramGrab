@@ -1,12 +1,17 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect, createServer, Socket, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test';
 import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
   decodeClientMessage,
   decodeJsonFrame,
+  encodeFrame,
   encodeJsonFrame,
   FrameDecoder,
   PROTOCOL_VERSION,
@@ -135,6 +140,64 @@ describe('native host endpoint ownership', () => {
       undefined
     );
   });
+});
+
+function accepts(path: string): Promise<boolean> {
+  return new Promise(settle => {
+    const socket = connect(path);
+    socket.once('connect', () => {
+      socket.destroy();
+      settle(true);
+    });
+    socket.once('error', () => settle(false));
+  });
+}
+
+const NATIVE_HOST_BIN = fileURLToPath(new URL('../bin/gramgrab-native-host.mjs', import.meta.url));
+
+function startHost(path: string) {
+  const host = spawn(process.execPath, [NATIVE_HOST_BIN], {
+    env: { ...process.env, GRAMGRAB_IPC_PATH: path },
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  onTestFinished(() => void host.kill('SIGKILL'));
+  return { host, exited: once(host, 'exit') };
+}
+
+describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
+  it('exits when it refuses its endpoint while the browser still holds stdin', async () => {
+    const path = await temporarySocketFile();
+    await chmod(dirname(path), 0o777);
+
+    const { exited } = startHost(path);
+
+    expect(await exited).toEqual([1, null]);
+  }, 15_000);
+
+  it('exits when the browser sends a frame it cannot read', async () => {
+    const path = await temporarySocketFile();
+    const { host, exited } = startHost(path);
+    while (!(await accepts(path))) await sleep(50);
+
+    host.stdin.write(encodeFrame(new TextEncoder().encode('not json')));
+
+    expect(await exited).toEqual([1, null]);
+  }, 15_000);
+
+  it.each(['SIGTERM', 'SIGINT'] as const)(
+    'exits and removes its socket on %s while the browser still holds stdin',
+    async signal => {
+      const path = await temporarySocketFile();
+      const { host, exited } = startHost(path);
+      while (!(await accepts(path))) await sleep(50);
+
+      host.kill(signal);
+
+      expect(await exited).toEqual([0, null]);
+      await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    },
+    15_000
+  );
 });
 
 describe('native host request ownership', () => {

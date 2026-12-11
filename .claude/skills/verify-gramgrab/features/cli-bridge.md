@@ -27,6 +27,12 @@ inside the extension; the CLI only asks.
   whose request it answers, so a CLI speaking another protocol version cannot
   break a running command. A client frame over 1 MB, the most a browser takes
   from a native host, closes that client and leaves the host running.
+- Host lifetime: on SIGTERM or SIGINT the host closes its clients, removes its
+  socket and exits 0, so the browser sees the disconnect and the extension
+  starts a fresh host. A host that refuses its endpoint at startup, or gets a
+  browser frame it cannot read, exits 1 at once, even while the browser still
+  holds its stdin. The unreadable-frame exit has no live recipe, because the
+  extension sends no such frame. `apps/native-host/src/index.test.ts` owns it.
 
 ## How to get to it (user POV)
 
@@ -77,9 +83,35 @@ planted="$(mktemp -d)"; chmod 777 "$planted"
 node -e "require('net').createServer(s => s.on('data', d => console.log('planted listener got', d.length, 'bytes'))).listen(process.argv[1])" "$planted/gramgrab.sock" &
 sleep 1
 GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
-GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/native-host/bin/gramgrab-native-host.mjs < /dev/null ; echo "exit=$?"
+time (GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/native-host/bin/gramgrab-native-host.mjs < <(sleep 30)) ; echo "exit=$?"
 kill %1; rm -rf "$planted"
 ```
+
+The host's stdin stays open there, the way a browser holds it, so the timing
+shows whether the refusal ends the process or leaves it waiting on stdin.
+
+To prove a signalled host hands over to a fresh one, signal the browser's host
+and ask for `status`. Run it once with `-TERM` and once with `-INT`. This
+applies to Linux and WSL, where the host is a local process; on Git Bash it is
+a Windows process that ignores these signals.
+
+```bash
+host_pid() { pgrep -f "^[^ ]*node .*gramgrab-native-host\.mjs chrome-extension://$GRAMGRAB_EXT_ID"; }
+old=$(host_pid); kill -TERM "$old"; sleep 5
+kill -0 "$old" 2>/dev/null && echo "old host $old still running"
+echo "new host $(host_pid)"; stat -c '%a %n' "$GRAMGRAB_IPC_PATH"
+node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+```
+
+The `^[^ ]*node` anchor keeps `pgrep` from matching a shell whose own command
+line contains the pattern.
+
+The extension waits 1 s before it starts the next host, and doubles that wait,
+up to 30 s, each time the last host lived under 10 s (`native-bridge.ts`). On
+WSL a host that had run for a while came back in about 2 s. Four signals in a
+row took 2.7, 4.8, 9.1 and 17.1 s. The 5 s `sleep` covers one `-TERM` run and
+then one `-INT` run. Signal sooner or more often and an empty `new host` with
+`IPC_UNAVAILABLE` is backoff, not #442: wait and check again.
 
 The default fallback works with neither variable set. On Linux it is
 `/tmp/gramgrab-$UID/`, so skip this when that path already exists, because a
@@ -112,8 +144,12 @@ fi
 - The bogus endpoint fails with `IPC_UNAVAILABLE` and exit 2.
 - The planted endpoint: the CLI prints `GramGrab refuses <path> because <dir>
   is not a directory that only this user owns and can write.` and exits 2, the
-  host prints the same refusal and exits 1, and the planted listener prints
-  nothing.
+  host prints the same refusal and exits 1 within a few seconds rather than
+  after the 30-second `sleep`, and the planted listener prints nothing.
+- The signalled host: the old PID is gone, a new host PID answers, the socket
+  is back at `600`, and `status` exits 0 with `"compatible": true`. An old PID
+  still running with no socket and `IPC_UNAVAILABLE` from `status` is #442
+  come back.
 - The fallback: the directory is `700`, the socket `600`, both owned by you.
   `status` reaches the standalone host and then times out with
   `Timed out waiting for the extension.`, exit 2, because no browser sits
