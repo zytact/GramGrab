@@ -1,8 +1,10 @@
+import { spawn } from 'node:child_process';
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect, createServer, Socket, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
+import { dirname, join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vite-plus/test';
 import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
   decodeClientMessage,
@@ -135,6 +137,55 @@ describe('native host endpoint ownership', () => {
       undefined
     );
   });
+});
+
+function accepts(path: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = connect(path);
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
+  });
+}
+
+function startHost(path: string) {
+  const host = spawn(process.execPath, [resolve('apps/native-host/bin/gramgrab-native-host.mjs')], {
+    env: { ...process.env, GRAMGRAB_IPC_PATH: path },
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  onTestFinished(() => void host.kill('SIGKILL'));
+  const exited = new Promise(resolve =>
+    host.once('exit', (code, signal) => resolve({ code, signal }))
+  );
+  return { host, exited };
+}
+
+describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
+  it('exits when it refuses its endpoint while the browser still holds stdin', async () => {
+    const path = await temporarySocketFile();
+    await chmod(dirname(path), 0o777);
+
+    const { exited } = startHost(path);
+
+    expect(await exited).toEqual({ code: 1, signal: null });
+  }, 15_000);
+
+  it.each(['SIGTERM', 'SIGINT'] as const)(
+    'exits and removes its socket on %s while the browser still holds stdin',
+    async signal => {
+      const path = await temporarySocketFile();
+      const { host, exited } = startHost(path);
+      while (!(await accepts(path))) await sleep(50);
+
+      host.kill(signal);
+
+      expect(await exited).toEqual({ code: 0, signal: null });
+      await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+    },
+    15_000
+  );
 });
 
 describe('native host request ownership', () => {
