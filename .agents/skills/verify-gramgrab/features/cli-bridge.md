@@ -27,13 +27,12 @@ inside the extension; the CLI only asks.
   whose request it answers, so a CLI speaking another protocol version cannot
   break a running command. A client frame over 1 MB, the most a browser takes
   from a native host, closes that client and leaves the host running.
-- Host lifetime: a host never outlives its endpoint. On SIGTERM or SIGINT it
-  closes its clients, removes its socket and exits 0, so the browser sees the
-  disconnect and the extension starts a fresh host about a second later. A
-  host that refuses its endpoint at startup, or gets a browser frame it cannot
-  read, exits 1 at once, even while the browser still holds its stdin. The
-  unreadable-frame exit has no live recipe, because the extension never sends
-  such a frame. `apps/native-host/src/index.test.ts` owns it.
+- Host lifetime: on SIGTERM or SIGINT the host closes its clients, removes its
+  socket and exits 0, so the browser sees the disconnect and the extension
+  starts a fresh host. A host that refuses its endpoint at startup, or gets a
+  browser frame it cannot read, exits 1 at once, even while the browser still
+  holds its stdin. The unreadable-frame exit has no live recipe, because the
+  extension sends no such frame. `apps/native-host/src/index.test.ts` owns it.
 
 ## How to get to it (user POV)
 
@@ -106,6 +105,13 @@ node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
 
 The `^[^ ]*node` anchor keeps `pgrep` from matching a shell whose own command
 line contains the pattern.
+
+The extension waits 1 s before it starts the next host, and doubles that wait,
+up to 30 s, each time the last host lived under 10 s (`native-bridge.ts`). On
+WSL a host that had run for a while came back in about 2 s. Four signals in a
+row took 2.7, 4.8, 9.1 and 17.1 s. The 5 s `sleep` covers one `-TERM` run and
+then one `-INT` run. Signal sooner or more often and an empty `new host` with
+`IPC_UNAVAILABLE` is backoff, not #442: wait and check again.
 
 The default fallback works with neither variable set. On Linux it is
 `/tmp/gramgrab-$UID/`, so skip this when that path already exists, because a
