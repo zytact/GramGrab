@@ -30,8 +30,10 @@ inside the extension; the CLI only asks.
 - Host lifetime: a host never outlives its endpoint. On SIGTERM or SIGINT it
   closes its clients, removes its socket and exits 0, so the browser sees the
   disconnect and the extension starts a fresh host about a second later. A
-  host that refuses its endpoint at startup exits 1 at once, even while the
-  browser still holds its stdin.
+  host that refuses its endpoint at startup, or gets a browser frame it cannot
+  read, exits 1 at once, even while the browser still holds its stdin. The
+  unreadable-frame exit has no live recipe, because the extension never sends
+  such a frame. `apps/native-host/src/index.test.ts` owns it.
 
 ## How to get to it (user POV)
 
