@@ -397,7 +397,9 @@ export async function request(
     ...(options.login ? { login: options.login } : {}),
   });
   const target = options.endpoint ?? endpoint;
-  await assertPrivateIpcEndpoint(target);
+  await assertPrivateIpcEndpoint(target).catch(error => {
+    throw normalizeIpcConnectionError(error);
+  });
   return new Promise((resolve, reject) => {
     const socket = connect(target);
     const decoder = new FrameDecoder();

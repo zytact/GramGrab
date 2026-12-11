@@ -753,16 +753,19 @@ describe('CLI output', () => {
 });
 
 describe('CLI request lifecycle', () => {
-  it('normalizes a missing IPC endpoint', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'gramgrab-cli-'));
-    temporaryDirectories.push(directory);
-    const endpoint = join(directory, 'missing.sock');
+  it.each(['missing.sock', join('missing', 'gramgrab.sock')])(
+    'normalizes a missing IPC endpoint at %s',
+    async missing => {
+      const directory = await mkdtemp(join(tmpdir(), 'gramgrab-cli-'));
+      temporaryDirectories.push(directory);
+      const endpoint = join(directory, missing);
 
-    await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toMatchObject({
-      code: 'IPC_UNAVAILABLE',
-      message: expect.stringContaining('IPC_UNAVAILABLE'),
-    });
-  });
+      await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toMatchObject({
+        code: 'IPC_UNAVAILABLE',
+        message: expect.stringContaining('IPC_UNAVAILABLE'),
+      });
+    }
+  );
 
   it.skipIf(process.platform === 'win32')(
     'refuses an endpoint in a directory other users can write without sending to it',

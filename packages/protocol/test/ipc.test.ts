@@ -1,4 +1,5 @@
-import { chmod, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { statSync } from 'node:fs';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
@@ -38,6 +39,10 @@ describe('local IPC endpoint', () => {
   });
 });
 
+const homeParent = statSync(dirname(homedir()));
+const homeHasForeignPrivateParent =
+  homeParent.uid !== statSync(homedir()).uid && (homeParent.mode & 0o022) === 0;
+
 describe.skipIf(process.platform === 'win32')('private IPC endpoint', () => {
   const directories: string[] = [];
 
@@ -61,12 +66,20 @@ describe.skipIf(process.platform === 'win32')('private IPC endpoint', () => {
     await expect(assertPrivateIpcEndpoint(endpoint)).resolves.toBeUndefined();
   });
 
-  it('leaves missing paths to the caller', async () => {
+  it('leaves a missing socket to the caller', async () => {
+    const directory = await privateDirectory();
+
+    await expect(
+      assertPrivateIpcEndpoint(join(directory, 'gramgrab.sock'))
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a missing directory, which another user could still create', async () => {
     const directory = await privateDirectory();
 
     await expect(
       assertPrivateIpcEndpoint(join(directory, 'missing', 'gramgrab.sock'))
-    ).resolves.toBeUndefined();
+    ).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('refuses a directory another user owns', async () => {
@@ -79,9 +92,9 @@ describe.skipIf(process.platform === 'win32')('private IPC endpoint', () => {
     );
   });
 
-  it('refuses a socket another user owns', async () => {
+  it.skipIf(!homeHasForeignPrivateParent)('refuses a socket another user owns', async () => {
     const home = homedir();
-    const parentOwner = (await lstat(dirname(home))).uid;
+    const parentOwner = statSync(dirname(home)).uid;
 
     await expect(assertPrivateIpcEndpoint(home, parentOwner)).rejects.toThrow(
       `GramGrab refuses ${home} because another user owns it.`

@@ -13,7 +13,7 @@ export interface IpcEnvironment {
 const currentEnvironment = (): IpcEnvironment => ({
   platform: platform(),
   runtimeDirectory: process.env.XDG_RUNTIME_DIR,
-  temporaryDirectory: tmpdir(),
+  temporaryDirectory: platform() === 'darwin' ? tmpdir() : '/tmp',
   userId: userInfo().uid,
   override: process.env.GRAMGRAB_IPC_PATH,
 });
@@ -41,12 +41,11 @@ export async function assertPrivateIpcEndpoint(
 ): Promise<void> {
   if (platform() === 'win32') return;
   const directory = dirname(endpoint);
-  const directoryStats = await lstatIfPresent(directory);
+  const directoryStats = await lstat(directory);
   if (
-    directoryStats &&
-    (!directoryStats.isDirectory() ||
-      directoryStats.uid !== userId ||
-      (directoryStats.mode & 0o022) !== 0)
+    !directoryStats.isDirectory() ||
+    directoryStats.uid !== userId ||
+    (directoryStats.mode & 0o022) !== 0
   )
     throw new Error(
       `GramGrab refuses ${endpoint} because ${directory} is not a directory that only this user owns and can write.`

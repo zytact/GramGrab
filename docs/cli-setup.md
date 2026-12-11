@@ -8,7 +8,7 @@ remain inside the browser extension.
 
 | Operating system | Chromium                        | Firefox                         | Local endpoint                                                                             |
 | ---------------- | ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| Linux            | Implemented, manual run pending | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `$TMPDIR/gramgrab-UID/gramgrab.sock` |
+| Linux            | Implemented, manual run pending | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `/tmp/gramgrab-UID/gramgrab.sock`    |
 | macOS            | Implemented, manual run pending | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `$TMPDIR/gramgrab-UID/gramgrab.sock` |
 | Windows          | Implemented, manual run pending | Implemented, manual run pending | `\\.\pipe\gramgrab`                                                                        |
 
@@ -129,8 +129,12 @@ participants receive `PROTOCOL_VERSION_UNSUPPORTED` instead of a partially decod
 - On Unix, stale socket files are removed only after a connection probe proves that no host is
   listening. The live socket is owner-only (`0600`) and is removed during normal shutdown.
 - Without `$XDG_RUNTIME_DIR`, which macOS never sets, the host creates `gramgrab-UID` as a `0700`
-  directory in the temporary directory (`$TMPDIR`, else `/tmp`). The temporary directory is
-  per-user on macOS and often shared on Linux.
+  directory and listens inside it. On macOS that directory sits in the per-user `$TMPDIR`, so a
+  CLI started where `TMPDIR` is unset, such as an ssh session, looks in `/tmp` instead and reports
+  `IPC_UNAVAILABLE`. Run it from a local terminal, or set `TMPDIR` to the value the desktop session
+  uses. On Linux it is always `/tmp`, whatever `TMPDIR` says.
+- A CLI and native host from releases on either side of this fallback change look in different
+  places when `$XDG_RUNTIME_DIR` is unset. `gramgrab update` installs both together.
 - `GramGrab refuses ...` means another user owns the socket, or its directory is not one that only
   you own and can write. The host and the CLI both stop there rather than trust it. Check who owns
   the path, then remove it or move `GRAMGRAB_IPC_PATH` into a directory only you can write.
