@@ -17,7 +17,6 @@ import { FailureCodeSchema } from './failures.ts';
 import { WatchCommand, WatchFailureDetail, WatchResult, WatchCheckProgress } from './watch.ts';
 
 export { decodeJsonFrame, encodeFrame, encodeJsonFrame, FrameDecoder } from './framing.ts';
-export { localIpcEndpoint, type IpcEnvironment } from './ipc.ts';
 
 export const PROTOCOL_VERSION = 8 as const;
 

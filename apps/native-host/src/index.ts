@@ -1,6 +1,7 @@
 import { createServer, Socket } from 'node:net';
-import { chmod, rm } from 'node:fs/promises';
-import { platform, userInfo } from 'node:os';
+import { chmod, mkdir, rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { platform } from 'node:os';
 import { Effect, Schema } from 'effect';
 import {
   CancelRequest,
@@ -11,20 +12,15 @@ import {
   encodeJsonFrame,
   Event,
   FrameDecoder,
-  localIpcEndpoint,
   PROTOCOL_VERSION,
   type RequestId,
   RequestId as RequestIdSchema,
   StatusResult,
 } from '@gramgrab/protocol';
+import { assertPrivateIpcEndpoint, localIpcEndpoint } from '@gramgrab/protocol/ipc';
 import { version as HOST_VERSION } from '../../../package.json';
 
-const endpoint = localIpcEndpoint({
-  platform: platform(),
-  runtimeDirectory: process.env.XDG_RUNTIME_DIR,
-  userId: platform() === 'win32' ? undefined : userInfo().uid,
-  override: process.env.GRAMGRAB_IPC_PATH,
-});
+const endpoint = localIpcEndpoint();
 const BROWSER_ACCEPTS_FROM_HOST_BYTES = 1024 * 1024;
 const clients = new Set<Socket>();
 const owners = new Map<RequestId, Socket>();
@@ -72,6 +68,8 @@ export async function prepareLocalIpcEndpoint(
   currentPlatform: string
 ): Promise<void> {
   if (currentPlatform === 'win32') return;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await assertPrivateIpcEndpoint(path);
   if (await socketIsActive(path)) {
     throw new Error(`Another GramGrab native host already owns ${path}`);
   }

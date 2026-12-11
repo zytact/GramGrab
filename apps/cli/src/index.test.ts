@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Effect, Schema } from 'effect';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import {
@@ -763,6 +763,28 @@ describe('CLI request lifecycle', () => {
       message: expect.stringContaining('IPC_UNAVAILABLE'),
     });
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses an endpoint in a directory other users can write without sending to it',
+    async () => {
+      const endpoint = await testEndpoint();
+      let receivedBytes = 0;
+      const server = createServer(socket =>
+        socket.on('data', chunk => (receivedBytes += chunk.length))
+      );
+      await new Promise<void>(resolve => server.listen(endpoint, resolve));
+      await chmod(dirname(endpoint), 0o777);
+
+      await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toThrow(
+        `GramGrab refuses ${endpoint} because ${dirname(endpoint)} is not a directory`
+      );
+
+      await new Promise<void>((resolve, reject) =>
+        server.close(error => (error ? reject(error) : resolve()))
+      );
+      expect(receivedBytes).toBe(0);
+    }
+  );
 
   it.each([false, true])('rejects a clean disconnect after accepted=%s', async accept => {
     const endpoint = await testEndpoint();
