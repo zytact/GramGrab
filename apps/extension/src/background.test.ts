@@ -1274,6 +1274,21 @@ describe('background dispatcher', () => {
       expect(result.failure.code).toBe('IG_RESPONSE_SHAPE_UNKNOWN');
       expect(apiCalls()).toHaveLength(2);
     });
+
+    it('reports a missing post when Instagram calls its media ID invalid', async () => {
+      installFetchSequence([
+        jsonResponse({ message: 'Invalid media_id 3993125428256372249', status: 'fail' }, 400),
+      ]);
+
+      const listener = await loadBackground();
+      const result = (await invoke(listener, {
+        type: 'FETCH_MEDIA',
+        url: 'https://www.instagram.com/p/DdqbmumzPYZ/',
+      })) as { media: undefined; failure: { code: string } };
+
+      expect(result.failure.code).toBe('SOURCE_MEDIA_NOT_FOUND');
+      expect(apiCalls()).toHaveLength(1);
+    });
   });
 
   // ── Media transfer and history failures ───────────────────────────────────
@@ -1472,16 +1487,40 @@ describe('background dispatcher', () => {
       expect(vi.mocked(fetchSpy).mock.calls.some(([, init]) => bodyOf(init) !== '')).toBe(false);
     });
 
-    it('reports an unresolved username when no lookup knows the account', async () => {
+    it.each([storyUrl, 'https://www.instagram.com/instagram/'])(
+      'reports an unresolved username for %s when no lookup knows the account',
+      async url => {
+        globalThis.fetch = lookupFetchMock({
+          posts: () =>
+            jsonResponse({
+              errors: [
+                {
+                  message: 'A server error field_exception occured.',
+                  path: ['xdt_api__v1__feed__user_timeline_graphql_connection'],
+                },
+              ],
+              extensions: { is_final: true },
+            }),
+          page: () => new Response('<!DOCTYPE html><title>Instagram</title>'),
+        });
+
+        const listener = await loadBackground();
+        const result = await invoke(listener, { type: 'FETCH_MEDIA', url });
+
+        expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
+      }
+    );
+
+    it('reports an unknown shape when the Posts query fails elsewhere', async () => {
       globalThis.fetch = lookupFetchMock({
-        posts: () =>
-          jsonResponse({ data: null, errors: [{ description: 'User lookup returned null' }] }),
+        posts: () => jsonResponse({ errors: [{ message: 'Unknown doc_id' }] }),
+        page: () => new Response('{"page_id":"profilePage_4242","profile_id":"4242"}'),
       });
 
       const listener = await loadBackground();
       const result = await invoke(listener, { type: 'FETCH_MEDIA', url: storyUrl });
 
-      expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
+      expect(result).toMatchObject({ failure: { code: 'IG_RESPONSE_SHAPE_UNKNOWN' } });
     });
   });
 

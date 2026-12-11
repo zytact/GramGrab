@@ -85,6 +85,16 @@ live. Check this list before debugging an Instagram failure.
   the mobile apps, so its `client_doc_id` cannot be captured from instagram.com. Its persisted ID
   changes with most Instagram app releases; take the current one from
   [Reference sources](#reference-sources).
+- **A missing Post answers 400 with `Invalid media_id`.** In December 2026, `media/{id}/info/`
+  answered `{"message":"Invalid media_id <id>","status":"fail"}` with HTTP 400 for a shortcode that
+  names no Post ([#447](https://github.com/zytact/GramGrab/issues/447)). GramGrab reports
+  `SOURCE_MEDIA_NOT_FOUND` for exactly that answer and skips the GraphQL fallbacks, which answer the
+  home page as HTML.
+- **An unknown username answers the Posts query with only `errors`.** In December 2026,
+  `profilePosts` for an account that does not exist answered a `field_exception` on
+  `xdt_api__v1__feed__user_timeline_graphql_connection`, with no `data` key. Its profile page
+  answered 200 without a `profile_id`. GramGrab falls back to the profile page for that answer and
+  reports `SOURCE_USERNAME_UNRESOLVED` when the page names no account.
 
 ## Reference sources
 

@@ -1,6 +1,12 @@
 import { Effect, Option, Schema } from 'effect';
 import type { MediaType } from '@gramgrab/protocol';
-import { HttpError, NetworkError, RateLimited, ResponseShapeUnknown } from '../effect/errors.ts';
+import {
+  HttpError,
+  MediaNotFound,
+  NetworkError,
+  RateLimited,
+  ResponseShapeUnknown,
+} from '../effect/errors.ts';
 import { protocolConfig } from '../instagram-protocol/config.ts';
 import { InstagramRequests } from './requests.ts';
 import type { MediaItem } from './normalize.ts';
@@ -233,6 +239,18 @@ function decodeRestItem(
   });
 }
 
+/** Instagram's answer for a media ID that names no media. */
+const invalidMediaId = (id: string) =>
+  Schema.is(
+    Schema.Struct({
+      status: Schema.Literal('fail'),
+      message: Schema.Literal(`Invalid media_id ${id}`),
+    })
+  );
+
+const jsonOrUndefined = (response: Response) =>
+  Effect.promise((): Promise<unknown> => response.json().catch(() => undefined));
+
 export const fetchRestShortcodeRaw = (shortcode: string) =>
   Effect.gen(function* () {
     const id = shortcodeMediaId(shortcode);
@@ -247,6 +265,8 @@ export const fetchRestShortcodeRaw = (shortcode: string) =>
       },
     });
     if (response.status === 429) return yield* Effect.fail(new RateLimited({ status: 429 }));
+    if (response.status === 400 && invalidMediaId(id)(yield* jsonOrUndefined(response)))
+      return yield* Effect.fail(new MediaNotFound({ hint: shortcode }));
     if (!response.ok)
       return yield* Effect.fail(
         new HttpError({ status: response.status, message: response.statusText })

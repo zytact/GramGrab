@@ -110,6 +110,14 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
 - On failure, the UI shows the code from `docs/error-model.md` in
   `.download-attempt-summary code` and offers only the recoveries that failure
   allows. Capture the code, not a paraphrase of the message.
+- A source that names nothing fails as not found, never as a format change.
+  A Post URL whose shortcode names no media, such as `/p/DgdB5BjNPp1/` (the
+  last character of a real one changed), shows `SOURCE_MEDIA_NOT_FOUND`. An
+  account that does not exist, by profile or Story URL, shows
+  `SOURCE_USERNAME_UNRESOLVED`. Both offer only `Open in Instagram`, and
+  `inspect --json` exits 1 with the same code. `IG_RESPONSE_SHAPE_UNKNOWN`
+  here is the #447 regression. Avoid `/p/AAAAAAAAAAA/` as the missing Post: it
+  decodes to media ID 0, which proves less.
 
 ## Gotchas
 
@@ -131,8 +139,8 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
   an Instagram failure a bug. It covers the retired REST username lookups
   (#301), the Posts queries' Origin and `fb_dtsg` (#313), the Stories query that
   moved to `/api/graphql` (#357), the ID-keyed profile query that followed it
-  (#367), the Highlights tray 403, and the Instants
-  query on the web host. A
+  (#367), the Highlights tray 403, the Instants
+  query on the web host, and the answers for a missing Post or account (#447). A
   person's 429 never pauses Watches; see [Watches](./watches.md#rate-limit-pause).
 - `SOURCE_SERVER_FAILED` on every profile and Story URL is the #313 failure:
   Instagram answered the Posts query with its home page. Confirm the worker's
@@ -159,7 +167,9 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
 
 - A Post or Reel URL resolves through REST `/api/v1/media/<id>/info/` and sends
   nothing else, so it never reads the home page. A non-terminal REST failure
-  falls back to the shortcode GraphQL requests. Each `/api/graphql` form POST
+  falls back to the shortcode GraphQL requests. REST's 400
+  `Invalid media_id <id>` is terminal: it ends as `SOURCE_MEDIA_NOT_FOUND`
+  after that one request. Each `/api/graphql` form POST
   among them reads the home page once for its LSD token, before its retries, and
   that read also refreshes the `fb_dtsg` token. A refused LSD read sends the
   POST without one. To prove it, run one plain inspect first, since a Watch's

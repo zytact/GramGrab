@@ -51,11 +51,13 @@ function parseInstagramUrl(url: string): InstagramTarget | null {
   return canonicalizeInstagramUrl(url)?.target ?? null;
 }
 
-/** Owners of a Posts page. Instagram answers `data: null` with `errors` for an unknown username. */
-const PostOwners = Schema.Struct({
-  data: Schema.NullOr(
-    Schema.Struct({
-      xdt_api__v1__feed__user_timeline_graphql_connection: Schema.Struct({
+const POSTS_CONNECTION = 'xdt_api__v1__feed__user_timeline_graphql_connection';
+
+/** Owners of a Posts page. Instagram answers an unknown username with an error on the page itself. */
+const PostOwners = Schema.Union(
+  Schema.Struct({
+    data: Schema.Struct({
+      [POSTS_CONNECTION]: Schema.Struct({
         edges: Schema.Array(
           Schema.Struct({
             node: Schema.Struct({
@@ -64,9 +66,14 @@ const PostOwners = Schema.Struct({
           })
         ),
       }),
-    })
-  ),
-});
+    }),
+  }),
+  Schema.Struct({
+    errors: Schema.NonEmptyArray(
+      Schema.Struct({ path: Schema.Tuple(Schema.Literal(POSTS_CONNECTION)) })
+    ),
+  })
+);
 
 /** The account ID on `username`'s own Posts. A collab Post can belong to another account. */
 const idFromPosts = (username: string) =>
@@ -76,11 +83,12 @@ const idFromPosts = (username: string) =>
         Effect.mapError(() => new ResponseShapeUnknown({ context: 'profile_posts' }))
       )
     ),
-    Effect.map(
-      ({ data }) =>
-        data?.xdt_api__v1__feed__user_timeline_graphql_connection.edges.find(
-          ({ node }) => node.user.username.toLowerCase() === username.toLowerCase()
-        )?.node.user.pk
+    Effect.map(owners =>
+      'data' in owners
+        ? owners.data[POSTS_CONNECTION].edges.find(
+            ({ node }) => node.user.username.toLowerCase() === username.toLowerCase()
+          )?.node.user.pk
+        : undefined
     )
   );
 
@@ -235,6 +243,7 @@ const fetchShortcodeMedia = (shortcode: string) =>
     const error = rest.left;
     if (
       error._tag === 'RateLimited' ||
+      error._tag === 'MediaNotFound' ||
       error._tag === 'ResponseShapeUnknown' ||
       (error._tag === 'HttpError' && [401, 403].includes(error.status))
     )
