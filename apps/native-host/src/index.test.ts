@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect, createServer, Socket, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Effect, FastCheck as fc, Schema } from 'effect';
 import {
@@ -104,6 +104,31 @@ describe('native host endpoint ownership', () => {
       server.close(error => (error ? reject(error) : resolve()))
     );
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'creates a missing endpoint directory that only this user can enter',
+    async () => {
+      const directory = join(dirname(await temporarySocketFile()), 'missing');
+
+      await prepareLocalIpcEndpoint(join(directory, 'gramgrab.sock'), 'linux');
+
+      expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses an endpoint in a directory other users can write',
+    async () => {
+      const path = await temporarySocketFile();
+      await writeFile(path, 'planted');
+      await chmod(dirname(path), 0o777);
+
+      await expect(prepareLocalIpcEndpoint(path, 'linux')).rejects.toThrow(
+        `GramGrab refuses ${path} because ${dirname(path)} is not a directory`
+      );
+      expect(await readFile(path, 'utf8')).toBe('planted');
+    }
+  );
 
   it('leaves Windows named-pipe arbitration to the operating system', async () => {
     await expect(prepareLocalIpcEndpoint(String.raw`\\.\pipe\gramgrab`, 'win32')).resolves.toBe(

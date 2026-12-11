@@ -94,6 +94,7 @@ if [ "$restart" = no ]; then vp run build:chromium >/dev/null; fi
 build_fingerprint="$(rg --files "$ext_dir" -0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 
 mkdir -p "$session_dir"
+chmod 700 "$session_dir"
 if [ "$platform" != linux ]; then
   profile="${GRAMGRAB_PROFILE:-$win_dir/profile}"
   downloads="$win_dir/downloads"

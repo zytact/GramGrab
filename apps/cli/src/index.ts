@@ -1,5 +1,4 @@
 import { connect } from 'node:net';
-import { platform, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { Effect, Match, Schema } from 'effect';
 import {
@@ -25,7 +24,6 @@ import {
   decodeJsonFrame,
   encodeJsonFrame,
   FrameDecoder,
-  localIpcEndpoint,
   PROTOCOL_VERSION,
   Request,
   type Command,
@@ -37,6 +35,7 @@ import {
   type InstantsInspectResult,
   SilentReencode,
 } from '@gramgrab/protocol';
+import { assertPrivateIpcEndpoint, localIpcEndpoint } from '@gramgrab/protocol/ipc';
 import { version } from '../../../package.json';
 import { update, versionSkewHint } from './update.ts';
 import { updateNotice } from './update-notice.ts';
@@ -53,12 +52,7 @@ export class IpcUnavailableError extends Error {
   }
 }
 
-const endpoint = localIpcEndpoint({
-  platform: platform(),
-  runtimeDirectory: process.env.XDG_RUNTIME_DIR,
-  userId: platform() === 'win32' ? undefined : userInfo().uid,
-  override: process.env.GRAMGRAB_IPC_PATH,
-});
+const endpoint = localIpcEndpoint();
 
 export interface ParsedCli {
   readonly command: Command;
@@ -384,7 +378,7 @@ function isIpcUnavailableError(error: unknown): boolean {
   return error.code === 'ENOENT' || error.code === 'ECONNREFUSED';
 }
 
-export function request(
+export async function request(
   command: Command,
   onEvent: (event: EventPayload) => void,
   options: {
@@ -402,8 +396,12 @@ export function request(
     command,
     ...(options.login ? { login: options.login } : {}),
   });
+  const target = options.endpoint ?? endpoint;
+  await assertPrivateIpcEndpoint(target).catch(error => {
+    throw normalizeIpcConnectionError(error);
+  });
   return new Promise((resolve, reject) => {
-    const socket = connect(options.endpoint ?? endpoint);
+    const socket = connect(target);
     const decoder = new FrameDecoder();
     let settled = false;
     let connected = false;
