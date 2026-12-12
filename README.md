@@ -290,7 +290,7 @@ To fix it:
 
 ## Contributing
 
-Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening one for the contribution rules, checks, and dependency policy.
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for contribution rules, local checks, and the dependency policy.
 
 ---
 

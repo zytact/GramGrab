@@ -22,7 +22,7 @@ Never edit `.repos/`, `CHANGELOG.md`, or the version in `package.json` by hand.
 
 ## Local checks, review, and verification
 
-GramGrab uses Vite+ (`vp`) as its primary workflow CLI. Install dependencies with `vp install`, then run these checks before opening a pull request (`vp run check` runs the same format, lint, and typecheck pass as `vp check` on 4 threads):
+GramGrab uses Vite+ through the `vp` CLI. Install dependencies with `vp install`, then run these checks before opening a pull request. `vp run check` runs the same format, lint, and typecheck pass as `vp check` on 4 threads:
 
 ```bash
 vp run check
@@ -31,7 +31,7 @@ vp run fallow
 vp run build
 ```
 
-Keep `origin/main` fetched and up to date so `vp run fallow` diffs against current `main`. If you changed the manifest or build setup, also run:
+Fetch `origin/main` first so `vp run fallow` diffs against current `main`. If you changed the manifest or build setup, also run:
 
 ```bash
 vp run verify:whatsapp-packages
@@ -41,10 +41,10 @@ Before opening a pull request, run an adversarial code review against your diff 
 
 ## Pull request titles and releases
 
-Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `refactor:`, `docs:`, `chore:`). [release-please](https://github.com/googleapis/release-please) reads merged titles to bump the version, generate `CHANGELOG.md`, and publish signed releases. See [docs/releasing.md](docs/releasing.md) for details.
+Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix:`, `feat:`, `refactor:`, `docs:`, or `chore:`. [release-please](https://github.com/googleapis/release-please) reads merged titles to bump the version, write `CHANGELOG.md`, and create the GitHub release, which triggers the release workflow to build and sign assets. See [docs/releasing.md](docs/releasing.md) for details.
 
 ## Dependency policy
 
 The committed `pnpm-lock.yaml` is authoritative for reproducible installs. CI uses `vp install --frozen-lockfile` and fails when dependency declarations and the lockfile drift.
 
-Vite+, its Vite core alias, and its Vitest alias are a coordinated pre-1.0 toolchain. Their exact versions in `package.json` and the overrides must be updated together. Dependabot checks npm dependencies weekly and groups these three packages in a single pull request. Dependency updates are never merged automatically. Validate each update with `vp run check`, `vp test run`, both production builds, and `vp run fallow` before merging.
+Vite+, its Vite core alias, and its Vitest alias are a coordinated pre-1.0 toolchain. Their exact versions in `package.json` and the overrides must be updated together. Dependabot checks npm dependencies weekly and groups these three packages in a single pull request. Maintainers do not merge dependency updates automatically. Validate each update with the local checks above before merging.

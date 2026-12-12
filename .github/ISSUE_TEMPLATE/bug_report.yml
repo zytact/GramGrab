@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: GramGrab version
-      placeholder: e.g. 4.x.y (from extension details or `gramgrab --version`)
+      placeholder: e.g. 4.x.y, from extension details or gramgrab --version
     validations:
       required: true
 
@@ -41,7 +41,7 @@ body:
     id: diagnostics
     attributes:
       label: Failure code or Diagnostics output
-      description: Paste the symbolic failure code (such as `IG_RESPONSE_SHAPE_UNKNOWN`) or the output from Copy diagnostics or `gramgrab debug get`. Never paste private cookies, CSRF tokens, or account secrets.
+      description: Paste the symbolic failure code, such as `IG_RESPONSE_SHAPE_UNKNOWN`, or the output from Copy diagnostics, `gramgrab debug get`, or `gramgrab debug export`. Never paste private cookies, CSRF tokens, or account secrets.
       placeholder: Failure code or Diagnostics output
     validations:
       required: false
