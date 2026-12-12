@@ -281,6 +281,25 @@ describe('background dispatcher', () => {
     return fakeBrowserObj.getListener()!;
   }
 
+  function sendFrameExport(operationId: OperationId): Request {
+    const request = Schema.decodeUnknownSync(Request)({
+      version: PROTOCOL_VERSION,
+      requestId: crypto.randomUUID(),
+      command: Export.make({
+        sourceUrl: 'https://www.instagram.com/p/example/',
+        operations: [
+          ExportOperation.make({
+            operationId,
+            itemNumber: HumanItemNumber.make(1),
+            mode: FrameExport.make({ timestampSeconds: 0 }),
+          }),
+        ],
+      }),
+    });
+    fakeBrowserObj.getNativeMessageListener()?.(Schema.encodeSync(Request)(request));
+    return request;
+  }
+
   // ── Listener registration ─────────────────────────────────────────────────
 
   it('registers exactly one onMessage listener synchronously', async () => {
@@ -364,22 +383,7 @@ describe('background dispatcher', () => {
         },
       ],
     });
-    const request = Schema.decodeUnknownSync(Request)({
-      version: PROTOCOL_VERSION,
-      requestId: crypto.randomUUID(),
-      command: Export.make({
-        sourceUrl: 'https://www.instagram.com/p/example/',
-        operations: [
-          ExportOperation.make({
-            operationId,
-            itemNumber: HumanItemNumber.make(1),
-            mode: FrameExport.make({ timestampSeconds: 0 }),
-          }),
-        ],
-      }),
-    });
-
-    fakeBrowserObj.getNativeMessageListener()?.(Schema.encodeSync(Request)(request));
+    sendFrameExport(operationId);
     await vi.waitFor(() =>
       expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledWith({
         url: 'chrome-extension://test/runner.html',
@@ -408,6 +412,31 @@ describe('background dispatcher', () => {
         })
       )
     );
+  });
+
+  it('closes a runner window that finishes opening after the export is cancelled', async () => {
+    let finishOpening!: (window: { id: number; tabs: { id: number }[] }) => void;
+    fakeBrowserObj.fakeBrowser.windows.create.mockReturnValue(
+      new Promise(resolve => (finishOpening = resolve))
+    );
+    await loadBackground();
+
+    const request = sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000003'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
+    );
+    fakeBrowserObj.getNativeMessageListener()?.(
+      Schema.encodeSync(CancelRequest)(
+        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
+      )
+    );
+    await new Promise(settle => setTimeout(settle));
+    finishOpening({ id: 2, tabs: [{ id: 1 }] });
+
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2)
+    );
+    expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
   it('reports a batch command failure as a decodable Rejected event', async () => {
