@@ -133,8 +133,8 @@ node apps/cli/bin/gramgrab.mjs history redownload legacy-avatar older-avatar --j
 ```
 
 Both outcomes must be `HistoryRedownloadFailed` with `WATCH_AVATAR_CHANGED`,
-and no new file may land in `$GRAMGRAB_VERIFY_DOWNLOADS`. Read the outcomes,
-not the exit code. In the popup, the seeded rows sort first, so
+the command must exit 1, and no new file may land in
+`$GRAMGRAB_VERIFY_DOWNLOADS`. In the popup, the seeded rows sort first, so
 `node $D click "popup.html?surface" ".history-redownload"` must show `Avatar
 changed. ... History was kept.` For the positive case, export item 1 of
 `https://www.instagram.com/instagram/`; its receipt's `mediaId` is
@@ -154,6 +154,11 @@ on a non-verification profile.
   `Download history` section in the UI. Check both surfaces; they read the same
   store through different paths.
 - `history remove ENTRY_ID` drops exactly that entry and leaves the rest.
+- `history redownload` and `history remove` exit 1 when any ID is unknown,
+  listing it in `unknownEntryIds`, and `history redownload` also exits 1 when
+  any outcome is `HistoryRedownloadFailed`. Run each with `does-not-exist` and
+  require exit 1. A redownload whose every outcome is `HistoryRedownloadStarted`
+  exits 0.
 - `history clear` empties it, and the UI shows the cleared state without a
   reload.
 - A malformed supported store reports `repaired: true`. A future store version
