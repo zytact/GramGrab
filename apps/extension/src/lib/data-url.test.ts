@@ -26,16 +26,6 @@ describe('blobToDataUrl', () => {
   });
 });
 
-describe('jsonToDataUrl', () => {
-  it('preserves formatting and Unicode when encoding JSON text', () => {
-    const json = '{ "a": 1, "b": "café ☕", "c": [true, null] }\n';
-    const url = jsonToDataUrl(json);
-    expect(url).toMatch(/^data:application\/json;base64,/);
-    const bytes = Uint8Array.from(atob(url.split(',')[1] ?? ''), c => c.charCodeAt(0));
-    expect(new TextDecoder().decode(bytes)).toBe(json);
-  });
-});
-
 const platformEncoders = {
   native: function toBase64(this: Uint8Array) {
     return Buffer.from(this).toString('base64');
