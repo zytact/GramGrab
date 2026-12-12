@@ -337,8 +337,10 @@ describe('when Instagram ends the linked session', () => {
     linkedViewer = LINKED;
     expect(await link()).toMatchObject({ _tag: 'linked' });
     expect(stored()?.ended).toBeUndefined();
-    expect((await run(WatchList.make(), 'WatchListResult')).heldWatches).toEqual([]);
-    expect((await run(WatchList.make(), 'WatchListResult')).attentionCount).toBe(0);
+    expect(await run(WatchList.make(), 'WatchListResult')).toMatchObject({
+      heldWatches: [],
+      attentionCount: 0,
+    });
     expect((await run(WatchNeeds.make(), 'WatchNeedsResult')).items).not.toContainEqual(
       expect.objectContaining({ _tag: 'LinkedLoginAttention' })
     );

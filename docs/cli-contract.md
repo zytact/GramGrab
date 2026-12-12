@@ -115,10 +115,11 @@ enabled Watch of the login with `--all`, and also reports unknown selectors in `
 
 `watch needs` lists what is waiting on the person: a failing kind, a failed or unconfirmed action,
 an `IG_RATE_LIMITED` pause, a Watch store problem, or a linked login Instagram signed out. Each item
-has an attention ID, and `attentionCount` in `watch list` counts the same items. Only a failed or unconfirmed action names the operations it accepts, and
-`watch retry`, `dismiss`, and `confirm` apply one of them to the given IDs. Any other item, or an
-operation the action does not list, is refused with `WATCH_RECOVERY_NOT_APPLICABLE`, and an ID not
-in the list is reported in `unknownAttentionIds`.
+has an attention ID, and `attentionCount` in `watch list` counts the same items. Only a failed or
+unconfirmed action names the operations it accepts, and `watch retry`, `dismiss`, and `confirm`
+apply one of them to the given IDs. Any other item, or an operation the action does not list, is
+refused with `WATCH_RECOVERY_NOT_APPLICABLE`, and an ID not in the list is reported in
+`unknownAttentionIds`.
 
 The Inbox holds what a Watch with `collect` found. `inbox list` shows its entries, for one Watch
 or all of them. `inbox remove` deletes entries. `inbox export` downloads the exact recorded media

@@ -1862,6 +1862,7 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
 
     expect(await screen.findByRole('button', { name: /^Needs you$/ })).toBeDefined();
     expect(feed().queryByText('Your linked login was signed out.')).toBeNull();
+    expect(feed().getByText(/^Linked @creators\. .*do not log out of it\.$/)).toBeDefined();
     expect(harness.local.read('linked-instagram-login')).not.toHaveProperty('ended');
   });
 

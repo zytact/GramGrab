@@ -663,7 +663,7 @@ function AttentionView({
   page: PageModel;
   onOpen: (watchId: string) => void;
   onRun: Run;
-  onLoginsChanged: () => void;
+  onLoginsChanged: (notice?: string) => void;
 }) {
   const linkedEnded = linkedLoginEnded(main.heldWatches);
   const attentionEntries = lists.flatMap(({ login, list }) =>
@@ -1444,9 +1444,11 @@ function SelectedWatch({
 function Notices({
   page,
   actionFailure,
+  loginNotice,
 }: {
   page: PageModel;
   actionFailure: WatchFailure | undefined;
+  loginNotice: string | undefined;
 }) {
   return (
     <>
@@ -1456,6 +1458,7 @@ function Notices({
       ))}
       {page.linkedFailure && <FailureNotice label="Linked login" failure={page.linkedFailure} />}
       {actionFailure && <FailureNotice failure={actionFailure} />}
+      {loginNotice && <p className="opt-banner">{loginNotice}</p>}
     </>
   );
 }
@@ -1466,6 +1469,7 @@ function Feed({
   selected,
   avatars,
   actionFailure,
+  loginNotice,
   version,
   onGo,
   onRun,
@@ -1478,19 +1482,20 @@ function Feed({
   selected: PageWatch | undefined;
   avatars: WatchAvatarsResponse['watches'];
   actionFailure: WatchFailure | undefined;
+  loginNotice: string | undefined;
   version: number;
   onGo: (view: View) => void;
   onRun: Run;
   onSend: (command: WatchCommand, login: InstagramLogin) => Promise<WatchCommandResponse>;
   onChanged: () => void;
-  onLoginsChanged: () => void;
+  onLoginsChanged: (notice?: string) => void;
 }) {
   const { lists, logins } = page;
   const open = (watchId: string) => onGo({ watchId });
   return (
     <section key={typeof current === 'object' ? current.watchId : current} className="opt-feed">
       <div className="opt-feed-body">
-        <Notices page={page} actionFailure={actionFailure} />
+        <Notices page={page} actionFailure={actionFailure} loginNotice={loginNotice} />
         {current === 'attention' && (
           <AttentionView
             page={page}
@@ -1624,6 +1629,7 @@ function Console({
   );
   const [view, setView] = useState<View | undefined>(linkedView);
   const [actionFailure, setActionFailure] = useState<WatchFailure>();
+  const [loginNotice, setLoginNotice] = useState<string>();
   const known = typeof view === 'object' && !ownerOf(view.watchId) ? undefined : view;
   const current = known ?? (attention > 0 ? 'attention' : 'inbox');
   const selected = typeof current === 'object' ? ownerOf(current.watchId) : undefined;
@@ -1631,6 +1637,7 @@ function Console({
   const go = (next: View) => {
     if (exporter.editing) exporter.closeEditor();
     setActionFailure(undefined);
+    setLoginNotice(undefined);
     setView(next);
   };
   const send = async (command: WatchCommand, login: InstagramLogin) => {
@@ -1673,12 +1680,16 @@ function Console({
             selected={selected}
             avatars={avatars.watches}
             actionFailure={actionFailure}
+            loginNotice={loginNotice}
             version={version}
             onGo={go}
             onRun={run}
             onSend={send}
             onChanged={() => void refresh()}
-            onLoginsChanged={() => void verify()}
+            onLoginsChanged={notice => {
+              setLoginNotice(notice);
+              void verify();
+            }}
           />
 
           <section className="opt-inspector">
