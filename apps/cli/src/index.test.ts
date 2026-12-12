@@ -37,6 +37,7 @@ import {
 import packageJson from '../../../package.json';
 import { versionSkewHint } from './update.ts';
 import { createProgressPrinter, HELP, parseCliArguments, request } from './index.ts';
+import { WATCH_ACTIONS } from './watch.ts';
 
 interface CliProcessResult {
   readonly code: number | null;
@@ -467,8 +468,16 @@ describe('CLI watch grammar', () => {
     [['show', 'someone', '--color'], 'Unknown option'],
     [['recover', 'notify', 'retry'], 'needs at least one ENTRY_ID'],
     [['recover', 'download', 'retry', 'entry-1'], 'Usage: gramgrab watch recover'],
+    [['unknown'], '|recover|'],
   ])('rejects %j', (arguments_, message) => {
     expect(() => command(...arguments_)).toThrow(message);
+  });
+
+  it('lists every watch action in HELP', () => {
+    const helpActions = [...HELP.matchAll(/gramgrab watch ([a-z|]+)/g)].flatMap(match =>
+      (match[1] ?? '').split('|')
+    );
+    expect(helpActions).toEqual(expect.arrayContaining(WATCH_ACTIONS));
   });
 });
 

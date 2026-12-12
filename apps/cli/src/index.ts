@@ -87,6 +87,7 @@ Usage:
   gramgrab watch move WATCH_ID ... [--json]
   gramgrab watch needs [--json]
   gramgrab watch retry|dismiss|confirm ATTENTION_ID... [--json]
+  gramgrab watch recover notify retry|dismiss ENTRY_ID... [--json]
   gramgrab watch inbox list [WATCH] [--json]
   gramgrab watch inbox remove ENTRY_ID... [--json]
   gramgrab watch inbox export ENTRY_ID... [--mode direct|frame|silent] [--at SECONDS]
