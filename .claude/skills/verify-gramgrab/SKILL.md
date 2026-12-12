@@ -442,6 +442,7 @@ All are executable and take no arguments beyond what is shown above.
 | `scripts/doctor.mjs` | Six read-only health checks, non-zero exit on any failure              |
 | `scripts/drive.mjs`  | CDP client for opening, activating, closing, opening the toolbar popup, typing, clicking, pressing keys, dragging, choosing files, reading, and capturing pages |
 | `scripts/throttle.mjs` | Answer the worker's matching Instagram requests with a status such as 429 |
+| `scripts/ipc-isolation.mjs` | Prove the native host routes each event to its own client and survives a frame over 1 MB |
 | `scripts/cleanup.sh` | Close the browser, remove run state, keep the profile and evidence     |
 
 For Watches, `scripts/watch-smoke.mjs` drives the packaged CLI and options page.

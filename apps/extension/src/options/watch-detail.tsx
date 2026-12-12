@@ -633,6 +633,37 @@ function CheckNow({
   );
 }
 
+/** A Watch's Avatar and profile link, with a note under the username and actions beside it. */
+export function WatchHeading({
+  username,
+  avatar,
+  note,
+  children,
+}: {
+  username: string;
+  avatar: string | undefined;
+  note: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="opt-row opt-between">
+      <Avatar src={avatar} username={username} size="lg" placeholderHint={WATCH_AVATAR_NOTE} />
+      <div className="opt-account-text opt-grow">
+        <a
+          className="opt-h1 opt-profile-link"
+          href={`https://www.instagram.com/${username}/`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          @{username}
+        </a>
+        {note && <span className="opt-meta">{note}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /** One Watch's health and inbox, read as its owner and reloaded when `version` changes. */
 export function WatchDetail({
   owner: { login, list },
@@ -666,26 +697,13 @@ export function WatchDetail({
   }, [viewer, login, accountId, version]);
   return (
     <>
-      <div className="opt-row opt-between">
-        <Avatar
-          src={avatar}
-          username={watch.username}
-          size="lg"
-          placeholderHint={WATCH_AVATAR_NOTE}
-        />
-        <div className="opt-account-text opt-grow">
-          <a
-            className="opt-h1 opt-profile-link"
-            href={`https://www.instagram.com/${watch.username}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            @{watch.username}
-          </a>
-          {watch.formerUsername && <span className="opt-meta">was @{watch.formerUsername}</span>}
-        </div>
+      <WatchHeading
+        username={watch.username}
+        avatar={avatar}
+        note={watch.formerUsername && `was @${watch.formerUsername}`}
+      >
         <CheckNow watch={watch} login={login} onChecked={onChanged} />
-      </div>
+      </WatchHeading>
       {!watch.enabled && (
         <p className="opt-banner">
           Paused. The inbox and baselines are kept. Resuming catches up on the last 30 days.

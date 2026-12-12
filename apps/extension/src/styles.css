@@ -629,14 +629,19 @@ input:focus-visible {
 }
 
 .status-message {
+  --tone: var(--error);
   margin: 0;
   padding: 8px 12px;
-  color: var(--error);
-  border-block: 1px solid color-mix(in srgb, var(--error) 24%, transparent);
-  background: color-mix(in srgb, var(--error) 7%, transparent);
+  color: var(--tone);
+  border-block: 1px solid color-mix(in srgb, var(--tone) 24%, transparent);
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
   font-size: 11px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+}
+
+.status-message.success {
+  --tone: var(--success);
 }
 
 .select-all-label {

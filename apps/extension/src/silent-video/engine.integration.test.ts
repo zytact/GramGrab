@@ -140,6 +140,20 @@ describe('silent video media processing', () => {
   });
 });
 
+describe('silent video inspection', () => {
+  it('reports a photo given as the input as an inspection failure', async () => {
+    const photo = new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46)], 'x.jpg');
+
+    await expect(
+      inspectSilentVideo(
+        OperationIdSchema.make('10000000-0000-4000-8000-000000000003'),
+        RequestIdSchema.make('00000000-0000-4000-8000-000000000003'),
+        photo
+      )
+    ).rejects.toMatchObject({ code: 'SILENT_INPUT_INSPECTION_FAILED', phase: 'silent-inspection' });
+  });
+});
+
 describe('evenCropRectangle', () => {
   it('crops the turned frame with even sides for H.264', () => {
     const crop = { x: 0.25, y: 0, width: 0.5, height: 0.51 };

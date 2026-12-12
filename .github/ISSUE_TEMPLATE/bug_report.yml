@@ -1,0 +1,59 @@
+name: Bug report
+description: Report broken behavior in the GramGrab extension or CLI
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security vulnerabilities, do not open a public issue. Use [Private Vulnerability Reporting](https://github.com/zytact/GramGrab/security/advisories/new) instead.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      options:
+        - Instagram
+        - WhatsApp
+        - CLI
+        - Watches
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: e.g. Chromium 135, Firefox 136, Helium
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: GramGrab version
+      placeholder: e.g. 4.x.y, from extension details or gramgrab --version
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Failure code or Diagnostics output
+      description: Paste the symbolic failure code, such as `IG_RESPONSE_SHAPE_UNKNOWN`, or the output from Copy diagnostics, `gramgrab debug get`, or `gramgrab debug export`. Never paste private cookies, CSRF tokens, or account secrets.
+      placeholder: Failure code or Diagnostics output
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe what you did, what you expected to happen, and what happened instead.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true

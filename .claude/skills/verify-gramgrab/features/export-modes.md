@@ -15,6 +15,10 @@ media APIs a service worker does not have, so the background worker opens
   only, `allow` permits re-encoding when needed, `require` always permits it.
   The UI asks through the `Some videos require re-encoding` dialog instead;
   `--json` never prompts.
+- Frame and Silent apply to videos only. A photo in the same request, such as
+  every photo in `instants export --mode silent` without `--item`, downloads
+  directly under its original `.jpg` name, keeping any rotation or crop, as the
+  workspace does when `Remove audio` meets a photo.
 - Crop: an Export modifier next to rotation. The workspace `Crop` button opens a
   selector on the preview with corner handles, `Free`, `1:1`, `4:5`, `9:16`,
   `Reset`, and `Done`. An image crop re-encodes a JPEG, a frame export crops the
@@ -59,6 +63,14 @@ node apps/cli/bin/gramgrab.mjs export https://www.instagram.com/reel/SHORTCODE/ 
 
 node apps/cli/bin/gramgrab.mjs instants export \
   --item 1 --mode direct --json > "$EV/instant-export.json"
+
+# Pick a video and a photo item number from one inspect, then silent-export both.
+# Each --item takes the --mode that follows it, so repeat the mode per item.
+node apps/cli/bin/gramgrab.mjs instants inspect --json > "$EV/instants.json"
+node apps/cli/bin/gramgrab.mjs instants export \
+  --item VIDEO_N --mode silent --reencode forbid \
+  --item PHOTO_N --mode silent --reencode forbid --json > "$EV/instant-silent.json"
+# Expect exit 0, two ItemSucceeded outcomes, a ..._VIDEO_N_silent.mp4 and a ..._PHOTO_N.jpg.
 
 ls -l "$GRAMGRAB_VERIFY_DOWNLOADS"
 ```
@@ -105,6 +117,24 @@ that the second document is doing the work:
 ```bash
 node .agents/skills/verify-gramgrab/scripts/drive.mjs targets | grep runner.html
 ```
+
+A cancel that lands while the runner window is still opening must close that
+window when it appears (#391). Opening takes milliseconds, so slow it down in the
+worker first, then cancel while `windows.create` is pending:
+
+```bash
+D=.agents/skills/verify-gramgrab/scripts/drive.mjs; W=js/background.js
+node $D eval $W "(() => { const real = chrome.windows.create.bind(chrome.windows); globalThis.__realCreate = real; globalThis.__creates = 0; chrome.windows.create = o => (globalThis.__creates++, new Promise(r => setTimeout(r, 4000)).then(() => real(o))); return 'delayed'; })()"
+node apps/cli/bin/gramgrab.mjs export "$GG_VIDEO_URL" --item 1 --mode frame --json 2>"$EV/inflight.ndjson" & CLI=$!
+until [ "$(node $D eval $W 'globalThis.__creates')" != 0 ]; do sleep 0.25; done
+kill -INT $CLI; wait $CLI; echo "exit=$?"; tail -1 "$EV/inflight.ndjson"; sleep 8
+node $D targets | grep runner.html
+node $D eval $W "(() => { chrome.windows.create = globalThis.__realCreate; return 'restored'; })()"
+```
+
+It must print `exit=2` and `Request cancelled.`, and `targets` must list no
+`runner.html` once the delayed window has opened. Restore `windows.create` before
+driving anything else.
 
 ### Crop
 
@@ -196,6 +226,11 @@ re-encoded video prints `video,720,720` and `audio`.
   after cancelling late.
 - `--reencode` is required for `--mode silent`; omitting it is a parse error
   before anything reaches the browser.
+- An Instants silent export that fails with `SILENT_UNEXPECTED_FAILURE` or
+  `SILENT_INPUT_INSPECTION_FAILED` right after `silent-inspection` reaches 1
+  can mean a photo reached the silent-video worker (#437). Check the item's
+  `mediaType` in the same inspect before blaming the video, since an
+  unreadable video fails with the second code too.
 - Re-encoding is CPU-bound and can outlast a short timeout. The terminal
   deadline is 30 minutes for a reason.
 - Turning `Frame` on sizes the slider from the preview's own `duration`. A

@@ -22,7 +22,7 @@ import { processingBrowser, silentBrowser } from '../test/processing-browser.ts'
 import type { MessageResponse, WatchAvatarsResponse } from '../messaging/contracts.ts';
 import { WATCH_AVATAR_NOTE } from './copy.ts';
 import { UNDO_MS } from './inbox-export.tsx';
-import { Watches } from './watches.tsx';
+import { STORAGE_SETTLE_MS, Watches } from './watches.tsx';
 
 /** The sidebar's Inbox view, named with its count. */
 const INBOX_TAB = /^Inbox\s*\d+$/;
@@ -631,14 +631,23 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     harness.failDownloads(new Error('network failure'));
     await user.click(screen.getByRole('button', { name: 'Download selected (1)' }));
     await screen.findByRole('button', { name: 'Retry' });
+    await user.click(screen.getAllByRole('checkbox', { name: 'Select inbox item' })[1]!);
+    await user.click(screen.getByRole('button', { name: 'Edit before download' }));
+    const reopenedFrame = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Frame' });
+    await user.click(reopenedFrame);
+    const reopenedTimestamp = screen.getByRole<HTMLInputElement>('slider');
+    fireEvent.change(reopenedTimestamp, { target: { value: '3' } });
+    expect(reopenedFrame.checked).toBe(true);
+    expect(reopenedTimestamp.value).toBe('3');
     harness.failDownloads(undefined);
+    decodeFrame.mockClear();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(harness.downloads).toHaveLength(1));
     const history = await harness.send<MessageResponse<'GET_DOWNLOAD_HISTORY'>>({
       type: 'GET_DOWNLOAD_HISTORY',
     });
     expect(history.entries).toMatchObject([{ exportMode: 'frame', frameTimestampSeconds: 8 }]);
-    expect(decodeFrame.mock.calls.some(([second]) => second === 8)).toBe(true);
+    expect(decodeFrame.mock.calls.map(([second]) => second)).toEqual([8]);
     expect(harness.browser.tabs.create).not.toHaveBeenCalled();
   });
 
@@ -1199,12 +1208,13 @@ describe('Watches options page', { timeout: 15_000 }, () => {
   });
 
   it('rereads the lists once after a burst of Watch writes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     seedWatchWithProblemAndEntry();
     render(<Watches />);
     await screen.findByText(`@${VIEWER.username}`, {
       selector: '.opt-logins-menu summary .opt-name',
     });
-    const settle = () => new Promise(resolve => setTimeout(resolve, 400));
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(STORAGE_SETTLE_MS));
     await settle();
     const avatarReads = () =>
       vi
@@ -1811,6 +1821,50 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     await waitFor(() => expect(summary()?.textContent).not.toContain('+ '));
     expect(screen.getByRole('button', { name: /^Link a second login/ })).toBeDefined();
+  });
+
+  it('lists an ended linked login that owns Watches in Needs you, and links it again from there', async () => {
+    harness.local.write('watch-store', {
+      version: 2,
+      watches: [
+        {
+          id: LINKED_WATCH_ID,
+          viewerId: LINKED.id,
+          targetId: TARGET.id,
+          username: TARGET.username,
+          createdAt: Date.now(),
+          enabled: true,
+          kinds: ['posts'],
+          actions: ['collect'],
+          tracking: {},
+          discoveries: [],
+        },
+      ],
+    });
+    harness.local.write('linked-instagram-login', {
+      ...(harness.local.read('linked-instagram-login') as object),
+      ended: true,
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Watches />);
+    const feed = () => within(container.querySelector<HTMLElement>('.opt-feed')!);
+
+    expect(await screen.findByRole('heading', { name: 'Needs you' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Needs you\s*1$/ })).toBeDefined();
+    expect(feed().getByText('Your linked login was signed out.')).toBeDefined();
+    expect(feed().queryByText(/All clear/)).toBeNull();
+
+    harness.incognito.cookies = {
+      sessionid: 'linked-session',
+      ds_user_id: LINKED.id,
+      csrftoken: 'linked-csrf',
+    };
+    await user.click(feed().getByRole('button', { name: 'Link this login again' }));
+
+    expect(await screen.findByRole('button', { name: /^Needs you$/ })).toBeDefined();
+    expect(feed().queryByText('Your linked login was signed out.')).toBeNull();
+    expect(feed().getByText(/^Linked @creators\. .*do not log out of it\.$/)).toBeDefined();
+    expect(harness.local.read('linked-instagram-login')).not.toHaveProperty('ended');
   });
 
   it('adds a Watch as the login picked in Add Watch', async () => {

@@ -51,6 +51,9 @@ const RETRYABLE: ReadonlySet<FailureCode> = new Set([
   'SOURCE_SERVER_FAILED',
   ...ANSWER_FAILURES,
 ]);
+
+const encodeSchedulerState = Schema.encodeSync(SchedulerState);
+
 async function loadState(): Promise<SchedulerState> {
   const stored = await browser.storage
     .get(SCHEDULER_KEY)
@@ -67,11 +70,9 @@ function updateState(
 ): Promise<SchedulerState> {
   const run = async () => {
     const next = change(await loadState());
-    await browser.storage
-      .set({ [SCHEDULER_KEY]: Schema.encodeSync(SchedulerState)(next) })
-      .catch(cause => {
-        if (required) throw cause;
-      });
+    await browser.storage.set({ [SCHEDULER_KEY]: encodeSchedulerState(next) }).catch(cause => {
+      if (required) throw cause;
+    });
     return next;
   };
   const result = writes.then(run, run);
@@ -159,8 +160,8 @@ function nextJob(
   now: number
 ): { readonly job?: Job; readonly schedule: LoginSchedule } {
   const enabled = new Set(watches.filter(watch => watch.enabled).map(watch => watch.id));
-  const exists = (job: { readonly watchId: string }) =>
-    watches.some(watch => watch.id === job.watchId);
+  const allWatchIds = new Set(watches.map(watch => watch.id));
+  const exists = (job: { readonly watchId: string }) => allWatchIds.has(job.watchId);
   const current: LoginSchedule = {
     ...(schedule ?? { nextRoundAt: now, remaining: [], earlyRetries: [] }),
     manual: schedule?.manual?.filter(exists),

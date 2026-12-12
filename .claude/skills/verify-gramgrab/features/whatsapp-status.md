@@ -124,8 +124,11 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
   no capture control.
 - Captured: the panel shows `Visible Status captured` and the hero renders a
   photo as an image and an MP4 as a video, never a poster-only fallback.
-- Export: the saved file lands in `$GRAMGRAB_VERIFY_DOWNLOADS` with a
-  name-free filename, and History gains a receipt with no re-download.
+- Export: the saved file lands in `$GRAMGRAB_VERIFY_DOWNLOADS` as
+  `whatsapp-visible-status-<UTC stamp>.<ext>`, with `-muted` for Remove audio
+  or `_frame_MM-SS.jpg` for Frame, and an edited photo saved as `.jpg`. History
+  gains a receipt with no re-download whose filename is the same. A receipt
+  with any other filename shape is dropped when History loads.
 - Rotate and Crop: a photo turned once and cropped `1:1` saves a square JPEG
   whose side is the photo's shorter side. A video cropped `1:1` saves a square
   MP4 that keeps its audio track, or drops it with `Remove audio`. `Frame` with

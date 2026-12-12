@@ -22,6 +22,7 @@ import {
   type HeldWatch,
   type WatchSummary,
   WatchViewer,
+  linkedLoginEnded,
 } from '@gramgrab/protocol';
 import { sendMessage } from '../messaging/send.ts';
 import type {
@@ -60,13 +61,20 @@ import {
   useInboxExport,
 } from './inbox-export.tsx';
 import { RecoveryActions } from './recovery-actions.tsx';
-import { AllInbox, WatchDetail, healthText, runCommand, runRead } from './watch-detail.tsx';
+import {
+  AllInbox,
+  WatchDetail,
+  WatchHeading,
+  healthText,
+  runCommand,
+  runRead,
+} from './watch-detail.tsx';
 import { Avatar } from './avatar.tsx';
 import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { WatchTransfer } from './watch-transfer.tsx';
 import { MoveWatch } from './move-watch.tsx';
 import { askToNotify } from './notify-permission.ts';
-import { LoginsMenu, LoginsPanel } from './logins.tsx';
+import { LinkedLoginEnded, LoginsMenu, LoginsPanel } from './logins.tsx';
 import {
   OWNER_LABEL,
   OwnerTag,
@@ -647,14 +655,17 @@ function DeleteWatch({ username, onDelete }: { username: string; onDelete: () =>
 }
 
 function AttentionView({
-  lists,
+  page: { main, lists },
   onOpen,
   onRun,
+  onRelinked,
 }: {
-  lists: readonly LoginList[];
+  page: PageModel;
   onOpen: (watchId: string) => void;
   onRun: Run;
+  onRelinked: (notice?: string) => void;
 }) {
+  const linkedEnded = linkedLoginEnded(main.heldWatches);
   const attentionEntries = lists.flatMap(({ login, list }) =>
     list.attentionEntries.map(entry => ({ login, entry }))
   );
@@ -668,9 +679,10 @@ function AttentionView({
   return (
     <>
       <h1 className="opt-h1">Needs you</h1>
-      {problems.length === 0 && attentionEntries.length === 0 && (
+      {!linkedEnded && problems.length === 0 && attentionEntries.length === 0 && (
         <p className="opt-note">All clear. Nothing needs you right now.</p>
       )}
+      {linkedEnded && <LinkedLoginEnded onChange={onRelinked} />}
       {attentionEntries.length > 0 && <h2 className="opt-h2">Actions that need you</h2>}
       {attentionEntries.map(({ login, entry }) => (
         <RecoveryActions
@@ -1208,7 +1220,7 @@ function useWatchList() {
   return { loaded, version, verify, refresh };
 }
 
-const STORAGE_SETTLE_MS = 250;
+export const STORAGE_SETTLE_MS = 250;
 
 const pauseChanged = (changes: StorageChanges) =>
   InstagramLogin.literals.some(login => {
@@ -1392,25 +1404,7 @@ function HeldDetail({
 }) {
   return (
     <>
-      <div className="opt-row opt-between">
-        <Avatar
-          src={avatar}
-          username={watch.username}
-          size="lg"
-          placeholderHint={WATCH_AVATAR_NOTE}
-        />
-        <div className="opt-account-text opt-grow">
-          <a
-            className="opt-h1 opt-profile-link"
-            href={`https://www.instagram.com/${watch.username}/`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            @{watch.username}
-          </a>
-          <span className="opt-meta">{OWNER_LABEL[owner]}</span>
-        </div>
-      </div>
+      <WatchHeading username={watch.username} avatar={avatar} note={OWNER_LABEL[owner]} />
       <p className="opt-banner">
         {HELD_DETAIL[owner]} Or move it to a signed-in login. Its inbox and baselines are kept.
       </p>
@@ -1450,9 +1444,11 @@ function SelectedWatch({
 function Notices({
   page,
   actionFailure,
+  loginNotice,
 }: {
   page: PageModel;
   actionFailure: WatchFailure | undefined;
+  loginNotice: string | undefined;
 }) {
   return (
     <>
@@ -1462,6 +1458,7 @@ function Notices({
       ))}
       {page.linkedFailure && <FailureNotice label="Linked login" failure={page.linkedFailure} />}
       {actionFailure && <FailureNotice failure={actionFailure} />}
+      {loginNotice && page.logins.state === 'linked' && <p className="opt-banner">{loginNotice}</p>}
     </>
   );
 }
@@ -1472,30 +1469,36 @@ function Feed({
   selected,
   avatars,
   actionFailure,
+  loginNotice,
   version,
   onGo,
   onRun,
   onSend,
   onChanged,
+  onRelinked,
 }: {
   page: PageModel;
   current: View;
   selected: PageWatch | undefined;
   avatars: WatchAvatarsResponse['watches'];
   actionFailure: WatchFailure | undefined;
+  loginNotice: string | undefined;
   version: number;
   onGo: (view: View) => void;
   onRun: Run;
   onSend: (command: WatchCommand, login: InstagramLogin) => Promise<WatchCommandResponse>;
   onChanged: () => void;
+  onRelinked: (notice?: string) => void;
 }) {
   const { lists, logins } = page;
   const open = (watchId: string) => onGo({ watchId });
   return (
     <section key={typeof current === 'object' ? current.watchId : current} className="opt-feed">
       <div className="opt-feed-body">
-        <Notices page={page} actionFailure={actionFailure} />
-        {current === 'attention' && <AttentionView lists={lists} onRun={onRun} onOpen={open} />}
+        <Notices page={page} actionFailure={actionFailure} loginNotice={loginNotice} />
+        {current === 'attention' && (
+          <AttentionView page={page} onRun={onRun} onOpen={open} onRelinked={onRelinked} />
+        )}
         {current === 'inbox' && <AllInbox lists={lists} avatars={avatars} version={version} />}
         {current === 'new' && (
           <>
@@ -1621,6 +1624,7 @@ function Console({
   );
   const [view, setView] = useState<View | undefined>(linkedView);
   const [actionFailure, setActionFailure] = useState<WatchFailure>();
+  const [loginNotice, setLoginNotice] = useState<string>();
   const known = typeof view === 'object' && !ownerOf(view.watchId) ? undefined : view;
   const current = known ?? (attention > 0 ? 'attention' : 'inbox');
   const selected = typeof current === 'object' ? ownerOf(current.watchId) : undefined;
@@ -1628,6 +1632,7 @@ function Console({
   const go = (next: View) => {
     if (exporter.editing) exporter.closeEditor();
     setActionFailure(undefined);
+    setLoginNotice(undefined);
     setView(next);
   };
   const send = async (command: WatchCommand, login: InstagramLogin) => {
@@ -1661,7 +1666,10 @@ function Console({
             current={current}
             activeWatchId={selected?.watch.watchId}
             onGo={go}
-            onLoginsChanged={() => void verify()}
+            onLoginsChanged={() => {
+              setLoginNotice(undefined);
+              void verify();
+            }}
           />
 
           <Feed
@@ -1670,11 +1678,16 @@ function Console({
             selected={selected}
             avatars={avatars.watches}
             actionFailure={actionFailure}
+            loginNotice={loginNotice}
             version={version}
             onGo={go}
             onRun={run}
             onSend={send}
             onChanged={() => void refresh()}
+            onRelinked={notice => {
+              setLoginNotice(notice);
+              void verify();
+            }}
           />
 
           <section className="opt-inspector">

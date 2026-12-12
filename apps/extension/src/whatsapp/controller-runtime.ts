@@ -1,4 +1,4 @@
-import { canonicalBase64ChunkLength } from './base64.ts';
+import { canonicalBase64ChunkLength, encodeBase64 } from './base64.ts';
 import {
   WHATSAPP_IDLE_TIMEOUT_MS,
   WHATSAPP_MAX_CHUNK_BYTES,
@@ -938,16 +938,6 @@ function runtimeContainer(): RuntimeContainer | undefined {
   return undefined;
 }
 
-function encodeControllerBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 8_192) {
-    binary += String.fromCharCode(
-      ...bytes.subarray(offset, Math.min(offset + 8_192, bytes.length))
-    );
-  }
-  return btoa(binary);
-}
-
 function splitBytes(bytes: Uint8Array): Uint8Array[] {
   const chunks: Uint8Array[] = [];
   for (let offset = 0; offset < bytes.length; offset += WHATSAPP_MAX_CHUNK_BYTES) {
@@ -1114,7 +1104,7 @@ export function installWhatsAppController(): void {
         tag: 'CaptureChunk',
         sequence,
         decodedLength: chunk.length,
-        payload: encodeControllerBase64(chunk),
+        payload: encodeBase64(chunk),
       });
       if (!posted) {
         await acknowledged.catch(() => undefined);

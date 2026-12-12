@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import {
+  describeCause,
   FAILURE_CODES,
   FailureCodeSchema,
   WatchKind as WatchKindSchema,
@@ -353,7 +354,22 @@ export function diagnosticCause(cause: unknown): DiagnosticCause {
       message: cause.message,
       ...(cause.stack ? { stack: cause.stack } : {}),
     });
-  return DiagnosticCause.make({ message: String(cause) });
+  return DiagnosticCause.make({ message: describeCause(cause) });
+}
+
+/** An Instagram failure, with `cause` recorded for diagnostics when there is one. */
+export function instagramFailure(
+  code: InstagramFailureCode,
+  phase: FailurePhase,
+  cause?: unknown,
+  scope: OperationFailure['scope'] = 'item'
+): OperationFailure {
+  return OperationFailure.make({
+    code,
+    phase,
+    scope,
+    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
+  });
 }
 
 export function isWhatsAppCommonFailureCode(

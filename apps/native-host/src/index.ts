@@ -1,6 +1,7 @@
 import { createServer, Socket } from 'node:net';
-import { chmod, rm } from 'node:fs/promises';
-import { platform, userInfo } from 'node:os';
+import { chmod, mkdir, rm } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { platform } from 'node:os';
 import { Effect, Schema } from 'effect';
 import {
   CancelRequest,
@@ -11,23 +12,18 @@ import {
   encodeJsonFrame,
   Event,
   FrameDecoder,
-  localIpcEndpoint,
   PROTOCOL_VERSION,
   type RequestId,
   RequestId as RequestIdSchema,
   StatusResult,
 } from '@gramgrab/protocol';
+import { assertPrivateIpcEndpoint, localIpcEndpoint } from '@gramgrab/protocol/ipc';
 import { version as HOST_VERSION } from '../../../package.json';
 
-export { decodeEvent, decodeRequest, PROTOCOL_VERSION } from '@gramgrab/protocol';
-
-const endpoint = localIpcEndpoint({
-  platform: platform(),
-  runtimeDirectory: process.env.XDG_RUNTIME_DIR,
-  userId: platform() === 'win32' ? undefined : userInfo().uid,
-  override: process.env.GRAMGRAB_IPC_PATH,
-});
-const clients = new Map<Socket, Set<RequestId>>();
+const endpoint = localIpcEndpoint();
+const BROWSER_ACCEPTS_FROM_HOST_BYTES = 1024 * 1024;
+const clients = new Set<Socket>();
+const owners = new Map<RequestId, Socket>();
 const ClientEnvelope = Schema.Struct({
   version: Schema.Number,
   requestId: RequestIdSchema,
@@ -40,6 +36,18 @@ const ExtensionEnvelope = Schema.Struct({
   requestId: RequestIdSchema,
   event: Schema.Struct({ _tag: Schema.String }),
 });
+const StatusCompletion = Schema.Struct({
+  event: Schema.Struct({
+    _tag: Schema.Literal('Completed'),
+    result: Schema.Struct({ _tag: Schema.Literal('StatusResult') }),
+  }),
+});
+const decodeClientEnvelope = Schema.decodeUnknownSync(ClientEnvelope);
+const decodeExtensionEnvelope = Schema.decodeUnknownSync(ExtensionEnvelope);
+const isStatusCompletion = Schema.is(StatusCompletion);
+const encodeEvent = Schema.encodeSync(Event);
+const encodeCancelRequest = Schema.encodeSync(CancelRequest);
+const textEncoder = new TextEncoder();
 
 async function socketIsActive(path: string): Promise<boolean> {
   return new Promise(resolve => {
@@ -60,6 +68,8 @@ export async function prepareLocalIpcEndpoint(
   currentPlatform: string
 ): Promise<void> {
   if (currentPlatform === 'win32') return;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await assertPrivateIpcEndpoint(path);
   if (await socketIsActive(path)) {
     throw new Error(`Another GramGrab native host already owns ${path}`);
   }
@@ -70,14 +80,14 @@ function writeNative(payload: Uint8Array): void {
   process.stdout.write(encodeFrame(payload));
 }
 
-function enrichHostMetadata(payload: Uint8Array): Uint8Array {
+function enrichHostMetadata(payload: Uint8Array, raw: unknown): Uint8Array {
   try {
-    const event = Effect.runSync(decodeEvent(decodeJsonFrame(payload)));
+    const event = Effect.runSync(decodeEvent(raw));
     if (event.event._tag !== 'Completed' || event.event.result._tag !== 'StatusResult')
       return encodeFrame(payload);
     const status = event.event.result;
     return encodeJsonFrame(
-      Schema.encodeSync(Event)(
+      encodeEvent(
         Event.make({
           version: event.version,
           requestId: event.requestId,
@@ -98,15 +108,14 @@ function enrichHostMetadata(payload: Uint8Array): Uint8Array {
   }
 }
 
-function cancelRequests(
-  requestIds: ReadonlySet<RequestId>,
-  write: (payload: Uint8Array) => void
-): void {
-  for (const requestId of requestIds) {
-    const cancellation = Schema.encodeSync(CancelRequest)(
+function releaseRequestsOf(socket: Socket, write: (payload: Uint8Array) => void): void {
+  for (const [requestId, owner] of owners) {
+    if (owner !== socket) continue;
+    owners.delete(requestId);
+    const cancellation = encodeCancelRequest(
       CancelRequest.make({ version: PROTOCOL_VERSION, requestId })
     );
-    write(new TextEncoder().encode(JSON.stringify(cancellation)));
+    write(textEncoder.encode(JSON.stringify(cancellation)));
   }
 }
 
@@ -114,16 +123,18 @@ export function attachClient(
   socket: Socket,
   write: (payload: Uint8Array) => void = writeNative
 ): void {
-  const requestIds = new Set<RequestId>();
-  clients.set(socket, requestIds);
-  const decoder = new FrameDecoder();
+  clients.add(socket);
+  const decoder = new FrameDecoder(BROWSER_ACCEPTS_FROM_HOST_BYTES);
   socket.on('data', chunk => {
     try {
       if (typeof chunk === 'string') return socket.destroy();
       for (const frame of decoder.push(chunk)) {
-        const envelope = Schema.decodeUnknownSync(ClientEnvelope)(decodeJsonFrame(frame));
-        if (envelope._tag === 'CancelRequest') requestIds.delete(envelope.requestId);
-        else requestIds.add(envelope.requestId);
+        const envelope = decodeClientEnvelope(decodeJsonFrame(frame));
+        const owner = owners.get(envelope.requestId);
+        if (owner && owner !== socket) continue;
+        if (envelope._tag !== 'CancelRequest') owners.set(envelope.requestId, socket);
+        else if (owner) owners.delete(envelope.requestId);
+        else continue;
         write(frame);
       }
     } catch {
@@ -132,21 +143,24 @@ export function attachClient(
   });
   socket.on('close', () => {
     clients.delete(socket);
-    cancelRequests(requestIds, write);
+    releaseRequestsOf(socket, write);
   });
-  socket.on('error', () => clients.delete(socket));
+  socket.on('error', () => socket.destroy());
 }
 
 /**
- * Forwards one extension event to every client. Any protocol version passes through, so an
- * extension's version rejection reaches a client that speaks another version.
+ * Forwards one extension event to the client whose request it answers. Any protocol version
+ * passes through, so an extension's version rejection reaches a client that speaks another
+ * version, and no other client ever sees it.
  */
 export function relayExtensionFrame(frame: Uint8Array): void {
-  const enriched = enrichHostMetadata(frame);
-  const event = Schema.decodeUnknownSync(ExtensionEnvelope)(decodeJsonFrame(frame));
+  const raw = decodeJsonFrame(frame);
+  const event = decodeExtensionEnvelope(raw);
+  const owner = owners.get(event.requestId);
   if (event.event._tag === 'Completed' || event.event._tag === 'Rejected')
-    for (const requestIds of clients.values()) requestIds.delete(event.requestId);
-  for (const client of clients.keys()) client.write(enriched);
+    owners.delete(event.requestId);
+  if (!owner) return;
+  owner.write(isStatusCompletion(raw) ? enrichHostMetadata(frame, raw) : encodeFrame(frame));
 }
 
 export async function startNativeHost(): Promise<void> {
@@ -183,7 +197,7 @@ export async function startNativeHost(): Promise<void> {
   const close = () => {
     if (closing) return;
     closing = true;
-    for (const client of clients.keys()) client.destroy();
+    for (const client of clients) client.destroy();
     server.close(() => {
       if (platform() !== 'win32') void rm(endpoint, { force: true });
     });

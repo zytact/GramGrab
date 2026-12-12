@@ -70,7 +70,6 @@ it('enforces the aggregate byte budget without eviction and recovers after expli
   expect(encoded.watches.every(watch => size(watch) < STORE_BUDGET_BYTES)).toBe(true);
   harness.local.write('watch-store', encoded);
   instagram.state.accounts.instagram = { id: '3003' };
-  instagram.state.profile = { data: { user: { id: '3003', username: 'instagram' } } };
   instagram.state.profile = avatarProfile({ id: '3003', username: 'instagram' });
   const refused = await add('instagram');
   expect(refused.failure?._tag === 'CommandFailure' && refused.failure.failure.code).toBe(

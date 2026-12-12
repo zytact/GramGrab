@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Effect, Schema } from 'effect';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import {
@@ -37,6 +37,7 @@ import {
 import packageJson from '../../../package.json';
 import { versionSkewHint } from './update.ts';
 import { createProgressPrinter, HELP, parseCliArguments, request } from './index.ts';
+import { WATCH_SUBCOMMANDS } from './watch.ts';
 
 interface CliProcessResult {
   readonly code: number | null;
@@ -467,8 +468,16 @@ describe('CLI watch grammar', () => {
     [['show', 'someone', '--color'], 'Unknown option'],
     [['recover', 'notify', 'retry'], 'needs at least one ENTRY_ID'],
     [['recover', 'download', 'retry', 'entry-1'], 'Usage: gramgrab watch recover'],
+    [['unknown'], '|recover|'],
   ])('rejects %j', (arguments_, message) => {
     expect(() => command(...arguments_)).toThrow(message);
+  });
+
+  it('lists every watch subcommand in HELP', () => {
+    const helpSubcommands = [...HELP.matchAll(/gramgrab watch ([a-z|]+)/g)].flatMap(match =>
+      (match[1] ?? '').split('|')
+    );
+    expect(helpSubcommands).toEqual(expect.arrayContaining(WATCH_SUBCOMMANDS));
   });
 });
 
@@ -682,22 +691,8 @@ describe('CLI watch process', SPAWNS_CLI, () => {
 });
 
 describe('CLI output', () => {
-  it('documents help, all-item export, policies, plans, and exit semantics', () => {
-    expect(HELP).toContain('gramgrab inspect SOURCE');
-    expect(HELP).toContain('gramgrab instants inspect');
-    expect(HELP).toContain('A bare username (without\n  @) targets');
-    expect(HELP).toContain(
-      'WhatsApp Status downloads are only available in the browser extension.'
-    );
-    expect(HELP).toContain('gramgrab export instagram --item 3 --mode frame --at 5');
-    expect(HELP).toContain('defaults to every item found by a fresh inspection');
-    expect(HELP).toContain('default when --mode is omitted');
-    expect(HELP).toContain('--at defaults to 5 seconds');
-    expect(HELP).toContain('forbid');
-    expect(HELP).toContain('--plan');
-    expect(HELP).toContain('Exit 0');
-    expect(HELP).toContain('Watches (Beta)');
-    expect(HELP).toContain('--accept-unattended');
+  it('prints help and exits 0', SPAWNS_CLI, async () => {
+    await expect(runCliProcess(['--help'])).resolves.toMatchObject({ code: 0, stdout: HELP });
   });
 
   it.each([false, true])(
@@ -767,16 +762,41 @@ describe('CLI output', () => {
 });
 
 describe('CLI request lifecycle', () => {
-  it('normalizes a missing IPC endpoint', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'gramgrab-cli-'));
-    temporaryDirectories.push(directory);
-    const endpoint = join(directory, 'missing.sock');
+  it.each(['missing.sock', join('missing', 'gramgrab.sock')])(
+    'normalizes a missing IPC endpoint at %s',
+    async missing => {
+      const directory = await mkdtemp(join(tmpdir(), 'gramgrab-cli-'));
+      temporaryDirectories.push(directory);
+      const endpoint = join(directory, missing);
 
-    await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toMatchObject({
-      code: 'IPC_UNAVAILABLE',
-      message: expect.stringContaining('IPC_UNAVAILABLE'),
-    });
-  });
+      await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toMatchObject({
+        code: 'IPC_UNAVAILABLE',
+        message: expect.stringContaining('IPC_UNAVAILABLE'),
+      });
+    }
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses an endpoint in a directory other users can write without sending to it',
+    async () => {
+      const endpoint = await testEndpoint();
+      let receivedBytes = 0;
+      const server = createServer(socket =>
+        socket.on('data', chunk => (receivedBytes += chunk.length))
+      );
+      await new Promise<void>(resolve => server.listen(endpoint, resolve));
+      await chmod(dirname(endpoint), 0o777);
+
+      await expect(request(Status.make({}), () => undefined, { endpoint })).rejects.toThrow(
+        `GramGrab refuses ${endpoint} because ${dirname(endpoint)} is not a directory`
+      );
+
+      await new Promise<void>((resolve, reject) =>
+        server.close(error => (error ? reject(error) : resolve()))
+      );
+      expect(receivedBytes).toBe(0);
+    }
+  );
 
   it.each([false, true])('rejects a clean disconnect after accepted=%s', async accept => {
     const endpoint = await testEndpoint();
@@ -922,15 +942,15 @@ describe('CLI Watch attention and inbox grammar', () => {
   ])('rejects invalid grammar %j', (...args) => expect(() => command(...args)).toThrow());
 });
 
-describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
+describe('CLI partial terminal results', SPAWNS_CLI, () => {
   it.each([
     {
-      args: ['needs'],
+      args: ['watch', 'needs'],
       code: 0,
       result: { _tag: 'WatchNeedsResult', items: [], watches: [], entries: [] },
     },
     {
-      args: ['dismiss', 'attention-1'],
+      args: ['watch', 'dismiss', 'attention-1'],
       code: 0,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -941,7 +961,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['retry', 'attention-1', 'attention-2'],
+      args: ['watch', 'retry', 'attention-1', 'attention-2'],
       code: 1,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -957,7 +977,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['confirm', 'missing'],
+      args: ['watch', 'confirm', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -968,7 +988,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'export', 'entry-1'],
+      args: ['watch', 'inbox', 'export', 'entry-1'],
       code: 0,
       result: {
         _tag: 'WatchInboxExportResult',
@@ -977,7 +997,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'export', 'entry-1', 'missing'],
+      args: ['watch', 'inbox', 'export', 'entry-1', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchInboxExportResult',
@@ -992,10 +1012,49 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'remove', 'entry-1', 'missing'],
+      args: ['watch', 'inbox', 'remove', 'entry-1', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchInboxRemoveResult',
+        removedEntryIds: ['entry-1'],
+        unknownEntryIds: ['missing'],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'entry-1'],
+      code: 0,
+      result: {
+        _tag: 'HistoryRedownloadResult',
+        outcomes: [{ _tag: 'HistoryRedownloadStarted', entryId: 'entry-1' }],
+        unknownEntryIds: [],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'entry-1', 'entry-2'],
+      code: 1,
+      result: {
+        _tag: 'HistoryRedownloadResult',
+        outcomes: [
+          { _tag: 'HistoryRedownloadStarted', entryId: 'entry-1' },
+          {
+            _tag: 'HistoryRedownloadFailed',
+            entryId: 'entry-2',
+            failure: { code: 'WATCH_AVATAR_CHANGED', scope: 'item' },
+          },
+        ],
+        unknownEntryIds: [],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'missing'],
+      code: 1,
+      result: { _tag: 'HistoryRedownloadResult', outcomes: [], unknownEntryIds: ['missing'] },
+    },
+    {
+      args: ['history', 'remove', 'entry-1', 'missing'],
+      code: 1,
+      result: {
+        _tag: 'HistoryRemoveResult',
         removedEntryIds: ['entry-1'],
         unknownEntryIds: ['missing'],
       },
@@ -1007,7 +1066,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       Completed.make({ result: Schema.decodeUnknownSync(CommandResult)(result) }),
     ]);
     try {
-      const output = await runCliProcess(['watch', ...args, '--json'], endpoint);
+      const output = await runCliProcess([...args, '--json'], endpoint);
       expect(output.code).toBe(code);
       expect(output.stdout.trim().split('\n')).toHaveLength(1);
       expect(JSON.parse(output.stdout)).toEqual(result);

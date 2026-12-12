@@ -68,10 +68,11 @@ export const SUSPENDED_KEYS = {
 } as const satisfies Record<InstagramLogin, keyof SchedulerState>;
 
 const EMPTY: SchedulerState = { version: 1, logins: {} };
+const decodeState = Schema.decodeUnknownOption(SchedulerState);
 
 /** The stored scheduler state, or an empty one when it is missing or unreadable. */
 export function decodeSchedulerState(stored: unknown): SchedulerState {
-  const decoded = Schema.decodeUnknownOption(SchedulerState)(stored);
+  const decoded = decodeState(stored);
   return decoded._tag === 'Some' ? decoded.value : EMPTY;
 }
 

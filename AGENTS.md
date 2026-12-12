@@ -93,6 +93,13 @@ The canonical failure registry and compatibility contract live in `docs/error-mo
 
 Vite+ controls the pre-commit hook.
 
+## Before opening a PR
+
+Complete both gates before filing a PR:
+
+- **Adversarial code review.** Run the user's `code-review` skill when available; otherwise run an adversarial review directly against the diff and repo standards. Fix confirmed findings and iterate for up to 3 review rounds until a pass comes back clean; if findings remain after round 3, note them in the PR description.
+- **End-to-end verification.** For behavior changes, load `.agents/skills/verify-gramgrab/SKILL.md` and verify the changed flows end to end against the real extension and CLI before submitting.
+
 # Using Vite+, the Unified Toolchain for the Web
 
 This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
