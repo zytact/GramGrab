@@ -439,6 +439,40 @@ describe('background dispatcher', () => {
     expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).not.toHaveBeenCalled();
   });
 
+  it('keeps the next export runner when a cancelled runner window finishes opening', async () => {
+    let finishOpening!: (window: { id: number; tabs: { id: number }[] }) => void;
+    fakeBrowserObj.fakeBrowser.windows.create
+      .mockReturnValueOnce(new Promise(resolve => (finishOpening = resolve)))
+      .mockResolvedValueOnce({ id: 3, tabs: [{ id: 4 }] });
+    fakeBrowserObj.fakeBrowser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+    const listener = await loadBackground();
+
+    const cancelled = sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000004'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
+    );
+    fakeBrowserObj.getNativeMessageListener()?.(
+      Schema.encodeSync(CancelRequest)(
+        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: cancelled.requestId })
+      )
+    );
+    sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000005'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(2)
+    );
+    finishOpening({ id: 2, tabs: [{ id: 1 }] });
+    listener({ type: 'RUNNER_READY' }, { tab: { id: 4 } }, vi.fn());
+
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({ type: 'RUN_EXPORT' })
+      )
+    );
+    expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2);
+    expect(fakeBrowserObj.fakeBrowser.windows.remove).not.toHaveBeenCalledWith(3);
+  });
+
   it('reports a batch command failure as a decodable Rejected event', async () => {
     await loadBackground();
     const request = Schema.decodeUnknownSync(Request)({
