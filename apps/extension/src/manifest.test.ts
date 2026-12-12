@@ -84,7 +84,10 @@ describe('manifest generation', () => {
 
   it('declares the browser floors the README documents', async () => {
     const readme = await readFile('README.md', 'utf8');
-    expect(createManifest('chromium').minimum_chrome_version).toBe('111');
+    expect(createManifest('chromium')).toMatchObject({ minimum_chrome_version: '111' });
+    expect(createManifest('firefox')).toMatchObject({
+      browser_specific_settings: { gecko: { strict_min_version: '115.0' } },
+    });
     expect(createManifest('firefox')).not.toHaveProperty('minimum_chrome_version');
     expect(readme).toContain('**Chromium 111+**');
     expect(readme).toContain('**Firefox 115+**');
