@@ -70,6 +70,7 @@ node apps/cli/bin/gramgrab.mjs instants inspect --json > "$EV/instants.json"
 node apps/cli/bin/gramgrab.mjs instants export \
   --item VIDEO_N --mode silent --reencode forbid \
   --item PHOTO_N --mode silent --reencode forbid --json > "$EV/instant-silent.json"
+# Expect exit 0, two ItemSucceeded outcomes, a ..._VIDEO_N_silent.mp4 and a ..._PHOTO_N.jpg.
 
 ls -l "$GRAMGRAB_VERIFY_DOWNLOADS"
 ```
@@ -209,8 +210,9 @@ re-encoded video prints `video,720,720` and `audio`.
   before anything reaches the browser.
 - An Instants silent export that fails with `SILENT_UNEXPECTED_FAILURE` or
   `SILENT_INPUT_INSPECTION_FAILED` right after `silent-inspection` reaches 1
-  means a photo reached the silent-video worker (#437). Check the item's
-  `mediaType` in the same inspect before blaming the video.
+  can mean a photo reached the silent-video worker (#437). Check the item's
+  `mediaType` in the same inspect before blaming the video, since an
+  unreadable video fails with the second code too.
 - Re-encoding is CPU-bound and can outlast a short timeout. The terminal
   deadline is 30 minutes for a reason.
 - Turning `Frame` on sizes the slider from the preview's own `duration`. A

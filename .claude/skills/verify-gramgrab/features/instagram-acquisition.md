@@ -21,7 +21,9 @@ here.
   for `cookies`.
   Instagram returns the feed in a different order on every request, so the
   extension numbers Instants newest first. An item number from `instants
-  inspect` names the same Instant in a later `instants export --item N`.
+  inspect` names the same Instant in a later `instants export --item N` while
+  the feed is unchanged. An Instant posted in between shifts every number by
+  one, which is expected and not the #437 regression.
 - Login choice (Beta, Chromium): once a second login is linked, a `Login`
   select (`#instagram-login`) next to Fetch picks Main or Linked, and the CLI
   takes `--login main|linked`. Main is the default. See
