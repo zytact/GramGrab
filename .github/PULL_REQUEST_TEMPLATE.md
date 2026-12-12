@@ -11,7 +11,7 @@
 ## Checklist
 
 - [ ] Linked an issue if this adds a new feature or unsolicited refactor
-- [ ] `vp check`, `vp test run`, `vp run fallow`, and `vp run build` pass (plus `vp run verify:whatsapp-packages` if the manifest or build changed)
+- [ ] `vp run check`, `vp test run`, `vp run fallow`, and `vp run build` pass (plus `vp run verify:whatsapp-packages` if the manifest or build changed)
 - [ ] Ran an adversarial code review and resolved confirmed findings
 - [ ] Ran `verify-gramgrab` end to end for behavior changes, or confirmed no runtime behavior changed
 - [ ] No real usernames (use `instagram` in tests, fixtures, and docs), no `.repos/` edits, and no manual `CHANGELOG.md` or `package.json` version edits

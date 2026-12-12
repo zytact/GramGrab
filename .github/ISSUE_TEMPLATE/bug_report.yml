@@ -40,8 +40,8 @@ body:
   - type: textarea
     id: diagnostics
     attributes:
-      label: Failure code or Diagnostics export
-      description: Paste the symbolic failure code (such as `IG_RESPONSE_SHAPE_UNKNOWN`) or the Diagnostics export from GramGrab. Never paste private cookies, CSRF tokens, or account secrets.
+      label: Failure code or Diagnostics output
+      description: Paste the symbolic failure code (such as `IG_RESPONSE_SHAPE_UNKNOWN`) or the output from Copy diagnostics or `gramgrab debug get`. Never paste private cookies, CSRF tokens, or account secrets.
       placeholder: Failure code or Diagnostics output
     validations:
       required: false

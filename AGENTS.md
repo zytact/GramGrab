@@ -97,7 +97,7 @@ Vite+ controls the pre-commit hook.
 
 Complete both gates before filing a PR:
 
-- **Adversarial code review.** Run the user's `code-review` skill when available; otherwise run an adversarial review directly against the diff and repo standards. Fix confirmed findings and iterate for up to 3 review rounds until a pass comes back clean.
+- **Adversarial code review.** Run the user's `code-review` skill when available; otherwise run an adversarial review directly against the diff and repo standards. Fix confirmed findings and iterate for up to 3 review rounds until a pass comes back clean; if findings remain after round 3, note them in the PR description.
 - **End-to-end verification.** For behavior changes, load `.agents/skills/verify-gramgrab/SKILL.md` and verify the changed flows end to end against the real extension and CLI before submitting.
 
 # Using Vite+, the Unified Toolchain for the Web
