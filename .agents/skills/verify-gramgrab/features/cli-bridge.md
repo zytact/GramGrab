@@ -131,12 +131,12 @@ fi
   The native host PID (`ps aux | grep gramgrab-native-host`) is unchanged after
   the run. A host that forwarded the oversized frame would be restarted by
   the browser.
-- **Every command reaches a terminal event.** A rejected command exits 1 and
-  prints its `Rejected` failure. With `--json` that is the one line on stdout,
-  the same place a `Completed` result goes. Without it, the failure prints on
-  stderr. Invalid input, an unreachable extension, a dropped connection, a
-  timeout, and a cancel exit 2 with stdout empty. A command never ends with
-  nothing. Drive at least one rejection per run in both modes, with the streams
+- **Every command ends with a result or an error.** A rejected command exits 1
+  and prints its `Rejected` failure. With `--json` that is the one line on
+  stdout, the same place a `Completed` result goes. Without it, the failure
+  prints on stderr. A command with no terminal result, such as one whose
+  arguments the CLI refuses or one that cannot reach the extension, exits 2
+  with stdout empty. A command never ends with nothing. Drive at least one rejection per run in both modes, with the streams
   saved apart, because a passing success path proves nothing about the failure
   path:
 
