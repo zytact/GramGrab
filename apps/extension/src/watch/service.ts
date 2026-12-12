@@ -10,6 +10,7 @@ import {
   UNATTENDED_DISCLOSURE,
   UnattendedDisclosure,
   WatchAddResult,
+  linkedLoginEnded,
   WatchCheckOutcome,
   WatchCheckProgress,
   WATCH_KINDS,
@@ -48,7 +49,7 @@ import {
 import { canonicalizeInstagramUrl } from '../workspace/contracts.ts';
 import { resolveUsernameToId } from '../instagram/acquisition.ts';
 import { InstagramRequests, PersonRequests, ledgerOf } from '../instagram/requests.ts';
-import { readLinkedLogin, requireLogin } from '../instagram/linked-login.ts';
+import { requireLogin } from '../instagram/linked-login.ts';
 import { normalizeSourceFailure } from '../errors/normalize.ts';
 import type {
   WatchCommandResponse,
@@ -61,7 +62,7 @@ import { STORE_BUDGET_BYTES, childMediaId, type Watch, type WatchStore } from '.
 import { definitionOf, newWatch } from './definition.ts';
 import {
   LINKED_ATTENTION_ID,
-  linkedAttention,
+  checkedAccounts,
   refreshBadge,
   watchAttentionItems,
 } from './attention.ts';
@@ -200,12 +201,7 @@ async function storageState(read: StoreRead): Promise<WatchStorage> {
 
 /** The stored Watches no signed-in login checks: an ended linked login's, or another login's. */
 async function heldWatches(store: WatchStore | undefined, viewerId: string): Promise<HeldWatch[]> {
-  const linked = await readLinkedLogin();
-  const checking = new Set([
-    viewerId,
-    linked?.ended ? undefined : linked?.accountId,
-    await verifiedViewerId('main'),
-  ]);
+  const { linked, checking } = await checkedAccounts(viewerId);
   return (store?.watches ?? []).flatMap(watch =>
     checking.has(watch.viewerId)
       ? []
@@ -226,6 +222,7 @@ const listWithStore = Effect.fn(function* (known?: WatchViewer) {
   const schedule = yield* Effect.promise(() => scheduleOf(viewer.accountId));
   const mine = store ? owned(store, viewer) : [];
   const watches = mine.map(watch => summarize(watch, schedule.manualChecks.get(watch.id)));
+  const held = yield* Effect.promise(() => heldWatches(store, viewer.accountId));
   const ownedAttention =
     watches.length > 0
       ? watches.reduce(
@@ -236,9 +233,10 @@ const listWithStore = Effect.fn(function* (known?: WatchViewer) {
   const result = WatchListResult.make({
     viewer: WatchViewer.make({ accountId: viewer.accountId, username: viewer.username }),
     schedule: schedule.schedule,
-    heldWatches: yield* Effect.promise(() => heldWatches(store, viewer.accountId)),
+    heldWatches: held,
     storage,
-    attentionCount: ownedAttention + (storage.status === 'ok' ? 0 : 1),
+    attentionCount:
+      ownedAttention + Number(linkedLoginEnded(held)) + (storage.status === 'ok' ? 0 : 1),
     watches,
     attentionEntries: mine.flatMap(watch => attentionEntries(watch)),
   });
@@ -845,9 +843,9 @@ const NEEDS_STORAGE_CODE = {
 } as const;
 
 const needs = Effect.gen(function* () {
-  const { result: snapshot, store, mine } = yield* listWithStore();
+  const { result: snapshot, mine } = yield* listWithStore();
   const items = mine.flatMap(watchAttentionItems);
-  if (store && (yield* Effect.promise(() => linkedAttention(store))).length)
+  if (linkedLoginEnded(snapshot.heldWatches))
     items.unshift(
       LinkedLoginAttention.make({
         attentionId: LINKED_ATTENTION_ID,

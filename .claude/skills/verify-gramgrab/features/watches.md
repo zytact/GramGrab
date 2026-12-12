@@ -1039,11 +1039,23 @@ An ended linked session greys the linked Avatar in the closed Logins control,
 adds a red dot, and reads `+ signed out`. Opened, the control shows
 `Signed out` for the linked login, a `Your linked login was signed out.`
 banner, `Link this login again` and `Unlink`. The page lists its Watches as
-held rows, and `watch needs` has one
-`IG_LINKED_LOGIN_ENDED` item. A held row needs no second
+held rows. While it owns a Watch, the ended login is one item that needs the
+person everywhere: the toolbar badge, `watch needs` (`LinkedLoginAttention`,
+`IG_LINKED_LOGIN_ENDED`), `attentionCount` in `watch list --json`, and the
+Needs you tab, which opens by default, shows the count, and lists
+`Your linked login was signed out.` with its own `Link this login again`
+button in place of `All clear`. A held row needs no second
 account: seed a `linked-instagram-login` record with `ended: true` and a fixture
 account ID, plus fixture Watches whose `viewerId` is that ID or another unknown
-ID, from the worker. Restore both keys afterward. Forcing a real ended session
+ID, from the worker. Restore both keys afterward.
+
+To prove the counts agree on that seed, reopen `options.html` and read
+`chrome.action.getBadgeText({})` in the worker, `watch needs --json` items,
+`watch list --json` `attentionCount`, the `.opt-views button` text, and
+`.opt-feed-body`. Require `1` from each and the item in the feed. Clicking the
+feed's `Link this login again` with no second account sends `LINK_LOGIN` and
+shows a refusal under the item, such as `No Incognito window is open.`, while
+the item stays. Forcing a real ended session
 means logging the second account out, so leave it to the synthetic tests in
 `linked-login.test.ts` unless the person asks for it.
 

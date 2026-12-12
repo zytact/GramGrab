@@ -146,10 +146,27 @@ async function loginAttentionCount(store: WatchStore, viewerId: string): Promise
 
 export const LINKED_ATTENTION_ID = 'linked-login';
 
-/** `linked-login` while the linked login, signed out by Instagram, still owns Watches. */
-export async function linkedAttention(store: WatchStore): Promise<string[]> {
+/**
+ * The linked login, and the accounts whose Watches a signed-in login checks: `viewerId`, the linked
+ * login unless Instagram ended its session, and the verified main login. Any other owner's Watches
+ * are held.
+ */
+export async function checkedAccounts(viewerId?: string) {
   const linked = await readLinkedLogin();
-  return linked?.ended && store.watches.some(watch => watch.viewerId === linked.accountId)
+  const checking = new Set([
+    viewerId,
+    linked?.ended ? undefined : linked?.accountId,
+    await verifiedViewerId('main'),
+  ]);
+  return { linked, checking };
+}
+
+/** `linked-login` while the linked login, signed out by Instagram, owns held Watches. */
+async function linkedAttention(store: WatchStore): Promise<string[]> {
+  const { linked, checking } = await checkedAccounts();
+  return linked?.ended &&
+    !checking.has(linked.accountId) &&
+    store.watches.some(watch => watch.viewerId === linked.accountId)
     ? [LINKED_ATTENTION_ID]
     : [];
 }

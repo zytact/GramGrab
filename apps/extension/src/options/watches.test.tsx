@@ -1822,6 +1822,50 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
     expect(screen.getByRole('button', { name: /^Link a second login/ })).toBeDefined();
   });
 
+  it('lists an ended linked login that owns Watches in Needs you, and links it again from there', async () => {
+    harness.local.write('watch-store', {
+      version: 2,
+      watches: [
+        {
+          id: LINKED_WATCH_ID,
+          viewerId: LINKED.id,
+          targetId: TARGET.id,
+          username: TARGET.username,
+          createdAt: Date.now(),
+          enabled: true,
+          kinds: ['posts'],
+          actions: ['collect'],
+          tracking: {},
+          discoveries: [],
+        },
+      ],
+    });
+    harness.local.write('linked-instagram-login', {
+      ...(harness.local.read('linked-instagram-login') as object),
+      ended: true,
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Watches />);
+    const feed = () => within(container.querySelector<HTMLElement>('.opt-feed')!);
+
+    expect(await screen.findByRole('heading', { name: 'Needs you' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Needs you\s*1$/ })).toBeDefined();
+    expect(feed().getByText('Your linked login was signed out.')).toBeDefined();
+    expect(feed().queryByText(/All clear/)).toBeNull();
+
+    harness.incognito.cookies = {
+      sessionid: 'linked-session',
+      ds_user_id: LINKED.id,
+      csrftoken: 'linked-csrf',
+    };
+    await user.click(feed().getByRole('button', { name: 'Link this login again' }));
+
+    expect(await screen.findByRole('button', { name: /^Needs you$/ })).toBeDefined();
+    expect(feed().queryByText('Your linked login was signed out.')).toBeNull();
+    expect(feed().getByText(/^Linked @creators\. .*do not log out of it\.$/)).toBeDefined();
+    expect(harness.local.read('linked-instagram-login')).not.toHaveProperty('ended');
+  });
+
   it('adds a Watch as the login picked in Add Watch', async () => {
     const user = userEvent.setup();
     render(<Watches />);

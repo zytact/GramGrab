@@ -61,6 +61,55 @@ function LoginAvatar({
   );
 }
 
+const ENDED_STEPS =
+  'Its Watches are paused. Sign in to it in an Incognito window, then link this login again.';
+
+/**
+ * Link and Unlink for the second login, one at a time. `notice` names the login a link added or says
+ * why it could not, and `onChange` runs after either with that notice.
+ */
+function useLoginActions(onChange: (notice?: string) => void) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const link = async () => {
+    setBusy(true);
+    const response = await sendMessage({ type: 'LINK_LOGIN' });
+    setBusy(false);
+    if (response._tag === 'refused') return setNotice(REFUSAL[response.reason]);
+    const linked = `Linked @${response.username}. You can close the Incognito window, but do not log out of it.`;
+    setNotice(linked);
+    onChange(linked);
+  };
+  const unlink = async () => {
+    setBusy(true);
+    await sendMessage({ type: 'UNLINK_LOGIN' });
+    setBusy(false);
+    setNotice(undefined);
+    onChange();
+  };
+  return { busy, notice, link, unlink };
+}
+
+/**
+ * The Needs you item for a linked login Instagram signed out while it still owns Watches. A link
+ * removes the item, so `onChange` gets the notice to show elsewhere.
+ */
+export function LinkedLoginEnded({ onChange }: { onChange: (notice?: string) => void }) {
+  const { busy, notice, link } = useLoginActions(onChange);
+  return (
+    <div className="opt-line opt-row opt-top">
+      <div className="opt-grow">
+        <strong>Your linked login was signed out.</strong>
+        <span className="opt-meta">{ENDED_STEPS}</span>
+        {notice && <span className="opt-meta">{notice}</span>}
+      </div>
+      <button className="opt-btn" disabled={busy} onClick={() => void link()}>
+        Link this login again
+      </button>
+    </div>
+  );
+}
+
 /**
  * Each login's full username, then Link or Unlink for the second one (Beta). `onChange` runs after
  * a link or unlink. Hidden where the browser cannot link a login.
@@ -75,32 +124,13 @@ export function LoginsPanel({
   onChange: () => void;
 }) {
   const { state, names } = logins;
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const { busy, notice, link, unlink } = useLoginActions(onChange);
   const shown: readonly InstagramLogin[] = hasLinked(logins)
     ? ['main', 'linked']
     : names.main
       ? ['main']
       : [];
   if (!canLink(logins)) return null;
-
-  const link = async () => {
-    setBusy(true);
-    const response = await sendMessage({ type: 'LINK_LOGIN' });
-    setBusy(false);
-    if (response._tag === 'refused') return setNotice(REFUSAL[response.reason]);
-    onChange();
-    setNotice(
-      `Linked @${response.username}. You can close the Incognito window, but do not log out of it.`
-    );
-  };
-  const unlink = async () => {
-    setBusy(true);
-    await sendMessage({ type: 'UNLINK_LOGIN' });
-    setBusy(false);
-    onChange();
-    setNotice(undefined);
-  };
 
   return (
     <div className="opt-logins">
@@ -122,8 +152,7 @@ export function LoginsPanel({
       )}
       {state === 'ended' && (
         <p className="opt-banner opt-banner-error">
-          <strong>Your linked login was signed out.</strong> Its Watches are paused. Sign in to it
-          in an Incognito window, then link this login again.
+          <strong>Your linked login was signed out.</strong> {ENDED_STEPS}
         </p>
       )}
       {state === 'unlinked' && (
