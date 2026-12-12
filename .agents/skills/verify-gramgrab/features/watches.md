@@ -573,6 +573,43 @@ node $D eval "js/background.js" "globalThis.__fault = { delay: 1500, fail: false
    that copy.
 4. Reset with `globalThis.__fault = { delay: 0, fail: false }`.
 
+## Storage notice
+
+When the stored Watches cannot be read, written, or are from a newer version,
+the middle column shows a red banner (`.opt-banner.opt-banner-error`) and every
+Watch check stops. It reads `Watches stopped.`, then the failure's title, a
+period, its explanation, and `Saved Watch data was not dropped or reset.`. A
+code whose policy offers diagnostics adds `Preview diagnostics`.
+
+An unreadable store is the reachable case. Run `watch-problem.mjs hold 30`
+first so no round runs against the broken store. Then save the store, write one
+the decoder refuses, read the banner, and put the saved store back. A profile
+with no store saves `null`, and writing `null` back is itself unreadable, so
+restore that case by removing the key:
+
+```bash
+node $D eval "js/background.js" "chrome.storage.local.get('watch-store').then(v => JSON.stringify(v['watch-store'] ?? null))" > "$EV/watch-store.json"
+node $D eval "js/background.js" "chrome.storage.local.set({'watch-store':{version:2,watches:[{id:'broken'}]}}).then(()=>'written')"
+node $D open "chrome-extension://$GRAMGRAB_EXT_ID/options.html"
+node $D wait "options.html" "Watches stopped." 20000
+node $D eval "options.html" "document.querySelector('.opt-banner.opt-banner-error').innerText"
+STORE=$(< "$EV/watch-store.json")
+node $D eval "js/background.js" "($STORE === null ? chrome.storage.local.remove('watch-store') : chrome.storage.local.set({'watch-store':$STORE})).then(()=>'restored')"
+```
+
+The banner reads `Watches stopped. Saved Watch data could not be read. GramGrab
+did not reset anything and stopped all Watch checks. Copy diagnostics to report
+it. Saved Watch data was not dropped or reset.`, followed by the `Preview
+diagnostics` button. `innerText` joins the two with no space, so read the
+banner's text nodes to check the sentence on its own. Read the store back
+after restoring it and compare it with the saved JSON, then run
+`watch-problem.mjs release`:
+
+```bash
+node $D eval "options.html" "[...document.querySelector('.opt-banner.opt-banner-error').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()"
+node $D eval "js/background.js" "chrome.storage.local.get('watch-store').then(v => JSON.stringify(v['watch-store'] ?? null) === JSON.stringify($STORE))"
+```
+
 ## Live page
 
 An open options page reloads its list, the open Watch and the inbox 250 ms after
@@ -831,21 +868,37 @@ injection. So this recipe seeds the stored record on the official `instagram` Wa
 the page does with it. Say in evidence that the record is a seeded local state. The readers that
 produce each code and reason belong to `watch/check.test.ts`.
 
+The `lastSuccessAt` commands for steps 2 and 5:
+
+```bash
+# write
+node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>!(w.username==='instagram'&&w.enabled&&w.kinds.includes('posts'))?w:{...w,tracking:{...w.tracking,posts:{...w.tracking.posts,lastSuccessAt:Date.now()-7200000}}});await chrome.storage.local.set({[k]:s});return 'written'})()"
+# delete
+node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>{if(!(w.username==='instagram'&&w.enabled&&w.kinds.includes('posts')))return w;const {lastSuccessAt,...posts}=w.tracking.posts;return {...w,tracking:{...w.tracking,posts}}});await chrome.storage.local.set({[k]:s});return 'deleted'})()"
+```
+
 1. Launch, then within the two-minute startup hold run
    `node .agents/skills/verify-gramgrab/scripts/watch-problem.mjs hold 60`. It must print
    `"held":true`. No Watch work starts while the hold lasts, so the seeded record is not checked
-   away and no round spends requests.
+   away and no round spends requests. The seed fails with `Exactly one enabled instagram Watch with
+   Posts is required` on a profile without one, so add it under the hold first with `gramgrab watch
+   add instagram --kinds posts,stories --actions collect --accept-unattended`.
 2. `watch-problem.mjs seed WATCH_CHECK_INCOMPLETE not-json`, open `options.html` and select the
    `instagram` Watch. `.opt-health-row.opt-health-problem` reads `Check stopped before it finished`
-   and never `format has changed`. Click its `Preview diagnostics` button. The
-   `pre.diagnostics-preview` JSON has `code`, `phase: "resolving"`, `scope: "batch"`,
-   `mediaKind: "posts"` and `reason: "not-json"`, and no other failure field. Parse it and check its
-   key set rather than reading it by eye.
+   and never `format has changed`. The row is the failure's title, a period, and its explanation.
+   It ends `Last success 2h ago.`, after one space, only when Posts has a `lastSuccessAt`, and a
+   Watch added for this run has none. To see that branch, run the `write` command above, and
+   the `delete` command in step 5. Click the row's `Preview diagnostics` button. The
+   `pre.diagnostics-preview` JSON is an envelope with `diagnosticsVersion`, `platform`,
+   `capturedAt`, `extensionVersion`, `browser` and `failure`. Its `failure` has `code`,
+   `phase: "resolving"`, `scope: "batch"`, `mediaKind: "posts"` and `reason: "not-json"`, and no
+   other field. Parse it and check the `failure` key set rather than reading it by eye.
 3. `watch-problem.mjs seed IG_RESPONSE_SHAPE_UNKNOWN`. The open page follows the store, so the row
    changes to `Instagram's format has changed` without a reload, and its preview has no `reason`.
 4. Needs you lists `@instagram · Posts` with the same copy as the health row.
 5. `watch-problem.mjs remove` in a `finally` step. It removes only a record it seeded, which it
-   knows by a fixed timestamp, and refuses to seed over a real problem.
+   knows by a fixed timestamp, and refuses to seed over a real problem. It leaves a written
+   `lastSuccessAt` in place, so run the `delete` command above in the same step.
 6. To prove a successful check clears a problem, seed one, then run `watch-problem.mjs quiet` and
    `release`, and click Check now once. `quiet` moves the round and early retries six hours ahead so
    only that check runs. When storage reports `ManualCheckFinished`, the Posts outcome is

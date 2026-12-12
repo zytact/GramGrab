@@ -504,14 +504,21 @@ const whatsappSharedPresentation: Readonly<Record<WhatsAppCommonFailureCode, Fai
     ),
   };
 
-export function presentationForFailure(failure: OperationFailure): FailurePresentation {
+export function presentationForFailure(
+  failure: FailureCode | OperationFailure
+): FailurePresentation {
+  if (typeof failure === 'string') return FAILURE_PRESENTATION[failure];
   if (failure.platform === 'whatsapp' && isWhatsAppCommonFailureCode(failure.code))
     return whatsappSharedPresentation[failure.code];
   return FAILURE_PRESENTATION[failure.code];
 }
 
 export function retryable(failure: FailureCode | OperationFailure, retryCount: number): boolean {
-  const policy =
-    typeof failure === 'string' ? FAILURE_PRESENTATION[failure] : presentationForFailure(failure);
+  const policy = presentationForFailure(failure);
   return policy.retry === 'once' ? retryCount === 0 : policy.retry === 'after-user-action';
+}
+
+export function failureMessage(failure: FailureCode | OperationFailure, suffix?: string): string {
+  const presentation = presentationForFailure(failure);
+  return `${presentation.title}. ${presentation.explanation}${suffix ? ` ${suffix}` : ''}`;
 }
