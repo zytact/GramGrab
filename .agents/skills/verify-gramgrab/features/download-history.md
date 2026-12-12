@@ -141,6 +141,21 @@ changed. ... History was kept.` For the positive case, export item 1 of
 `profile-avatar:instagram:<pictureId>`, and re-downloading it starts a download.
 Restore the store afterwards.
 
+Every History action reports in its own notice above the list, a
+`.status-message` with class `success` or `error`, and leaves the fetch status
+alone. With the seeded receipt and the real one side by side, re-download the
+real one, then the seeded one, then the real one again. Select rows by
+`.history-filename` text, since each success adds a row and shifts the order.
+Read the notice after each click:
+
+```bash
+node $D eval "popup.html?surface" "JSON.stringify([...document.querySelectorAll('.status-message')].map(e=>({cls:e.className,text:e.textContent})))"
+```
+
+The three reads must be `status-message success` with `Download started.`,
+then `status-message error` with the Avatar refusal, then `status-message
+success` with `Download started.` again (#377).
+
 Repeat once with `{version:999,entries:[]}`. Opening history in the UI must show
 `Download history uses a newer version.`, the presentation of
 `HISTORY_VERSION_UNSUPPORTED`; `history list --json` must reject with
@@ -171,6 +186,9 @@ on a non-verification profile.
   Keep identifiers and media URLs out of shared evidence. Use synthetic entries
   in a scratch profile if those export modes are unavailable, then restore its
   original store.
+- A History re-download notice takes the tone of its own outcome: success
+  reads `Download started.` as `status-message success` whether or not an
+  earlier re-download failed, and a failure reads as `status-message error`.
 - A WhatsApp receipt shows no display name and no re-download button. Its only
   control is `Remove WhatsApp receipt from history`. That absence is the
   feature, so capture it.
