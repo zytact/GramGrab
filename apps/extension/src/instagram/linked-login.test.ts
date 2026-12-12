@@ -316,11 +316,12 @@ describe('when Instagram ends the linked session', () => {
     harness.fireAlarm('watch-pump');
     await vi.advanceTimersByTimeAsync(3 * MINUTE);
     expect(requests().filter(request => request.login === 'linked')).toEqual([]);
-    expect((await run(WatchNeeds.make(), 'WatchNeedsResult')).items).toContainEqual({
-      _tag: 'LinkedLoginAttention',
-      attentionId: 'linked-login',
-      code: 'IG_LINKED_LOGIN_ENDED',
-    });
+    const needs = await run(WatchNeeds.make(), 'WatchNeedsResult');
+    expect(needs.items).toEqual([
+      { _tag: 'LinkedLoginAttention', attentionId: 'linked-login', code: 'IG_LINKED_LOGIN_ENDED' },
+    ]);
+    expect((await run(WatchList.make(), 'WatchListResult')).attentionCount).toBe(1);
+    expect(harness.badge).toBe('1');
     const refused = await settled(
       harness.send<{ failure?: { code: string } }>({
         type: 'FETCH_MEDIA',
@@ -337,6 +338,7 @@ describe('when Instagram ends the linked session', () => {
     expect(await link()).toMatchObject({ _tag: 'linked' });
     expect(stored()?.ended).toBeUndefined();
     expect((await run(WatchList.make(), 'WatchListResult')).heldWatches).toEqual([]);
+    expect((await run(WatchList.make(), 'WatchListResult')).attentionCount).toBe(0);
     expect((await run(WatchNeeds.make(), 'WatchNeedsResult')).items).not.toContainEqual(
       expect.objectContaining({ _tag: 'LinkedLoginAttention' })
     );

@@ -10,6 +10,7 @@ import {
   UNATTENDED_DISCLOSURE,
   UnattendedDisclosure,
   WatchAddResult,
+  linkedLoginEnded,
   WatchCheckOutcome,
   WatchCheckProgress,
   WATCH_KINDS,
@@ -59,12 +60,7 @@ import type {
 } from '../messaging/contracts.ts';
 import { STORE_BUDGET_BYTES, childMediaId, type Watch, type WatchStore } from './contracts.ts';
 import { definitionOf, newWatch } from './definition.ts';
-import {
-  LINKED_ATTENTION_ID,
-  linkedAttention,
-  refreshBadge,
-  watchAttentionItems,
-} from './attention.ts';
+import { LINKED_ATTENTION_ID, refreshBadge, watchAttentionItems } from './attention.ts';
 import { MANUAL_CHECK_INTERVAL_MS, lastCheckAt } from './check.ts';
 import { attentionEntries, discoveries, inbox, initialized, summarize } from './summary.ts';
 import { retryNotify } from './notify.ts';
@@ -226,6 +222,7 @@ const listWithStore = Effect.fn(function* (known?: WatchViewer) {
   const schedule = yield* Effect.promise(() => scheduleOf(viewer.accountId));
   const mine = store ? owned(store, viewer) : [];
   const watches = mine.map(watch => summarize(watch, schedule.manualChecks.get(watch.id)));
+  const held = yield* Effect.promise(() => heldWatches(store, viewer.accountId));
   const ownedAttention =
     watches.length > 0
       ? watches.reduce(
@@ -236,9 +233,10 @@ const listWithStore = Effect.fn(function* (known?: WatchViewer) {
   const result = WatchListResult.make({
     viewer: WatchViewer.make({ accountId: viewer.accountId, username: viewer.username }),
     schedule: schedule.schedule,
-    heldWatches: yield* Effect.promise(() => heldWatches(store, viewer.accountId)),
+    heldWatches: held,
     storage,
-    attentionCount: ownedAttention + (storage.status === 'ok' ? 0 : 1),
+    attentionCount:
+      ownedAttention + Number(linkedLoginEnded(held)) + (storage.status === 'ok' ? 0 : 1),
     watches,
     attentionEntries: mine.flatMap(watch => attentionEntries(watch)),
   });
@@ -845,9 +843,9 @@ const NEEDS_STORAGE_CODE = {
 } as const;
 
 const needs = Effect.gen(function* () {
-  const { result: snapshot, store, mine } = yield* listWithStore();
+  const { result: snapshot, mine } = yield* listWithStore();
   const items = mine.flatMap(watchAttentionItems);
-  if (store && (yield* Effect.promise(() => linkedAttention(store))).length)
+  if (linkedLoginEnded(snapshot.heldWatches))
     items.unshift(
       LinkedLoginAttention.make({
         attentionId: LINKED_ATTENTION_ID,

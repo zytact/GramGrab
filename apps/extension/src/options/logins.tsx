@@ -61,6 +61,42 @@ function LoginAvatar({
   );
 }
 
+/** Links the login in the open Incognito window, then names it or says why it could not. */
+function useLinkLogin(onChange: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const link = async () => {
+    setBusy(true);
+    const response = await sendMessage({ type: 'LINK_LOGIN' });
+    setBusy(false);
+    if (response._tag === 'refused') return setNotice(REFUSAL[response.reason]);
+    onChange();
+    setNotice(
+      `Linked @${response.username}. You can close the Incognito window, but do not log out of it.`
+    );
+  };
+  return { busy, setBusy, notice, setNotice, link };
+}
+
+/** The Needs you item for a linked login Instagram signed out while it still owns Watches. */
+export function LinkedLoginEnded({ onChange }: { onChange: () => void }) {
+  const { busy, notice, link } = useLinkLogin(onChange);
+  return (
+    <div className="opt-line opt-row opt-top">
+      <div className="opt-grow">
+        <strong>Your linked login was signed out.</strong>
+        <span className="opt-meta">
+          Its Watches are paused. Sign in to it in an Incognito window, then link this login again.
+        </span>
+        {notice && <span className="opt-meta">{notice}</span>}
+      </div>
+      <button className="opt-btn" disabled={busy} onClick={() => void link()}>
+        Link this login again
+      </button>
+    </div>
+  );
+}
+
 /**
  * Each login's full username, then Link or Unlink for the second one (Beta). `onChange` runs after
  * a link or unlink. Hidden where the browser cannot link a login.
@@ -75,8 +111,7 @@ export function LoginsPanel({
   onChange: () => void;
 }) {
   const { state, names } = logins;
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const { busy, setBusy, notice, setNotice, link } = useLinkLogin(onChange);
   const shown: readonly InstagramLogin[] = hasLinked(logins)
     ? ['main', 'linked']
     : names.main
@@ -84,16 +119,6 @@ export function LoginsPanel({
       : [];
   if (!canLink(logins)) return null;
 
-  const link = async () => {
-    setBusy(true);
-    const response = await sendMessage({ type: 'LINK_LOGIN' });
-    setBusy(false);
-    if (response._tag === 'refused') return setNotice(REFUSAL[response.reason]);
-    onChange();
-    setNotice(
-      `Linked @${response.username}. You can close the Incognito window, but do not log out of it.`
-    );
-  };
   const unlink = async () => {
     setBusy(true);
     await sendMessage({ type: 'UNLINK_LOGIN' });

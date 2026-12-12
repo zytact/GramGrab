@@ -22,6 +22,7 @@ import {
   type HeldWatch,
   type WatchSummary,
   WatchViewer,
+  linkedLoginEnded,
 } from '@gramgrab/protocol';
 import { sendMessage } from '../messaging/send.ts';
 import type {
@@ -73,7 +74,7 @@ import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { WatchTransfer } from './watch-transfer.tsx';
 import { MoveWatch } from './move-watch.tsx';
 import { askToNotify } from './notify-permission.ts';
-import { LoginsMenu, LoginsPanel } from './logins.tsx';
+import { LinkedLoginEnded, LoginsMenu, LoginsPanel } from './logins.tsx';
 import {
   OWNER_LABEL,
   OwnerTag,
@@ -654,14 +655,17 @@ function DeleteWatch({ username, onDelete }: { username: string; onDelete: () =>
 }
 
 function AttentionView({
-  lists,
+  page: { main, lists },
   onOpen,
   onRun,
+  onLoginsChanged,
 }: {
-  lists: readonly LoginList[];
+  page: PageModel;
   onOpen: (watchId: string) => void;
   onRun: Run;
+  onLoginsChanged: () => void;
 }) {
+  const linkedEnded = linkedLoginEnded(main.heldWatches);
   const attentionEntries = lists.flatMap(({ login, list }) =>
     list.attentionEntries.map(entry => ({ login, entry }))
   );
@@ -675,9 +679,10 @@ function AttentionView({
   return (
     <>
       <h1 className="opt-h1">Needs you</h1>
-      {problems.length === 0 && attentionEntries.length === 0 && (
+      {!linkedEnded && problems.length === 0 && attentionEntries.length === 0 && (
         <p className="opt-note">All clear. Nothing needs you right now.</p>
       )}
+      {linkedEnded && <LinkedLoginEnded onChange={onLoginsChanged} />}
       {attentionEntries.length > 0 && <h2 className="opt-h2">Actions that need you</h2>}
       {attentionEntries.map(({ login, entry }) => (
         <RecoveryActions
@@ -1466,6 +1471,7 @@ function Feed({
   onRun,
   onSend,
   onChanged,
+  onLoginsChanged,
 }: {
   page: PageModel;
   current: View;
@@ -1477,6 +1483,7 @@ function Feed({
   onRun: Run;
   onSend: (command: WatchCommand, login: InstagramLogin) => Promise<WatchCommandResponse>;
   onChanged: () => void;
+  onLoginsChanged: () => void;
 }) {
   const { lists, logins } = page;
   const open = (watchId: string) => onGo({ watchId });
@@ -1484,7 +1491,14 @@ function Feed({
     <section key={typeof current === 'object' ? current.watchId : current} className="opt-feed">
       <div className="opt-feed-body">
         <Notices page={page} actionFailure={actionFailure} />
-        {current === 'attention' && <AttentionView lists={lists} onRun={onRun} onOpen={open} />}
+        {current === 'attention' && (
+          <AttentionView
+            page={page}
+            onRun={onRun}
+            onOpen={open}
+            onLoginsChanged={onLoginsChanged}
+          />
+        )}
         {current === 'inbox' && <AllInbox lists={lists} avatars={avatars} version={version} />}
         {current === 'new' && (
           <>
@@ -1664,6 +1678,7 @@ function Console({
             onRun={run}
             onSend={send}
             onChanged={() => void refresh()}
+            onLoginsChanged={() => void verify()}
           />
 
           <section className="opt-inspector">

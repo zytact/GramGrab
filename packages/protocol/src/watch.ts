@@ -416,11 +416,16 @@ export class HeldWatch extends Schema.Class<HeldWatch>('HeldWatch')({
   watch: WatchSummary,
 }) {}
 
+/** Instagram ended the linked login's session while it still owns Watches: one item needs the person. */
+export const linkedLoginEnded = (held: readonly HeldWatch[]) =>
+  held.some(({ owner }) => owner === 'linked');
+
 export class WatchListResult extends Schema.TaggedClass<WatchListResult>()('WatchListResult', {
   viewer: WatchViewer,
   schedule: WatchSchedule,
   heldWatches: Schema.Array(HeldWatch),
   storage: WatchStorage,
+  /** Every item that needs the person, the ended linked login's included. */
   attentionCount: Count,
   watches: Schema.Array(WatchSummary),
   /** Discoveries with an action that needs the person: failed and not dismissed. */
