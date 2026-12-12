@@ -1,5 +1,4 @@
 import { connect } from 'node:net';
-import { platform, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
 import { Effect, Match, Schema } from 'effect';
 import {
@@ -25,7 +24,6 @@ import {
   decodeJsonFrame,
   encodeJsonFrame,
   FrameDecoder,
-  localIpcEndpoint,
   PROTOCOL_VERSION,
   Request,
   type Command,
@@ -37,12 +35,11 @@ import {
   type InstantsInspectResult,
   SilentReencode,
 } from '@gramgrab/protocol';
+import { assertPrivateIpcEndpoint, localIpcEndpoint } from '@gramgrab/protocol/ipc';
 import { version } from '../../../package.json';
 import { update, versionSkewHint } from './update.ts';
 import { updateNotice } from './update-notice.ts';
 import { parseWatchArguments } from './watch.ts';
-
-export { decodeEvent, decodeRequest, PROTOCOL_VERSION } from '@gramgrab/protocol';
 
 export class IpcUnavailableError extends Error {
   readonly code = 'IPC_UNAVAILABLE';
@@ -55,12 +52,7 @@ export class IpcUnavailableError extends Error {
   }
 }
 
-const endpoint = localIpcEndpoint({
-  platform: platform(),
-  runtimeDirectory: process.env.XDG_RUNTIME_DIR,
-  userId: platform() === 'win32' ? undefined : userInfo().uid,
-  override: process.env.GRAMGRAB_IPC_PATH,
-});
+const endpoint = localIpcEndpoint();
 
 export interface ParsedCli {
   readonly command: Command;
@@ -79,7 +71,9 @@ Usage:
   gramgrab status [--json]
   gramgrab inspect SOURCE [--json]
   gramgrab instants inspect [--json]
-  gramgrab instants export [--item NUMBER ...] [--mode direct|frame|silent] [--json]
+  gramgrab instants export [--item NUMBER ...] [--mode direct] [--json]
+  gramgrab instants export [--item NUMBER ...] --mode frame [--at SECONDS] [--json]
+  gramgrab instants export [--item NUMBER ...] --mode silent --reencode forbid|allow|require [--json]
   gramgrab export SOURCE [--item NUMBER ...] [--mode direct] [--json]
   gramgrab export SOURCE [--item NUMBER ...] --mode frame [--at SECONDS] [--json]
   gramgrab export SOURCE [--item NUMBER ...] --mode silent --reencode forbid|allow|require [--json]
@@ -95,6 +89,7 @@ Usage:
   gramgrab watch move WATCH_ID ... [--json]
   gramgrab watch needs [--json]
   gramgrab watch retry|dismiss|confirm ATTENTION_ID... [--json]
+  gramgrab watch recover notify retry|dismiss ENTRY_ID... [--json]
   gramgrab watch inbox list [WATCH] [--json]
   gramgrab watch inbox remove ENTRY_ID... [--json]
   gramgrab watch inbox export ENTRY_ID... [--mode direct|frame|silent] [--at SECONDS]
@@ -386,7 +381,7 @@ function isIpcUnavailableError(error: unknown): boolean {
   return error.code === 'ENOENT' || error.code === 'ECONNREFUSED';
 }
 
-export function request(
+export async function request(
   command: Command,
   onEvent: (event: EventPayload) => void,
   options: {
@@ -404,8 +399,12 @@ export function request(
     command,
     ...(options.login ? { login: options.login } : {}),
   });
+  const target = options.endpoint ?? endpoint;
+  await assertPrivateIpcEndpoint(target).catch(error => {
+    throw normalizeIpcConnectionError(error);
+  });
   return new Promise((resolve, reject) => {
-    const socket = connect(options.endpoint ?? endpoint);
+    const socket = connect(target);
     const decoder = new FrameDecoder();
     let settled = false;
     let connected = false;
@@ -561,57 +560,62 @@ function requestsHelp(arguments_: readonly string[]): boolean {
 
 /** A completed result that still reports an item or Watch it could not handle. */
 function unsuccessful(result: CommandResult): boolean {
-  return Match.value(result).pipe(
-    Match.tag('ExportResult', result =>
-      result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
-    ),
-    Match.tag(
-      'WatchCheckResult',
-      result =>
-        result.unknownWatches.length > 0 ||
-        result.outcomes.some(
-          outcome =>
-            outcome.deferredUntil !== undefined ||
-            outcome.kinds.some(
-              kind =>
-                kind._tag === 'KindCheckFailed' ||
-                (kind._tag === 'KindCheckSkipped' && kind.reason !== 'kind-off')
-            )
-        )
-    ),
-    Match.tag('WatchLifecycleResult', result => result.unknownWatches.length > 0),
-    Match.tag(
-      'WatchMoveResult',
-      result => result.unknownWatches.length > 0 || result.alreadyWatched.length > 0
-    ),
-    Match.tag(
-      'WatchAttentionRecoverResult',
-      result =>
-        result.refused.length > 0 ||
-        result.failures.length > 0 ||
-        result.unknownAttentionIds.length > 0
-    ),
-    Match.tag('WatchInboxRemoveResult', result => result.unknownEntryIds.length > 0),
-    Match.tag(
-      'WatchInboxExportResult',
-      result =>
-        result.unknownEntryIds.length > 0 ||
-        result.outcomes.some(
-          outcome =>
-            outcome.failures.length > 0 ||
-            (outcome.skipped?.length ?? 0) > 0 ||
-            outcome.warning !== undefined
-        )
-    ),
-    Match.tag(
-      'WatchRecoverResult',
-      result =>
-        result.refused.length > 0 ||
-        result.unknownEntryIds.length > 0 ||
-        (result.outcomes?.some(outcome => outcome.state !== 'recovered') ?? false)
-    ),
-    Match.orElse(() => false)
-  );
+  const cannotFail = () => false;
+  const hasUnknownEntries = (result: { readonly unknownEntryIds: readonly string[] }) =>
+    result.unknownEntryIds.length > 0;
+  return Match.valueTags(result, {
+    StatusResult: cannotFail,
+    EchoResult: cannotFail,
+    InspectResult: cannotFail,
+    InstantsInspectResult: cannotFail,
+    HistoryListResult: cannotFail,
+    HistoryClearResult: cannotFail,
+    DebugGetResult: cannotFail,
+    DebugExportResult: cannotFail,
+    WatchListResult: cannotFail,
+    WatchNeedsResult: cannotFail,
+    WatchShowResult: cannotFail,
+    WatchAddResult: cannotFail,
+    WatchSetResult: cannotFail,
+    WatchesExportResult: cannotFail,
+    WatchInboxListResult: cannotFail,
+    ExportResult: result => result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded'),
+    HistoryRemoveResult: hasUnknownEntries,
+    HistoryRedownloadResult: result =>
+      hasUnknownEntries(result) ||
+      result.outcomes.some(outcome => outcome._tag === 'HistoryRedownloadFailed'),
+    WatchesImportResult: result => result.unconfirmed.length > 0 || result.stopped !== undefined,
+    WatchCheckResult: result =>
+      result.unknownWatches.length > 0 ||
+      result.outcomes.some(
+        outcome =>
+          outcome.deferredUntil !== undefined ||
+          outcome.kinds.some(
+            kind =>
+              kind._tag === 'KindCheckFailed' ||
+              (kind._tag === 'KindCheckSkipped' && kind.reason !== 'kind-off')
+          )
+      ),
+    WatchLifecycleResult: result => result.unknownWatches.length > 0,
+    WatchMoveResult: result => result.unknownWatches.length > 0 || result.alreadyWatched.length > 0,
+    WatchAttentionRecoverResult: result =>
+      result.refused.length > 0 ||
+      result.failures.length > 0 ||
+      result.unknownAttentionIds.length > 0,
+    WatchInboxRemoveResult: hasUnknownEntries,
+    WatchInboxExportResult: result =>
+      hasUnknownEntries(result) ||
+      result.outcomes.some(
+        outcome =>
+          outcome.failures.length > 0 ||
+          (outcome.skipped?.length ?? 0) > 0 ||
+          outcome.warning !== undefined
+      ),
+    WatchRecoverResult: result =>
+      result.refused.length > 0 ||
+      hasUnknownEntries(result) ||
+      (result.outcomes?.some(outcome => outcome.state !== 'recovered') ?? false),
+  });
 }
 
 function printTerminal(event: EventPayload, json: boolean): void {
@@ -627,7 +631,7 @@ function printTerminal(event: EventPayload, json: boolean): void {
   if (unsuccessful(event.result)) process.exitCode = 1;
 }
 
-export function formatCliError(error: unknown, json: boolean): string {
+function formatCliError(error: unknown, json: boolean): string {
   const message = error instanceof Error ? error.message : String(error);
   return json ? `${JSON.stringify({ type: 'error', message })}\n` : `${message}\n`;
 }
@@ -645,7 +649,7 @@ async function runLocalCommand(arguments_: readonly string[]): Promise<boolean> 
 const wantsUpdateNotice = (arguments_: readonly string[]): boolean =>
   process.stderr.isTTY && arguments_[0] !== 'update' && !arguments_.includes('--json');
 
-export async function runCli(arguments_: readonly string[], signal?: AbortSignal): Promise<void> {
+async function runCli(arguments_: readonly string[], signal?: AbortSignal): Promise<void> {
   const notice = wantsUpdateNotice(arguments_)
     ? updateNotice({ current: version }).catch(() => undefined)
     : undefined;
@@ -694,7 +698,7 @@ function expandedExport(
     : Export.make({ sourceUrl: pending.sourceUrl, operations });
 }
 
-if (import.meta.main) {
+export function main(): void {
   const controller = new AbortController();
   process.once('SIGINT', () => controller.abort());
   process.once('SIGTERM', () => controller.abort());
@@ -703,3 +707,5 @@ if (import.meta.main) {
     process.exitCode = 2;
   });
 }
+
+if (import.meta.main) main();

@@ -1,10 +1,11 @@
-import { Struct } from 'effect';
+import { FastCheck as fc, Struct } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   canonicalizeInstagramUrl,
   isInstagramSource,
   sanitizeSnapshot,
   decodeWorkspaceSnapshot,
+  type InstagramTarget,
   type WorkspaceSnapshot,
 } from './contracts';
 
@@ -136,5 +137,119 @@ describe('workspace contracts', () => {
 
     expect(sanitized.mediaItems[0]).not.toHaveProperty('width');
     expect(sanitized.mediaItems[0]).not.toHaveProperty('height');
+  });
+});
+
+const RESERVED = ['p', 'reel', 'reels', 'stories', 'explore', 'direct', 'accounts', 'tv'];
+const username = fc
+  .stringMatching(/^[a-z0-9._]{1,30}$/u)
+  .filter(name => !RESERVED.includes(name) && name !== '.' && name !== '..');
+const shortcode = fc.stringMatching(/^[A-Za-z0-9_-]{1,16}$/u);
+const numericId = fc.stringMatching(/^[0-9]{1,19}$/u);
+const prefix = fc.option(
+  username.map(name => `/${name}`),
+  { nil: '' }
+);
+
+interface Spelled {
+  readonly path: string;
+  readonly url: string;
+  readonly target: InstagramTarget;
+}
+
+const spelled: fc.Arbitrary<Spelled> = fc.oneof(
+  fc.tuple(prefix, shortcode).map(
+    ([owner, code]): Spelled => ({
+      path: `${owner}/p/${code}`,
+      url: `https://www.instagram.com/p/${code}/`,
+      target: { type: 'post', shortcode: code },
+    })
+  ),
+  fc.tuple(prefix, fc.constantFrom('reel', 'reels'), shortcode).map(
+    ([owner, kind, code]): Spelled => ({
+      path: `${owner}/${kind}/${code}`,
+      url: `https://www.instagram.com/reel/${code}/`,
+      target: { type: 'reel', shortcode: code },
+    })
+  ),
+  fc
+    .tuple(
+      username.filter(name => name !== 'highlights'),
+      fc.option(numericId, { nil: '' })
+    )
+    .map(
+      ([name, storyId]): Spelled => ({
+        path: `/stories/${name}${storyId && `/${storyId}`}`,
+        url: `https://www.instagram.com/stories/${name}/`,
+        target: { type: 'story', username: name },
+      })
+    ),
+  numericId.map(
+    (id): Spelled => ({
+      path: `/stories/highlights/${id}`,
+      url: `https://www.instagram.com/stories/highlights/${id}/`,
+      target: { type: 'highlight', highlightId: id },
+    })
+  ),
+  username.map(
+    (name): Spelled => ({
+      path: `/${name}`,
+      url: `https://www.instagram.com/${name}/`,
+      target: { type: 'profile', username: name },
+    })
+  )
+);
+
+const spelling = fc.record({
+  origin: fc.constantFrom(
+    'https://www.instagram.com',
+    'http://instagram.com',
+    'https://INSTAGRAM.com',
+    'http://www.instagram.com:80'
+  ),
+  slash: fc.constantFrom('', '/'),
+  query: fc.constantFrom('', '?igsh=abc', '?utm_source=ig_web_copy_link&img_index=x'),
+  hash: fc.constantFrom('', '#comments'),
+});
+
+describe('Instagram URL canonicalization properties', () => {
+  it('reads every spelling of a link as one target at one canonical URL', () => {
+    fc.assert(
+      fc.property(spelled, spelling, ({ path, url, target }, { origin, slash, query, hash }) => {
+        const canonical = canonicalizeInstagramUrl(`${origin}${path}${slash}${query}${hash}`);
+        expect(canonical?.url).toBe(url);
+        expect(canonical?.target).toMatchObject(target);
+      })
+    );
+  });
+
+  it('keeps a canonical URL unchanged when read again', () => {
+    const imageIndex = fc.option(fc.integer({ min: -2, max: 30 }), { nil: undefined });
+    fc.assert(
+      fc.property(spelled, imageIndex, ({ path }, index) => {
+        const query = index === undefined ? '' : `?img_index=${index}`;
+        const canonical = canonicalizeInstagramUrl(`https://instagram.com${path}/${query}`);
+        expect(canonical).not.toBeNull();
+        expect(canonicalizeInstagramUrl(canonical!.url)).toEqual(canonical);
+      })
+    );
+  });
+
+  it('keeps a positive carousel position and drops any other', () => {
+    fc.assert(
+      fc.property(shortcode, fc.integer({ min: -5, max: 1_000 }), (code, position) => {
+        const { url, target } = canonicalizeInstagramUrl(
+          `https://www.instagram.com/p/${code}/?img_index=${position}`
+        )!;
+        expect(target).toEqual({
+          type: 'post',
+          shortcode: code,
+          carouselIndex: position > 0 ? position - 1 : undefined,
+        });
+        expect(new URL(url).searchParams.get('img_index')).toBe(
+          position > 0 ? String(position) : null
+        );
+      })
+    );
   });
 });

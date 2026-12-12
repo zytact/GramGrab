@@ -17,7 +17,6 @@ import { FailureCodeSchema } from './failures.ts';
 import { WatchCommand, WatchFailureDetail, WatchResult, WatchCheckProgress } from './watch.ts';
 
 export { decodeJsonFrame, encodeFrame, encodeJsonFrame, FrameDecoder } from './framing.ts';
-export { localIpcEndpoint, type IpcEnvironment } from './ipc.ts';
 
 export const PROTOCOL_VERSION = 8 as const;
 
@@ -159,14 +158,20 @@ export class ValidationFailure extends Schema.TaggedClass<ValidationFailure>()(
   { message: Schema.String.pipe(Schema.nonEmptyString()) }
 ) {}
 
+export function describeCause(cause: unknown): string {
+  try {
+    return String(cause instanceof Error ? cause.message : cause);
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Describes an arbitrary thrown value as a ValidationFailure. `message` is non-empty, so
  * constructing one directly from `Error.message` can throw where the throw site cannot recover.
  */
 export const validationFailureFrom = (cause: unknown): ValidationFailure =>
-  ValidationFailure.make({
-    message: (cause instanceof Error ? cause.message : String(cause)) || 'Command failed.',
-  });
+  ValidationFailure.make({ message: describeCause(cause) || 'Command failed.' });
 
 export class CommandFailure extends Schema.TaggedClass<CommandFailure>()('CommandFailure', {
   failure: OperationFailure,

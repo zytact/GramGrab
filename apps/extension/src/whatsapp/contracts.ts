@@ -213,18 +213,19 @@ export function createWhatsAppCaptureId(): WhatsAppCaptureId {
 
 const StrictParseOptions = { onExcessProperty: 'error' as const };
 
-export function decodeWhatsAppInbound(value: unknown) {
-  return Schema.decodeUnknownEither(WhatsAppInboundEnvelope, StrictParseOptions)(value);
-}
-
-export function decodeWhatsAppOutbound(value: unknown) {
-  return Schema.decodeUnknownEither(WhatsAppOutboundEnvelope, StrictParseOptions)(value);
-}
-
-export function decodeWhatsAppDescriptor(value: unknown) {
-  return Schema.decodeUnknownEither(WhatsAppCaptureDescriptor, StrictParseOptions)(value);
-}
-
-export function encodeWhatsAppInbound(value: WhatsAppInboundEnvelope): unknown {
-  return Schema.encodeSync(WhatsAppInboundEnvelope, StrictParseOptions)(value);
-}
+export const decodeWhatsAppInbound = Schema.decodeUnknownEither(
+  WhatsAppInboundEnvelope,
+  StrictParseOptions
+);
+export const decodeWhatsAppOutbound = Schema.decodeUnknownEither(
+  WhatsAppOutboundEnvelope,
+  StrictParseOptions
+);
+export const decodeWhatsAppDescriptor = Schema.decodeUnknownEither(
+  WhatsAppCaptureDescriptor,
+  StrictParseOptions
+);
+export const encodeWhatsAppInbound: (value: WhatsAppInboundEnvelope) => unknown = Schema.encodeSync(
+  WhatsAppInboundEnvelope,
+  StrictParseOptions
+);

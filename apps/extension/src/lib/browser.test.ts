@@ -103,106 +103,62 @@ describe('browser shim', () => {
 
   describe('when only globalThis.chrome is present', () => {
     function makeChrome() {
-      const runtime = {
-        lastError: undefined as { message?: string } | undefined,
-        sendMessage: vi.fn(),
-        onMessage: { addListener: vi.fn() },
+      return {
+        runtime: {
+          lastError: undefined as { message?: string } | undefined,
+          getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
+          sendMessage: vi.fn().mockResolvedValue({ ok: true }),
+          onMessage: { addListener: vi.fn() },
+        },
+        tabs: { query: vi.fn().mockResolvedValue([{ id: 1 }]) },
+        downloads: { download: vi.fn().mockRejectedValue(new Error('download failed')) },
+        storage: {
+          local: {
+            get: vi.fn().mockResolvedValue({ foo: 'bar' }),
+            set: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+        contextMenus: {
+          create: vi.fn(),
+          removeAll: vi.fn((callback: () => void) => callback()),
+          update: vi.fn(),
+          onClicked: { addListener: vi.fn() },
+        },
       };
-      const tabs = { query: vi.fn() };
-      const downloads = { download: vi.fn() };
-      const storage = { local: { get: vi.fn(), set: vi.fn() } };
-      return { runtime, tabs, downloads, storage };
     }
 
     beforeEach(() => {
       (globalThis as G)['browser'] = undefined;
     });
 
-    it('wraps chrome.runtime.sendMessage into a Promise (success)', async () => {
-      const chrome = makeChrome();
-      chrome.runtime.sendMessage.mockImplementation((_msg: unknown, cb: (r: unknown) => void) =>
-        cb({ ok: true })
-      );
-      (globalThis as G)['chrome'] = chrome;
-
-      const shim = await loadShim();
-      const result = await shim.runtime.sendMessage({ type: 'TEST' });
-      expect(result).toEqual({ ok: true });
-      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-        { type: 'TEST' },
-        expect.any(Function)
-      );
-    });
-
-    it('rejects sendMessage when chrome.runtime.lastError is set', async () => {
-      const chrome = makeChrome();
-      chrome.runtime.sendMessage.mockImplementation((_msg: unknown, cb: (r: unknown) => void) => {
-        chrome.runtime.lastError = { message: 'Extension error' };
-        cb(undefined);
-        chrome.runtime.lastError = undefined;
-      });
-      (globalThis as G)['chrome'] = chrome;
-
-      const shim = await loadShim();
-      await expect(shim.runtime.sendMessage({})).rejects.toThrow('Extension error');
-    });
-
-    it('passes through runtime.onMessage.addListener', async () => {
+    it('delegates to the promise-based chrome APIs', async () => {
       const chrome = makeChrome();
       (globalThis as G)['chrome'] = chrome;
 
       const shim = await loadShim();
+      await expect(shim.runtime.sendMessage({ type: 'TEST' })).resolves.toEqual({ ok: true });
+      await expect(shim.tabs.query({ active: true })).resolves.toEqual([{ id: 1 }]);
+      await expect(shim.storage.get('foo')).resolves.toEqual({ foo: 'bar' });
+      await shim.storage.set({ key: 'value' });
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'TEST' });
       const listener = vi.fn();
       shim.runtime.onMessage.addListener(listener);
       expect(chrome.runtime.onMessage.addListener).toHaveBeenCalledWith(listener);
+      expect(chrome.storage.local.set).toHaveBeenCalledWith({ key: 'value' });
     });
 
-    it('wraps chrome.tabs.query into a Promise (success)', async () => {
-      const chrome = makeChrome();
-      const fakeTabs = [{ id: 1, url: 'https://www.instagram.com/' }];
-      chrome.tabs.query.mockImplementation((_q: unknown, cb: (tabs: unknown[]) => void) =>
-        cb(fakeTabs)
-      );
+    it('keeps every other API working when Chromium exposes no context menus', async () => {
+      const chrome: Partial<ReturnType<typeof makeChrome>> = makeChrome();
+      delete chrome.contextMenus;
       (globalThis as G)['chrome'] = chrome;
 
       const shim = await loadShim();
-      const tabs = await shim.tabs.query({ active: true, currentWindow: true });
-      expect(tabs).toEqual(fakeTabs);
+      await expect(shim.contextMenus.removeAll()).resolves.toBeUndefined();
+      await expect(shim.tabs.query({})).resolves.toEqual([{ id: 1 }]);
     });
 
-    it('rejects tabs.query when chrome.runtime.lastError is set', async () => {
-      const chrome = makeChrome();
-      chrome.tabs.query.mockImplementation((_q: unknown, cb: (tabs: unknown[]) => void) => {
-        chrome.runtime.lastError = { message: 'tabs error' };
-        cb([]);
-        chrome.runtime.lastError = undefined;
-      });
-      (globalThis as G)['chrome'] = chrome;
-
-      const shim = await loadShim();
-      await expect(shim.tabs.query({})).rejects.toThrow('tabs error');
-    });
-
-    it('wraps chrome.downloads.download into a Promise (success)', async () => {
-      const chrome = makeChrome();
-      chrome.downloads.download.mockImplementation((_opts: unknown, cb?: (id: number) => void) =>
-        cb?.(42)
-      );
-      (globalThis as G)['chrome'] = chrome;
-
-      const shim = await loadShim();
-      const id = await shim.downloads.download({ url: 'https://example.com/file.jpg' });
-      expect(id).toBe(42);
-    });
-
-    it('rejects downloads.download when chrome.runtime.lastError is set', async () => {
-      const chrome = makeChrome();
-      chrome.downloads.download.mockImplementation((_opts: unknown, cb?: (id: number) => void) => {
-        chrome.runtime.lastError = { message: 'download failed' };
-        cb?.(0);
-        chrome.runtime.lastError = undefined;
-      });
-      (globalThis as G)['chrome'] = chrome;
+    it('passes a rejected chrome call through to the caller', async () => {
+      (globalThis as G)['chrome'] = makeChrome();
 
       const shim = await loadShim();
       await expect(
@@ -210,27 +166,24 @@ describe('browser shim', () => {
       ).rejects.toThrow('download failed');
     });
 
-    it('wraps chrome.storage.local.get into a Promise', async () => {
+    it('settles Chromium context menu callbacks, which return no promise before Chromium 123', async () => {
       const chrome = makeChrome();
-      chrome.storage.local.get.mockImplementation(
-        (_keys: unknown, cb: (r: Record<string, unknown>) => void) => cb({ foo: 'bar' })
+      chrome.contextMenus.update.mockImplementation(
+        (_id: string, _properties: unknown, callback: () => void) => {
+          chrome.runtime.lastError = { message: 'No menu item' };
+          callback();
+          chrome.runtime.lastError = undefined;
+        }
       );
       (globalThis as G)['chrome'] = chrome;
 
       const shim = await loadShim();
-      const result = await shim.storage.get('foo');
-      expect(result).toEqual({ foo: 'bar' });
-    });
-
-    it('wraps chrome.storage.local.set into a Promise', async () => {
-      const chrome = makeChrome();
-      chrome.storage.local.set.mockImplementation(
-        (_items: Record<string, unknown>, cb?: () => void) => cb?.()
+      await expect(shim.contextMenus.removeAll()).resolves.toBeUndefined();
+      await expect(shim.contextMenus.update('gramgrab', { visible: true })).rejects.toThrow(
+        'No menu item'
       );
-      (globalThis as G)['chrome'] = chrome;
-
-      const shim = await loadShim();
-      await expect(shim.storage.set({ key: 'value' })).resolves.toBeUndefined();
+      await expect(shim.contextMenus.refresh()).resolves.toBeUndefined();
+      expect(() => shim.contextMenus.onShown.addListener(() => {})).not.toThrow();
     });
   });
 

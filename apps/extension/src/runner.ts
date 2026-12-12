@@ -1,5 +1,6 @@
 import { Effect, Layer } from 'effect';
 import {
+  DirectExport,
   ExportResult,
   ItemFailed,
   ItemSkipped,
@@ -7,6 +8,7 @@ import {
   InternalItemIndex,
   MediaIdentity,
   OperationFailure as ProtocolOperationFailure,
+  type ExportMode,
   type ExportOperation,
   type ItemOutcome,
   type MediaItem,
@@ -34,19 +36,69 @@ import { frameFilename } from './frame-export/timestamp.ts';
 
 type RunnerRequest = MessageOf<'RUN_EXPORT'>;
 
-export function resolveRequestedRunnerMedia(
-  media: readonly MediaItem[],
-  requested: ExportOperation
-): MediaItem | undefined {
-  const mediaId = requested.mediaIdentity?.mediaId;
-  if (mediaId) {
-    const matches = media.filter(item => item.mediaId === mediaId);
-    return matches.length === 1 ? matches[0] : undefined;
-  }
-  const item = media[requested.itemNumber - 1];
-  if (requested.mediaIdentity && requested.mediaIdentity.itemIndex !== item?.itemIndex)
-    return undefined;
-  return item;
+export function requestedRunnerMedia(
+  media: readonly MediaItem[]
+): (requested: ExportOperation) => MediaItem | undefined {
+  const byMediaId = new Map<string, MediaItem | undefined>();
+  for (const item of media)
+    if (item.mediaId) byMediaId.set(item.mediaId, byMediaId.has(item.mediaId) ? undefined : item);
+  return requested => {
+    const mediaId = requested.mediaIdentity?.mediaId;
+    if (mediaId) return byMediaId.get(mediaId);
+    const item = media[requested.itemNumber - 1];
+    if (requested.mediaIdentity && requested.mediaIdentity.itemIndex !== item?.itemIndex)
+      return undefined;
+    return item;
+  };
+}
+
+const ATTEMPT_MODE = {
+  DirectExport: 'direct',
+  FrameExport: 'frame',
+  SilentExport: 'silent',
+} as const satisfies Record<ExportMode['_tag'], AttemptOperation['mode']>;
+
+const filenameStem = (item: MediaItem) => `${item.filenameHint}_${item.itemIndex + 1}`;
+
+const originalFilename = (item: MediaItem) =>
+  `${filenameStem(item)}.${item.type === 'video' ? 'mp4' : 'jpg'}`;
+
+function exportFilename(
+  mode: ExportMode,
+  item: MediaItem,
+  requestedExport: RunnerRequest['requestedExport']
+): string {
+  if (mode._tag === 'SilentExport') return `${filenameStem(item)}_silent.mp4`;
+  if (mode._tag === 'DirectExport') return originalFilename(item);
+  return requestedExport
+    ? frameFilename(item.filenameHint, mode.timestampSeconds)
+    : `${filenameStem(item)}_frame.jpg`;
+}
+
+export function runnerOperation(
+  requested: ExportOperation,
+  item: MediaItem,
+  { requestedExport, recovery }: Pick<RunnerRequest, 'requestedExport' | 'recovery'>
+): AttemptOperation {
+  const mode = item.type === 'video' ? requested.mode : DirectExport.make({});
+  return {
+    operationId: requested.operationId,
+    requestId: createRequestId(),
+    itemIndex: item.itemIndex,
+    ...(item.mediaId ? { mediaId: item.mediaId } : {}),
+    url: item.url,
+    filename: exportFilename(mode, item, requestedExport),
+    mediaType: item.type,
+    originalUrl: item.url,
+    originalFilename: originalFilename(item),
+    mode: ATTEMPT_MODE[mode._tag],
+    displayIndex: item.itemIndex,
+    ...(mode._tag === 'FrameExport' ? { frameTimestampSeconds: mode.timestampSeconds } : {}),
+    ...(requested.rotation ? { rotation: requested.rotation } : {}),
+    ...(requested.crop ? { crop: requested.crop } : {}),
+    ...(requestedExport ? { requestedExport } : {}),
+    ...(recovery ? { recovery } : {}),
+  };
 }
 
 // fallow-ignore-next-line complexity
@@ -87,7 +139,6 @@ function toOutcome(operation: ExportOperation, result: DownloadOperationResult):
   });
 }
 
-// fallow-ignore-next-line complexity
 async function run({
   sourceUrl,
   originKind,
@@ -103,12 +154,14 @@ async function run({
         ? sendMessage({ type: 'FETCH_INSTANTS', login })
         : sendMessage({ type: 'FETCH_MEDIA', url: sourceUrl, login }));
   const operations: AttemptOperation[] = [];
+  const operationsByRequestId = new Map<string, AttemptOperation>();
   const invalid: ItemOutcome[] = [];
   const requestedById = new Map<string, ExportOperation>();
   const approved = new Set<string>();
   const required = new Set<string>();
+  const resolveMedia = requestedRunnerMedia(inspected.media ?? []);
   for (const requested of command.operations) {
-    const item = resolveRequestedRunnerMedia(inspected.media ?? [], requested);
+    const item = resolveMedia(requested);
     if (!item) {
       invalid.push(
         ItemFailed.make({
@@ -119,40 +172,11 @@ async function run({
       );
       continue;
     }
-    const mode =
-      requested.mode._tag === 'DirectExport'
-        ? 'direct'
-        : requested.mode._tag === 'FrameExport'
-          ? 'frame'
-          : 'silent';
     if (requested.mode._tag === 'SilentExport' && requested.mode.reencode === 'require')
       required.add(requested.operationId);
-    const extension = item.type === 'video' ? 'mp4' : 'jpg';
-    const suffix =
-      mode === 'silent' ? '_silent.mp4' : mode === 'frame' ? '_frame.jpg' : `.${extension}`;
-    operations.push({
-      operationId: requested.operationId,
-      requestId: createRequestId(),
-      itemIndex: item.itemIndex,
-      ...(item.mediaId ? { mediaId: item.mediaId } : {}),
-      url: item.url,
-      filename:
-        requestedExport && requested.mode._tag === 'FrameExport'
-          ? frameFilename(item.filenameHint, requested.mode.timestampSeconds)
-          : `${item.filenameHint}_${item.itemIndex + 1}${suffix}`,
-      mediaType: item.type,
-      originalUrl: item.url,
-      originalFilename: `${item.filenameHint}_${item.itemIndex + 1}.${extension}`,
-      mode,
-      displayIndex: item.itemIndex,
-      ...(requested.mode._tag === 'FrameExport'
-        ? { frameTimestampSeconds: requested.mode.timestampSeconds }
-        : {}),
-      ...(requested.rotation ? { rotation: requested.rotation } : {}),
-      ...(requested.crop ? { crop: requested.crop } : {}),
-      ...(requestedExport ? { requestedExport } : {}),
-      ...(recovery ? { recovery } : {}),
-    });
+    const operation = runnerOperation(requested, item, { requestedExport, recovery });
+    operations.push(operation);
+    operationsByRequestId.set(operation.requestId, operation);
     requestedById.set(requested.operationId, requested);
   }
   const results: DownloadOperationResult[] = [];
@@ -200,7 +224,7 @@ async function run({
   });
   const events = Layer.succeed(ExportEvents, {
     progress: (requestId, phase, progress) => {
-      const operation = operations.find(candidate => candidate.requestId === requestId);
+      const operation = operationsByRequestId.get(requestId);
       const requested = operation && requestedById.get(operation.operationId);
       notify({
         type: 'RUNNER_PROGRESS',

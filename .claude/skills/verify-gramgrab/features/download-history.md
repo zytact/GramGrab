@@ -133,13 +133,28 @@ node apps/cli/bin/gramgrab.mjs history redownload legacy-avatar older-avatar --j
 ```
 
 Both outcomes must be `HistoryRedownloadFailed` with `WATCH_AVATAR_CHANGED`,
-and no new file may land in `$GRAMGRAB_VERIFY_DOWNLOADS`. Read the outcomes,
-not the exit code. In the popup, the seeded rows sort first, so
+the command must exit 1, and no new file may land in
+`$GRAMGRAB_VERIFY_DOWNLOADS`. In the popup, the seeded rows sort first, so
 `node $D click "popup.html?surface" ".history-redownload"` must show `Avatar
 changed. ... History was kept.` For the positive case, export item 1 of
 `https://www.instagram.com/instagram/`; its receipt's `mediaId` is
 `profile-avatar:instagram:<pictureId>`, and re-downloading it starts a download.
 Restore the store afterwards.
+
+Every History action reports in its own notice above the list, a
+`.status-message` with class `success` or `error`, and leaves the fetch status
+alone. With the seeded receipt and the real one side by side, re-download the
+real one, then the seeded one, then the real one again. Select rows by
+`.history-filename` text, since each success adds a row and shifts the order.
+Read the notice after each click:
+
+```bash
+node $D eval "popup.html?surface" "JSON.stringify([...document.querySelectorAll('.status-message')].map(e=>({cls:e.className,text:e.textContent})))"
+```
+
+The three reads must be `status-message success` with `Download started.`,
+then `status-message error` with the Avatar refusal, then `status-message
+success` with `Download started.` again (#377).
 
 Repeat once with `{version:999,entries:[]}`. Opening history in the UI must show
 `Download history uses a newer version.`, the presentation of
@@ -154,6 +169,11 @@ on a non-verification profile.
   `Download history` section in the UI. Check both surfaces; they read the same
   store through different paths.
 - `history remove ENTRY_ID` drops exactly that entry and leaves the rest.
+- `history redownload` and `history remove` exit 1 when any ID is unknown,
+  listing it in `unknownEntryIds`, and `history redownload` also exits 1 when
+  any outcome is `HistoryRedownloadFailed`. Run each with `does-not-exist` and
+  require exit 1. A redownload whose every outcome is `HistoryRedownloadStarted`
+  exits 0.
 - `history clear` empties it, and the UI shows the cleared state without a
   reload.
 - A malformed supported store reports `repaired: true`. A future store version
@@ -166,6 +186,9 @@ on a non-verification profile.
   Keep identifiers and media URLs out of shared evidence. Use synthetic entries
   in a scratch profile if those export modes are unavailable, then restore its
   original store.
+- A History re-download notice takes the tone of its own outcome: success
+  reads `Download started.` as `status-message success` whether or not an
+  earlier re-download failed, and a failure reads as `status-message error`.
 - A WhatsApp receipt shows no display name and no re-download button. Its only
   control is `Remove WhatsApp receipt from history`. That absence is the
   feature, so capture it.

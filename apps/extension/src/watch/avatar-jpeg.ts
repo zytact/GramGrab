@@ -1,13 +1,10 @@
 import { Schema } from 'effect';
+import { encodeBase64 } from '../lib/base64.ts';
 import { AvatarJpeg } from './contracts.ts';
 
 /** The square side pictures are cropped and scaled to: twice the largest size the page shows. */
 const SIDE = 80;
-const base64 = (bytes: Uint8Array) => {
-  let text = '';
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text);
-};
+const isAvatarJpeg = Schema.is(AvatarJpeg);
 
 /** Loads a picture from the CDN and center-crops it to a small JPEG, or undefined if that fails. */
 export async function loadJpeg(url: string): Promise<string | undefined> {
@@ -32,8 +29,8 @@ export async function loadJpeg(url: string): Promise<string | undefined> {
       );
     bitmap.close();
     const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
-    const jpeg = base64(new Uint8Array(await blob.arrayBuffer()));
-    return Schema.is(AvatarJpeg)(jpeg) ? jpeg : undefined;
+    const jpeg = encodeBase64(new Uint8Array(await blob.arrayBuffer()));
+    return isAvatarJpeg(jpeg) ? jpeg : undefined;
   } catch {
     return undefined;
   }

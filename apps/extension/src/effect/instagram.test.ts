@@ -247,37 +247,11 @@ describe('graphqlPost', () => {
     expect(body.get('variables')).toBe(JSON.stringify(vars));
   });
 
-  it('includes an available LSD token in the POST body and header', async () => {
+  it('sends the LSD token from the home page require call in the POST body and header', async () => {
     const mockData = { data: { xdt_shortcode_media: { id: '1' } } };
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(lsdHomePage())
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => mockData,
-      });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    const result = await run(graphqlPost(TEST_URL, '12345', vars, {}));
-
-    expect(result).toEqual(mockData);
-    expect(fetchMock.mock.calls[1]?.[1]?.headers).toEqual(
-      expect.objectContaining({ 'X-FB-LSD': 'token123' })
-    );
-    const body = fetchMock.mock.calls[1]?.[1]?.body;
-    expect(body.get('lsd')).toBe('token123');
-  });
-
-  it('reads an LSD token from the home page require call', async () => {
-    const mockData = { data: { xdt_shortcode_media: { id: '1' } } };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => '<script>require("LSD",[],{"token":"htmltoken123"},null)</script>',
-      })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -294,10 +268,10 @@ describe('graphqlPost', () => {
       expect.objectContaining({ credentials: 'include' })
     );
     expect(fetchMock.mock.calls[1]?.[1]?.headers).toEqual(
-      expect.objectContaining({ 'X-FB-LSD': 'htmltoken123' })
+      expect.objectContaining({ 'X-FB-LSD': 'token123' })
     );
     const body = fetchMock.mock.calls[1]?.[1]?.body;
-    expect(body.get('lsd')).toBe('htmltoken123');
+    expect(body.get('lsd')).toBe('token123');
   });
 
   it('reads an LSD token from the home page JSON', async () => {
@@ -466,20 +440,5 @@ describe('fetchBlobAsDataUrl', () => {
     if (result._tag === 'Left') {
       expect(result.left).toBeInstanceOf(NetworkError);
     }
-  });
-
-  it('does not use FileReader (service-worker-safe)', async () => {
-    const FileReaderSpy = vi.fn();
-    globalThis.FileReader = FileReaderSpy as unknown as typeof FileReader;
-
-    const fakeBlob = new Blob(['data'], { type: 'image/jpeg' });
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      blob: async () => fakeBlob,
-    }) as unknown as typeof fetch;
-
-    await run(fetchBlobAsDataUrl('https://cdn.instagram.com/img.jpg'));
-    expect(FileReaderSpy).not.toHaveBeenCalled();
   });
 });

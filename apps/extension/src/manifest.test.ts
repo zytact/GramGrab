@@ -82,6 +82,17 @@ describe('manifest generation', () => {
     expect(manifest).not.toHaveProperty('browser_specific_settings');
   });
 
+  it('declares the browser floors the README documents', async () => {
+    const readme = await readFile('README.md', 'utf8');
+    expect(createManifest('chromium')).toMatchObject({ minimum_chrome_version: '111' });
+    expect(createManifest('firefox')).toMatchObject({
+      browser_specific_settings: { gecko: { strict_min_version: '115.0' } },
+    });
+    expect(createManifest('firefox')).not.toHaveProperty('minimum_chrome_version');
+    expect(readme).toContain('**Chromium 111+**');
+    expect(readme).toContain('**Firefox 115+**');
+  });
+
   it('updates Chromium installs from the latest GitHub release', () => {
     expect(createManifest('chromium').update_url).toBe(
       'https://github.com/zytact/GramGrab/releases/latest/download/updates.xml'
@@ -100,7 +111,7 @@ describe('manifest generation', () => {
       browser_specific_settings: {
         gecko: {
           id: 'gramgrab@zytact',
-          strict_min_version: '109.0',
+          strict_min_version: '115.0',
           data_collection_permissions: { required: ['none'] },
           update_url: 'https://github.com/zytact/GramGrab/releases/latest/download/updates.json',
         },

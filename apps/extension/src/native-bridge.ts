@@ -25,6 +25,11 @@ const MAX_RECONNECT_DELAY_MS = 30_000;
 const STABLE_CONNECTION_MS = 10_000;
 const RequestEnvelope = Schema.Struct({ version: Schema.Number, requestId: RequestId });
 type RequestEnvelope = Schema.Schema.Type<typeof RequestEnvelope>;
+const decodeRequestEnvelope = Schema.decodeUnknownEither(RequestEnvelope);
+const decodeCancelRequest = Schema.decodeUnknownEither(CancelRequest);
+const decodeRequest = Schema.decodeUnknownEither(Request);
+const encodeEvent = Schema.encodeSync(Event);
+const encodeRejected = Schema.encodeSync(Rejected);
 
 let port: NativePort | undefined;
 let reconnectDelay = INITIAL_RECONNECT_DELAY_MS;
@@ -52,13 +57,11 @@ function post(
   requestId: RequestId,
   event: Accepted | Completed | Rejected | import('@gramgrab/protocol').Progress
 ): void {
-  port?.postMessage(
-    Schema.encodeSync(Event)(Event.make({ version: PROTOCOL_VERSION, requestId, event }))
-  );
+  port?.postMessage(encodeEvent(Event.make({ version: PROTOCOL_VERSION, requestId, event })));
 }
 
 function rejectUnsupportedVersion(message: unknown): boolean {
-  const decoded = Schema.decodeUnknownEither(RequestEnvelope)(message);
+  const decoded = decodeRequestEnvelope(message);
   if (decoded._tag === 'Left') return false;
   const envelope = decoded.right;
   if (envelope.version === PROTOCOL_VERSION) return false;
@@ -70,7 +73,7 @@ export function unsupportedVersionEvent(envelope: RequestEnvelope) {
   return {
     version: envelope.version,
     requestId: envelope.requestId,
-    event: Schema.encodeSync(Rejected)(
+    event: encodeRejected(
       Rejected.make({
         failure: TransportFailure.make({ code: 'PROTOCOL_VERSION_UNSUPPORTED' }),
       })
@@ -79,15 +82,15 @@ export function unsupportedVersionEvent(envelope: RequestEnvelope) {
 }
 
 export function handleNativeMessage(message: unknown): void {
-  const cancellation = Schema.decodeUnknownEither(CancelRequest)(message);
+  const cancellation = decodeCancelRequest(message);
   if (cancellation._tag === 'Right') {
     activeRequests.get(cancellation.right.requestId)?.abort();
     return;
   }
   if (rejectUnsupportedVersion(message)) return;
-  const decoded = Schema.decodeUnknownEither(Request)(message);
+  const decoded = decodeRequest(message);
   if (decoded._tag === 'Left') {
-    const envelope = Schema.decodeUnknownEither(RequestEnvelope)(message);
+    const envelope = decodeRequestEnvelope(message);
     if (envelope._tag === 'Left') return;
     post(
       envelope.right.requestId,

@@ -6,7 +6,6 @@ import {
   normalizeBrowserDownloadFailure,
   normalizeWhatsAppCaptureFailure,
 } from '../errors/normalize';
-import { frameFilename } from '../frame-export/timestamp';
 import {
   captureWhatsAppVisibleStatus,
   WhatsAppCaptureError,
@@ -87,11 +86,7 @@ async function downloadSelection(
   const selection = whatsappExportSelection(
     { kind: handle.descriptor.kind, edited: Object.keys(exportModifiers(edit)).length > 0 },
     edit.exportChoice,
-    handle.filename,
-    frameFilename(
-      handle.filename.replace(/\.[^.]+$/u, ''),
-      edit.exportChoice.mode === 'frame' ? edit.exportChoice.timestampSeconds : 0
-    )
+    handle.filename
   );
   const operationForExport = attemptOperation(handle, edit, operation, selection);
   const candidate = await whatsappReencodeCandidate(handle, operationForExport);

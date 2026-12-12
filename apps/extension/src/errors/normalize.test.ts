@@ -1,15 +1,25 @@
+import { FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
+import { CheckIncompleteReason } from '@gramgrab/protocol';
 import {
   GraphQLRequestFailed,
   HttpError,
   InvalidInstagramUrl,
+  LinkedLoginUnavailable,
+  MediaDashOnlyUnsupported,
+  MediaNotFound,
   NetworkError,
+  RateLimited,
   ResponseShapeUnknown,
   AnswerUntrusted,
+  UsernameUnresolved,
 } from '../effect/errors.ts';
+import { thrownValue } from '../test/thrown-value.ts';
+import { isOperationFailure } from './contracts.ts';
 import {
   historyFailure,
   normalizeBrowserDownloadFailure,
+  normalizeFrameFailure,
   normalizeMediaTransferFailure,
   normalizeSourceFailure,
 } from './normalize.ts';
@@ -76,6 +86,60 @@ describe('operation failure normalization', () => {
     );
     expect(normalizeBrowserDownloadFailure(new Error('disk full')).code).toBe(
       'BROWSER_DOWNLOAD_FILE_FAILED'
+    );
+  });
+});
+
+const status = fc.integer({ min: 100, max: 599 });
+const failureCause = fc.oneof(
+  thrownValue,
+  thrownValue.map(cause => new NetworkError({ cause })),
+  fc.string().map(url => new InvalidInstagramUrl({ url })),
+  fc.string().map(username => new UsernameUnresolved({ username })),
+  fc.string().map(hint => new MediaNotFound({ hint })),
+  fc.string().map(context => new ResponseShapeUnknown({ context })),
+  fc.string().map(mediaId => new MediaDashOnlyUnsupported({ mediaId })),
+  fc.record({ status, message: fc.string() }).map(fields => new HttpError(fields)),
+  status.map(code => new GraphQLRequestFailed({ status: code })),
+  fc.constant(new RateLimited({ status: 429 })),
+  fc
+    .constantFrom('missing' as const, 'ended' as const)
+    .map(reason => new LinkedLoginUnavailable({ reason })),
+  fc.constantFrom(...CheckIncompleteReason.literals).map(reason => new AnswerUntrusted({ reason }))
+);
+
+describe('operation failure normalization properties', () => {
+  it('turns any failure into an operation failure the registry accepts', () => {
+    fc.assert(
+      fc.property(failureCause, cause => {
+        const normalized = [
+          normalizeSourceFailure(cause),
+          normalizeMediaTransferFailure(cause),
+          normalizeBrowserDownloadFailure(cause),
+          normalizeFrameFailure('timeout', cause),
+        ];
+        expect(normalized.filter(failure => !isOperationFailure(failure))).toEqual([]);
+      })
+    );
+  });
+
+  it('keeps every cause out of a WhatsApp download failure', () => {
+    fc.assert(
+      fc.property(failureCause, cause => {
+        const normalized = normalizeBrowserDownloadFailure(cause, 'whatsapp');
+        expect(isOperationFailure(normalized)).toBe(true);
+        expect(normalized).not.toHaveProperty('cause');
+      })
+    );
+  });
+
+  it('blames the format only for an unreadable answer and a rate limit only for a 429', () => {
+    fc.assert(
+      fc.property(failureCause, cause => {
+        const { code } = normalizeSourceFailure(cause);
+        expect(code === 'IG_RESPONSE_SHAPE_UNKNOWN').toBe(cause instanceof ResponseShapeUnknown);
+        expect(code === 'IG_RATE_LIMITED').toBe(cause instanceof RateLimited);
+      })
     );
   });
 });
