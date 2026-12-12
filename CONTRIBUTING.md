@@ -22,7 +22,7 @@ Never edit `.repos/`, `CHANGELOG.md`, or the version in `package.json` by hand.
 
 ## Local checks, review, and verification
 
-GramGrab uses Vite+ through the `vp` CLI. Install dependencies with `vp install`, then run these checks before opening a pull request. `vp run check` runs the format check, lint with type-aware rules, and a whole-program `tsrs --noEmit` type check on 4 threads, and CI runs it too:
+GramGrab uses Vite+ through the `vp` CLI. Install dependencies with `vp install`, then run these checks before opening a pull request. `vp run check` runs the format check and type-aware lint on 4 threads, then a whole-program `tsrs --noEmit` type check. CI runs it too:
 
 ```bash
 vp run check
