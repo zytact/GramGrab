@@ -557,57 +557,62 @@ function requestsHelp(arguments_: readonly string[]): boolean {
 
 /** A completed result that still reports an item or Watch it could not handle. */
 function unsuccessful(result: CommandResult): boolean {
-  return Match.value(result).pipe(
-    Match.tag('ExportResult', result =>
-      result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
-    ),
-    Match.tag(
-      'WatchCheckResult',
-      result =>
-        result.unknownWatches.length > 0 ||
-        result.outcomes.some(
-          outcome =>
-            outcome.deferredUntil !== undefined ||
-            outcome.kinds.some(
-              kind =>
-                kind._tag === 'KindCheckFailed' ||
-                (kind._tag === 'KindCheckSkipped' && kind.reason !== 'kind-off')
-            )
-        )
-    ),
-    Match.tag('WatchLifecycleResult', result => result.unknownWatches.length > 0),
-    Match.tag(
-      'WatchMoveResult',
-      result => result.unknownWatches.length > 0 || result.alreadyWatched.length > 0
-    ),
-    Match.tag(
-      'WatchAttentionRecoverResult',
-      result =>
-        result.refused.length > 0 ||
-        result.failures.length > 0 ||
-        result.unknownAttentionIds.length > 0
-    ),
-    Match.tag('WatchInboxRemoveResult', result => result.unknownEntryIds.length > 0),
-    Match.tag(
-      'WatchInboxExportResult',
-      result =>
-        result.unknownEntryIds.length > 0 ||
-        result.outcomes.some(
-          outcome =>
-            outcome.failures.length > 0 ||
-            (outcome.skipped?.length ?? 0) > 0 ||
-            outcome.warning !== undefined
-        )
-    ),
-    Match.tag(
-      'WatchRecoverResult',
-      result =>
-        result.refused.length > 0 ||
-        result.unknownEntryIds.length > 0 ||
-        (result.outcomes?.some(outcome => outcome.state !== 'recovered') ?? false)
-    ),
-    Match.orElse(() => false)
-  );
+  const cannotFail = () => false;
+  const hasUnknownEntries = (result: { readonly unknownEntryIds: readonly string[] }) =>
+    result.unknownEntryIds.length > 0;
+  return Match.valueTags(result, {
+    StatusResult: cannotFail,
+    EchoResult: cannotFail,
+    InspectResult: cannotFail,
+    InstantsInspectResult: cannotFail,
+    HistoryListResult: cannotFail,
+    HistoryClearResult: cannotFail,
+    DebugGetResult: cannotFail,
+    DebugExportResult: cannotFail,
+    WatchListResult: cannotFail,
+    WatchNeedsResult: cannotFail,
+    WatchShowResult: cannotFail,
+    WatchAddResult: cannotFail,
+    WatchSetResult: cannotFail,
+    WatchesExportResult: cannotFail,
+    WatchInboxListResult: cannotFail,
+    ExportResult: result => result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded'),
+    HistoryRemoveResult: hasUnknownEntries,
+    HistoryRedownloadResult: result =>
+      hasUnknownEntries(result) ||
+      result.outcomes.some(outcome => outcome._tag === 'HistoryRedownloadFailed'),
+    WatchesImportResult: result => result.unconfirmed.length > 0 || result.stopped !== undefined,
+    WatchCheckResult: result =>
+      result.unknownWatches.length > 0 ||
+      result.outcomes.some(
+        outcome =>
+          outcome.deferredUntil !== undefined ||
+          outcome.kinds.some(
+            kind =>
+              kind._tag === 'KindCheckFailed' ||
+              (kind._tag === 'KindCheckSkipped' && kind.reason !== 'kind-off')
+          )
+      ),
+    WatchLifecycleResult: result => result.unknownWatches.length > 0,
+    WatchMoveResult: result => result.unknownWatches.length > 0 || result.alreadyWatched.length > 0,
+    WatchAttentionRecoverResult: result =>
+      result.refused.length > 0 ||
+      result.failures.length > 0 ||
+      result.unknownAttentionIds.length > 0,
+    WatchInboxRemoveResult: hasUnknownEntries,
+    WatchInboxExportResult: result =>
+      hasUnknownEntries(result) ||
+      result.outcomes.some(
+        outcome =>
+          outcome.failures.length > 0 ||
+          (outcome.skipped?.length ?? 0) > 0 ||
+          outcome.warning !== undefined
+      ),
+    WatchRecoverResult: result =>
+      result.refused.length > 0 ||
+      hasUnknownEntries(result) ||
+      (result.outcomes?.some(outcome => outcome.state !== 'recovered') ?? false),
+  });
 }
 
 function printTerminal(event: EventPayload, json: boolean): void {
