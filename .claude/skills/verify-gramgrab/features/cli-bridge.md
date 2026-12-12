@@ -107,7 +107,8 @@ fi
 - `history list` prints a `HistoryListResult`, exit 0. `debug get` prints a
   `DebugGetResult` whose `report` is JSON with `diagnosticsVersion: 2` and a
   `browser.majorVersion` matching the browser doctor reported. Without `--json`
-  each prints a label line before its JSON, so parse stdout only with `--json`.
+  the phase prints on stderr as a bare label such as `history`, and stdout holds
+  the same result pretty-printed.
 - `help` exits 0 with a `gramgrab watch` line for every action the
   `watch unknown` usage error names, and `watch unknown` exits 2 with
   `Usage: gramgrab watch list|show|add|...` naming `recover`. Neither touches
@@ -130,14 +131,21 @@ fi
   The native host PID (`ps aux | grep gramgrab-native-host`) is unchanged after
   the run. A host that forwarded the oversized frame would be restarted by
   the browser.
-- **Every command reaches a terminal event.** A failing command prints a
-  `Rejected` on stderr and exits 1 (rejection) or 2 (invalid input or
-  transport), never nothing. Drive at least one failure per run, because a
+- **Every command ends with a result or an error.** A rejected command exits 1
+  and prints its `Rejected` failure. With `--json` that is the one line on
+  stdout, the same place a `Completed` result goes. Without it, the failure
+  prints on stderr. A command with no terminal result, such as one whose
+  arguments the CLI refuses or one that cannot reach the extension, exits 2
+  with stdout empty. A command never ends with nothing. Drive at least one
+  rejection per run in both modes, with the streams saved apart, because a
   passing success path proves nothing about the failure path:
 
   ```bash
-  node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/explore/ --json
-  # {"failure":{"code":"INPUT_INVALID_SOURCE_URL","scope":"batch"},"_tag":"CommandFailure"}, exit 1
+  node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/explore/ --json >"$EV/reject.out" 2>"$EV/reject.err"; echo "exit=$?"
+  # reject.out: {"failure":{"code":"INPUT_INVALID_SOURCE_URL","scope":"batch"},"_tag":"CommandFailure"}, exit 1
+  # reject.err: {"type":"progress","phase":"resolving"} and nothing else
+  node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/explore/ >"$EV/reject-human.out" 2>"$EV/reject-human.err"; echo "exit=$?"
+  # reject-human.out is empty; reject-human.err ends with the same failure, exit 1
   ```
 
 ## Gotchas

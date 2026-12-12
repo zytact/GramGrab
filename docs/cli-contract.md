@@ -173,11 +173,20 @@ reports a removed or default picture, and whether other endpoints share this ID,
 observed, so those cases fail closed rather than count as changes.
 
 JSON progress is newline-delimited on stderr. Numeric updates are coalesced to 0%, 25%, 50%, 75%,
-and 100% milestones per item and phase. Phase changes are always emitted, and the terminal result
-is emitted once on stdout. Exit 0 means full success, exit 1 means command rejection, at least one
-unsuccessful item outcome, or an unknown Watch selector or entry ID, and exit 2 means argument,
-validation, or transport failure. A `history redownload` entry that fails is an unsuccessful item
-outcome.
+and 100% milestones per item and phase. Phase changes are always emitted. With `--json`, the CLI
+prints one terminal JSON object on stdout. A completed command prints its result. A rejected command
+prints its failure, such as
+`{"failure":{"code":"INPUT_INVALID_SOURCE_URL","scope":"batch"},"_tag":"CommandFailure"}`. A script
+reads one JSON object from stdout either way. A `_tag` of `CommandFailure`, `ValidationFailure`,
+`BrowserFailure` or `TransportFailure` means rejection, and any other `_tag` names a result.
+Without `--json`, a rejection prints on stderr. A command ends with no terminal result when the CLI
+refuses its arguments before sending, or when, for example, the extension is unreachable, the
+connection drops, a deadline passes, or the person cancels. It then prints on stderr, as
+`{"type":"error","message":...}` with `--json`, and leaves stdout empty. Exit 0 means full success,
+exit 1 means command rejection, at least one unsuccessful item outcome, or an unknown Watch
+selector or entry ID, and exit 2 means no terminal result. A rejection exits 1 even when its
+failure is a `TransportFailure` such as `PROTOCOL_VERSION_UNSUPPORTED`. A `history redownload`
+entry that fails is an unsuccessful item outcome.
 
 ## Capability inventory
 

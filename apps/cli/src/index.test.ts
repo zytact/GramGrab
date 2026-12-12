@@ -651,8 +651,10 @@ describe('CLI watch process', SPAWNS_CLI, () => {
     );
 
     expect(result.code).toBe(1);
-    expect(result.stdout).toBe('');
-    expect(result.stderr).toContain(UNATTENDED_DISCLOSURE);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      _tag: 'CommandFailure',
+      detail: { text: UNATTENDED_DISCLOSURE },
+    });
     expect(server.requests[0]?.command).toMatchObject({ acceptUnattended: false });
     await server.close();
   });
@@ -676,15 +678,34 @@ describe('CLI watch process', SPAWNS_CLI, () => {
     await server.close();
   });
 
-  it('exits 1 on a protocol version rejection', async () => {
+  it('exits 1 with a --json rejection as the one stdout line', async () => {
+    const endpoint = await testEndpoint();
+    const server = await answeringServer(endpoint, () => [
+      Progress.make({ phase: 'resolving' }),
+      Rejected.make({ failure: TransportFailure.make({ code: 'PROTOCOL_VERSION_UNSUPPORTED' }) }),
+    ]);
+
+    const result = await runCliProcess(['watch', 'list', '--json'], endpoint);
+
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stdout)).toEqual({
+      _tag: 'TransportFailure',
+      code: 'PROTOCOL_VERSION_UNSUPPORTED',
+    });
+    expect(JSON.parse(result.stderr)).toEqual({ type: 'progress', phase: 'resolving' });
+    await server.close();
+  });
+
+  it('exits 1 with a rejection on stderr without --json', async () => {
     const endpoint = await testEndpoint();
     const server = await answeringServer(endpoint, () =>
       Rejected.make({ failure: TransportFailure.make({ code: 'PROTOCOL_VERSION_UNSUPPORTED' }) })
     );
 
-    const result = await runCliProcess(['watch', 'list', '--json'], endpoint);
+    const result = await runCliProcess(['watch', 'list'], endpoint);
 
     expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
     expect(result.stderr).toContain('PROTOCOL_VERSION_UNSUPPORTED');
     await server.close();
   });
