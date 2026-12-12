@@ -52,13 +52,11 @@ export const readStories = (raw: unknown, targetId: string, nowSeconds: number) 
       item => item.taken_at <= nowSeconds + CLOCK_SKEW_SECONDS && item.expiring_at > item.taken_at
     );
     if (!timed) return yield* Effect.fail(untrusted());
-    return reel.items.map(
-      (item): TimedRef => ({
-        _tag: 'Story',
-        mediaId: item.pk,
-        mediaType: item.media_type === 2 ? 'video' : 'image',
-        takenAt: item.taken_at,
-        expiresAt: item.expiring_at,
-      })
-    );
+    return reel.items.map((item): TimedRef => ({
+      _tag: 'Story',
+      mediaId: item.pk,
+      mediaType: item.media_type === 2 ? 'video' : 'image',
+      takenAt: item.taken_at,
+      expiresAt: item.expiring_at,
+    }));
   });

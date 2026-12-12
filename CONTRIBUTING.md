@@ -22,7 +22,7 @@ Never edit `.repos/`, `CHANGELOG.md`, or the version in `package.json` by hand.
 
 ## Local checks, review, and verification
 
-GramGrab uses Vite+ through the `vp` CLI. Install dependencies with `vp install`, then run these checks before opening a pull request. `vp run check` runs the same format, lint, and typecheck pass as `vp check` on 4 threads:
+GramGrab uses Vite+ through the `vp` CLI. Install dependencies with `vp install`, then run these checks before opening a pull request. `vp run check` runs the format check and type-aware lint on 4 threads, then a whole-program `tsrs --noEmit` type check. CI runs it too:
 
 ```bash
 vp run check
@@ -47,4 +47,4 @@ Pull request titles must follow [Conventional Commits](https://www.conventionalc
 
 The committed `pnpm-lock.yaml` is authoritative for reproducible installs. CI uses `vp install --frozen-lockfile` and fails when dependency declarations and the lockfile drift.
 
-Vite+, its Vite core alias, and its Vitest alias are a coordinated pre-1.0 toolchain. Their exact versions in `package.json` and the overrides must be updated together. Dependabot checks npm dependencies weekly and groups these three packages in a single pull request. Maintainers do not merge dependency updates automatically. Validate each update with the local checks above before merging.
+Vite+, its Vite core alias, and tsrs move together. Their exact versions live in the `catalog` in `pnpm-workspace.yaml`, and Vitest comes from Vite+. Upgrade them with `pnpm dlx --package=vite-plus@<version> vp migrate --no-interactive`, then set `tsrs` to the version Vite+ depends on (`npm view vite-plus@<version> dependencies.tsrs`) so lint and the type check run one checker. Dependabot checks npm dependencies weekly and groups these packages in a single pull request. Maintainers do not merge dependency updates automatically. Validate each update with the local checks above before merging.

@@ -7,3 +7,4 @@ node_modules/
 TODOS.md
 .plans/
 .pi-subagents/artifacts
+.vitest/

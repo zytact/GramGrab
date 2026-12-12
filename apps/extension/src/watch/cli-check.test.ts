@@ -192,14 +192,9 @@ describe('native Watch checks', () => {
     expect(listed.result).toMatchObject({
       watches: [
         {
+          lastCheckAt: expect.any(Number),
           kinds: expect.arrayContaining([
-            {
-              _tag: 'KindChecked',
-              kind: 'stories',
-              catchingUp: false,
-              lastSuccessAt: expect.any(Number),
-              lastCheckAt: expect.any(Number),
-            },
+            { _tag: 'KindChecked', kind: 'stories', lastSuccessAt: expect.any(Number) },
           ]),
         },
       ],

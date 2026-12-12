@@ -157,7 +157,7 @@ function markedAncestorWithinPlayer(
   player: Element,
   marker: string
 ): Element | undefined {
-  for (let current = element.parentElement; current && current !== player; ) {
+  for (let current = element.parentElement; current && current !== player;) {
     if (hasMarker(current, marker)) return current;
     current = current.parentElement;
   }

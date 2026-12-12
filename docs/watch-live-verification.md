@@ -39,7 +39,7 @@ Runtime request spacing, rolling capacity and shared backoff remain enforced.
    preserved and uncertainty requires an explicit decision. Save As acceptance
    needs an actual native dialog and naturally eligible media. Synthetic browser
    adapters own outcome-write failure and uncertainty where no live event exists.
-7. Run `vp check`, `vp test run`, `vp run fallow`, `vp run build`,
+7. Run `vp run check`, `vp test run`, `vp run fallow`, `vp run build`,
    `vp run package:tools` and `vp run verify:whatsapp-packages`. Consult
    [boundary coverage](watch-boundary-coverage.md) for every extension-owned
    boundary and all 14 required Watch failure codes, plus notification failures.

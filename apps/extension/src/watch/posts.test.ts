@@ -23,14 +23,12 @@ const targetPosts = fc
             video: fc.boolean(),
             author: authorship,
           })
-          .map(
-            ({ takenAt, video, author }): FakePost => ({
-              id: String(id),
-              takenAt,
-              video,
-              ...author,
-            })
-          )
+          .map(({ takenAt, video, author }): FakePost => ({
+            id: String(id),
+            takenAt,
+            video,
+            ...author,
+          }))
       )
     )
   );

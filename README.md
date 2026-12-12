@@ -198,7 +198,7 @@ vp test run
 vp test
 
 # Format, lint, and type check in one pass
-vp check
+vp run check
 
 # CLI and native host, bundled into artifacts/
 vp run package:tools
