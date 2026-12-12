@@ -26,16 +26,6 @@ describe('blobToDataUrl', () => {
   });
 });
 
-describe('jsonToDataUrl', () => {
-  it('round-trips a JSON value with unicode as a base64 JSON data URL', () => {
-    const value = { a: 1, b: 'café ☕', c: [true, null] };
-    const url = jsonToDataUrl(value);
-    expect(url).toMatch(/^data:application\/json;base64,/);
-    const bytes = Uint8Array.from(atob(url.split(',')[1] ?? ''), c => c.charCodeAt(0));
-    expect(JSON.parse(new TextDecoder().decode(bytes))).toEqual(value);
-  });
-});
-
 const platformEncoders = {
   native: function toBase64(this: Uint8Array) {
     return Buffer.from(this).toString('base64');
@@ -69,9 +59,9 @@ describe.each(Object.entries(platformEncoders))('data URLs with the %s encoder',
   });
 
   it('encodes unicode JSON as UTF-8', () => {
-    const value = { name: 'café ☕ 📷', nested: ['ñ', '中文'] };
-    expect(jsonToDataUrl(value)).toBe(
-      `data:application/json;base64,${Buffer.from(JSON.stringify(value, null, 2)).toString('base64')}`
+    const json = JSON.stringify({ name: 'café ☕ 📷', nested: ['ñ', '中文'] }, null, 2);
+    expect(jsonToDataUrl(json)).toBe(
+      `data:application/json;base64,${Buffer.from(json).toString('base64')}`
     );
   });
 });

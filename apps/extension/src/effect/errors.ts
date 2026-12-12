@@ -37,7 +37,7 @@ export class MediaDashOnlyUnsupported extends Data.TaggedError('MediaDashOnlyUns
   mediaId: string;
 }> {}
 
-// Frame extraction (Phase 7+)
+// Frame extraction
 export class VideoFrameExtractionFailed extends Data.TaggedError('VideoFrameExtractionFailed')<{
   reason: 'no-duration' | 'no-frame' | 'no-canvas' | 'no-blob' | 'timeout';
 }> {}

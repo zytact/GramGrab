@@ -7,7 +7,6 @@ export async function blobToDataUrl(blob: Blob): Promise<string> {
   return `data:${blob.type || 'application/octet-stream'};base64,${base64}`;
 }
 
-export function jsonToDataUrl(value: unknown): string {
-  const base64 = encodeBase64(textEncoder.encode(JSON.stringify(value, null, 2)));
-  return `data:application/json;base64,${base64}`;
+export function jsonToDataUrl(json: string): string {
+  return `data:application/json;base64,${encodeBase64(textEncoder.encode(json))}`;
 }

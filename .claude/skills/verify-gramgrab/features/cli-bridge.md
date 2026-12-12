@@ -149,12 +149,23 @@ fi
   `js/background.js` target, enable `Runtime`, and watch `Runtime.exceptionThrown`.
   A throw inside the handler's own `catch` block presents exactly this way, and
   #164 fixed one that hung every failing command.
-- `gramgrab debug export` sets `saveAs: true`, so it opens a native Save As
-  dialog and leaves the download `in_progress` with an empty filename until a
-  human answers. It will look like a hang in a scripted run. Use `debug get`,
-  and if you already triggered it, cancel with
-  `chrome.downloads.search({state:'in_progress'})` plus `cancel` through the
-  service worker target.
+- `gramgrab debug export` sets `saveAs: true`. The CLI still exits 0 at once
+  with `status: started`, because the download has begun. A headed browser then
+  waits on a native Save As dialog with the download `in_progress` and an empty
+  filename. Headless has no dialog, so the download ends `interrupted` with
+  `error: USER_CANCELED` and nothing lands in `$GRAMGRAB_VERIFY_DOWNLOADS`.
+  Either way the exported bytes are the item's `data:application/json` URL.
+  Read them from the service worker target. Ask for the newest JSON data URL,
+  since the profile keeps download history from earlier runs:
+
+  ```bash
+  node $D eval "js/background.js" \
+    "new Promise(r=>chrome.downloads.search({urlRegex:'^data:application/json',orderBy:['-startTime'],limit:1},([d])=>r(d?.url)))"
+  ```
+
+  The base64 payload must decode to the `debug get` report, byte for byte
+  apart from `capturedAt`. Cancel a headed run's dialog with
+  `chrome.downloads.search({state:'in_progress'})` plus `cancel`.
 - Subcommands are separate argv entries. `gramgrab "history list"` is one
   argument and fails with `Unknown command: history list`, exit 2. Pass
   `history list` as two words. Piping the CLI into `head` hides this, because
