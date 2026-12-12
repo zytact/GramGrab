@@ -1208,12 +1208,13 @@ describe('Watches options page', { timeout: 15_000 }, () => {
   });
 
   it('rereads the lists once after a burst of Watch writes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     seedWatchWithProblemAndEntry();
     render(<Watches />);
     await screen.findByText(`@${VIEWER.username}`, {
       selector: '.opt-logins-menu summary .opt-name',
     });
-    const settle = () => new Promise(resolve => setTimeout(resolve, 400));
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(400));
     await settle();
     const avatarReads = () =>
       vi
