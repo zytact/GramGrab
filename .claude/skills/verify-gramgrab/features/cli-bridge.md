@@ -164,8 +164,7 @@ fi
   ```
 
   The base64 payload must decode to the `debug get` report, byte for byte
-  apart from `capturedAt` and any item's `expiredAtCapture`, which both
-  depend on the moment of capture. Cancel a headed run's dialog with
+  apart from `capturedAt`. Cancel a headed run's dialog with
   `chrome.downloads.search({state:'in_progress'})` plus `cancel`.
 - Subcommands are separate argv entries. `gramgrab "history list"` is one
   argument and fails with `Unknown command: history list`, exit 2. Pass
