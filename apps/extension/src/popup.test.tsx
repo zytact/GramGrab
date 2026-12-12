@@ -7,7 +7,7 @@ import Popup from './popup';
 import * as whatsappCapture from './whatsapp/capture';
 import * as whatsappExport from './whatsapp/export';
 import { SilentPreflight } from './silent-video/contracts';
-import { DownloadAcceptedResult } from './download/contracts';
+import { createOperationId, createRequestId, DownloadAcceptedResult } from './download/contracts';
 import { WORKSPACE_TRANSFER_KEY } from './workspace/contracts';
 
 vi.mock('./styles.css', () => ({}));
@@ -712,6 +712,70 @@ describe('Popup', () => {
     expect(within(entry).queryByRole('link')).toBeNull();
     expect(within(entry).queryByRole('button', { name: /re-download/i })).toBeNull();
     expect(entry.querySelector('img')).toBeNull();
+  });
+
+  it('styles each History re-download notice by its own outcome', async () => {
+    const historyEntry = (id: string) => ({
+      id,
+      origin: {
+        kind: 'source',
+        sourceUrl: 'https://www.instagram.com/instagram/',
+        sourceKind: 'profile',
+      },
+      itemIndex: 0,
+      mediaType: 'image',
+      filenameHint: id,
+      downloadedAt: 1,
+      outcome: 'accepted',
+    });
+    (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockImplementation(
+      async (message: { type: string; entryId?: string }) => {
+        if (message.type === 'GET_DOWNLOAD_HISTORY')
+          return { entries: [historyEntry('instagram_profile'), historyEntry('older_avatar')] };
+        if (message.type !== 'REDOWNLOAD_HISTORY_ENTRY') return {};
+        return message.entryId === 'older_avatar'
+          ? {
+              failure: {
+                platform: 'instagram',
+                code: 'WATCH_AVATAR_CHANGED',
+                phase: 'resolving',
+                scope: 'item',
+              },
+            }
+          : {
+              results: [
+                DownloadAcceptedResult.make({
+                  operationId: createOperationId(),
+                  requestId: createRequestId(),
+                  status: 'started',
+                }),
+              ],
+            };
+      }
+    );
+    const user = userEvent.setup();
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    const redownload = async (filename: string) => {
+      const entry = (await screen.findByText(filename)).closest('.history-entry');
+      if (!(entry instanceof HTMLElement)) throw new Error(`Expected History entry ${filename}.`);
+      await user.click(within(entry).getByRole('button', { name: 'Re-download' }));
+      return screen.findByRole('status');
+    };
+
+    const firstSuccess = await redownload('instagram_profile');
+    expect(firstSuccess.textContent).toBe('Download started.');
+    expect(firstSuccess.className).toBe('status-message success');
+
+    const failure = await redownload('older_avatar');
+    expect(failure.textContent).toBe(
+      'Avatar changed. The account has a newer Avatar now, so this recorded one is no longer available. History was kept.'
+    );
+    expect(failure.className).toBe('status-message error');
+
+    const successAfterFailure = await redownload('instagram_profile');
+    expect(successAfterFailure.textContent).toBe('Download started.');
+    expect(successAfterFailure.className).toBe('status-message success');
   });
 
   it('opens a workspace tab from the header action', async () => {

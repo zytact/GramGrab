@@ -278,7 +278,7 @@ interface ExportRecordResponse {
   warning?: WarningCode;
 }
 
-interface RedownloadFrame {
+export interface RedownloadFrame {
   itemIndex: number;
   mediaId?: string;
   url: string;
@@ -290,9 +290,9 @@ interface RedownloadFrame {
   crop?: Crop;
 }
 
-type RedownloadSilent = Omit<RedownloadFrame, 'timestampSeconds'>;
+export type RedownloadSilent = Omit<RedownloadFrame, 'timestampSeconds'>;
 
-type RedownloadModified = RedownloadSilent & { mediaType: MediaType };
+export type RedownloadModified = RedownloadSilent & { mediaType: MediaType };
 
 type RedownloadHistoryEntryResponse =
   | { failure: OperationFailure }
