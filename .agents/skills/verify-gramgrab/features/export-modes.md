@@ -118,6 +118,24 @@ that the second document is doing the work:
 node .agents/skills/verify-gramgrab/scripts/drive.mjs targets | grep runner.html
 ```
 
+A cancel that lands while the runner window is still opening must close that
+window when it appears (#391). Opening takes milliseconds, so slow it down in the
+worker first, then cancel while `windows.create` is pending:
+
+```bash
+D=.agents/skills/verify-gramgrab/scripts/drive.mjs; W=js/background.js
+node $D eval $W "(() => { const real = chrome.windows.create.bind(chrome.windows); globalThis.__realCreate = real; globalThis.__creates = 0; chrome.windows.create = o => (globalThis.__creates++, new Promise(r => setTimeout(r, 4000)).then(() => real(o))); return 'delayed'; })()"
+node apps/cli/bin/gramgrab.mjs export "$GG_VIDEO_URL" --item 1 --mode frame --json 2>/dev/null & CLI=$!
+until [ "$(node $D eval $W 'globalThis.__creates')" != 0 ]; do sleep 0.25; done
+kill -INT $CLI; wait $CLI; sleep 8
+node $D targets | grep runner.html
+node $D eval $W "(() => { chrome.windows.create = globalThis.__realCreate; return 'restored'; })()"
+```
+
+The CLI exits 2 with `Request cancelled.`, and `targets` must list no
+`runner.html` once the delayed window has opened. Restore `windows.create` before
+driving anything else.
+
 ### Crop
 
 Fetch one image and one video with audio into the workspace. `instagram`'s
