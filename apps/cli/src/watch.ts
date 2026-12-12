@@ -156,7 +156,7 @@ const parsers: Record<string, (parsed: WatchArguments) => WatchCommand> = {
   recover: ({ positionals }) => {
     const [action, operation, ...entryIds] = positionals;
     if (action !== 'notify' || (operation !== 'retry' && operation !== 'dismiss'))
-      throw new Error('Usage: gramgrab watch recover notify retry|dismiss ENTRY_ID ...');
+      throw new Error('Usage: gramgrab watch recover notify retry|dismiss ENTRY_ID...');
     const [first, ...rest] = entryIds;
     if (!first) throw new Error('gramgrab watch recover needs at least one ENTRY_ID.');
     return WatchRecover.make({ action, operation, entryIds: [first, ...rest] });
@@ -224,13 +224,13 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   recover: ['--json'],
 };
 
-export const WATCH_ACTIONS = Object.keys(parsers);
+export const WATCH_SUBCOMMANDS = Object.keys(parsers);
 
 /** Parses `gramgrab watch ACTION ...` after the `watch` word. */
 export function parseWatchArguments(arguments_: readonly string[]): WatchCommand {
   const action = arguments_[0] ?? '';
   const parse = Object.hasOwn(parsers, action) ? parsers[action] : undefined;
-  if (!parse) throw new Error(`Usage: gramgrab watch ${WATCH_ACTIONS.join('|')}`);
+  if (!parse) throw new Error(`Usage: gramgrab watch ${WATCH_SUBCOMMANDS.join('|')}`);
   const parsed = split(arguments_.slice(1));
   const unknown = [...parsed.flags, ...parsed.values.keys()].find(
     option => !ALLOWED[action]?.includes(option)

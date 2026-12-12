@@ -37,7 +37,7 @@ import {
 import packageJson from '../../../package.json';
 import { versionSkewHint } from './update.ts';
 import { createProgressPrinter, HELP, parseCliArguments, request } from './index.ts';
-import { WATCH_ACTIONS } from './watch.ts';
+import { WATCH_SUBCOMMANDS } from './watch.ts';
 
 interface CliProcessResult {
   readonly code: number | null;
@@ -473,11 +473,11 @@ describe('CLI watch grammar', () => {
     expect(() => command(...arguments_)).toThrow(message);
   });
 
-  it('lists every watch action in HELP', () => {
-    const helpActions = [...HELP.matchAll(/gramgrab watch ([a-z|]+)/g)].flatMap(match =>
+  it('lists every watch subcommand in HELP', () => {
+    const helpSubcommands = [...HELP.matchAll(/gramgrab watch ([a-z|]+)/g)].flatMap(match =>
       (match[1] ?? '').split('|')
     );
-    expect(helpActions).toEqual(expect.arrayContaining(WATCH_ACTIONS));
+    expect(helpSubcommands).toEqual(expect.arrayContaining(WATCH_SUBCOMMANDS));
   });
 });
 
