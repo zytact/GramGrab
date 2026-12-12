@@ -53,11 +53,13 @@ const fromV1 = (watches: readonly Watch[]): WatchStore => ({
   })),
 });
 
-const encodedBytes = (encoded: typeof WatchStore.Encoded): number =>
-  new TextEncoder().encode(JSON.stringify(encoded)).length;
+const textEncoder = new TextEncoder();
 
-/** The bytes `store` takes once written. Encodes the whole store. */
-export const storeBytes = (store: WatchStore): number => encodedBytes(encodeStore(store));
+const encodedBytes = (encoded: typeof WatchStore.Encoded): number =>
+  textEncoder.encode(JSON.stringify(encoded)).length;
+
+/** The bytes `store` takes once written. Its schema has no transforms, so it is its own encoding. */
+export const storeBytes = (store: WatchStore): number => encodedBytes(store);
 
 export const withinStoreBudget = (store: WatchStore): boolean =>
   storeBytes(store) <= STORE_BUDGET_BYTES;
@@ -114,6 +116,7 @@ const StoreHealth = Schema.Struct({
   at: Schema.Number,
 });
 export type StoreHealth = Schema.Schema.Type<typeof StoreHealth>;
+const decodeStoreHealth = Schema.decodeUnknownOption(StoreHealth);
 
 async function recordFailure(
   code: 'WATCH_STORE_CAPACITY_EXCEEDED' | 'WATCH_STORE_FAILED'
@@ -133,6 +136,6 @@ export async function storeHealth(): Promise<StoreHealth | undefined> {
   const stored = await browser.sessionStorage
     .get(HEALTH_KEY)
     .catch((): Record<string, unknown> => ({}));
-  const decoded = Schema.decodeUnknownOption(StoreHealth)(stored[HEALTH_KEY]);
+  const decoded = decodeStoreHealth(stored[HEALTH_KEY]);
   return decoded._tag === 'Some' ? decoded.value : undefined;
 }

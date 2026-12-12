@@ -1,8 +1,9 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vite-plus';
+import { build, defineConfig, type Plugin } from 'vite-plus';
 import react from '@vitejs/plugin-react';
 import { createManifest, parseBrowserTarget } from './apps/extension/scripts/manifest.mjs';
+import { WHATSAPP_CONTROLLER_FILE } from './apps/extension/src/whatsapp/limits.ts';
 
 const browser = parseBrowserTarget(process.env.BROWSER ?? 'chromium');
 const autoInput = { auto: true } as const;
@@ -19,6 +20,40 @@ const firefoxPackageOutput = {
   pattern: 'extension/firefox/gramgrab.xpi',
   base: 'workspace' as const,
 };
+
+const whatsAppControllerEntry = resolve(extensionRoot, 'src/whatsapp/controller-entry.ts');
+
+async function bundleWhatsAppController() {
+  const result = await build({
+    configFile: false,
+    logLevel: 'warn',
+    build: {
+      write: false,
+      lib: {
+        entry: whatsAppControllerEntry,
+        formats: ['iife'],
+        name: 'gramgrabWhatsAppController',
+      },
+    },
+  });
+  const [output] = [result].flat();
+  if (output === undefined || !('output' in output) || output.output.length !== 1)
+    throw new Error('WhatsApp controller must bundle to exactly one chunk');
+  const [chunk] = output.output;
+  return chunk;
+}
+
+function whatsAppControllerBundle(): Plugin {
+  return {
+    name: 'whatsapp-controller-bundle',
+    apply: 'build',
+    async buildStart() {
+      const chunk = await bundleWhatsAppController();
+      for (const id of chunk.moduleIds) this.addWatchFile(id);
+      this.emitFile({ type: 'asset', fileName: WHATSAPP_CONTROLLER_FILE, source: chunk.code });
+    },
+  };
+}
 
 export default defineConfig({
   pack: {
@@ -45,44 +80,54 @@ export default defineConfig({
     tasks: {
       'build-chromium': {
         command: 'BROWSER=chromium vp build',
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
-        output: [chromiumOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
+          output: [chromiumOutput],
+        },
       },
       'build-firefox': {
         command: 'BROWSER=firefox vp build',
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
-        output: [firefoxOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
+          output: [firefoxOutput],
+        },
       },
       'build-all': {
         command: ['vp run build-chromium', 'vp run build-firefox'],
       },
       'package-chromium': {
         command: ['vp run build-chromium', 'node apps/extension/scripts/package-chromium.mjs'],
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
-        output: [chromiumOutput, chromiumPackageOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
+          output: [chromiumOutput, chromiumPackageOutput],
+        },
       },
       'package-firefox': {
         command: ['vp run build-firefox', 'node apps/extension/scripts/package-firefox.mjs'],
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
-        output: [firefoxOutput, firefoxPackageOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
+          output: [firefoxOutput, firefoxPackageOutput],
+        },
       },
       'package-tools': {
         command: ['vp pack', 'node apps/native-host/scripts/package-tools.mjs'],
-        input: [
-          'apps/cli/src/**',
-          'apps/cli/bin/gramgrab.cmd',
-          'apps/native-host/bin/gramgrab-native-host.cmd',
-          'apps/native-host/src/**',
-          'apps/native-host/manifests/**',
-          'apps/native-host/scripts/package-tools.mjs',
-          'apps/native-host/scripts/verify-tools.mjs',
-          'packages/protocol/src/**',
-          'package.json',
-          'pnpm-lock.yaml',
-          'tsconfig.json',
-          'vite.config.ts',
-        ],
-        output: [{ pattern: 'artifacts/**', base: 'workspace' }],
+        cache: {
+          input: [
+            'apps/cli/src/**',
+            'apps/cli/bin/gramgrab.cmd',
+            'apps/native-host/bin/gramgrab-native-host.cmd',
+            'apps/native-host/src/**',
+            'apps/native-host/manifests/**',
+            'apps/native-host/scripts/package-tools.mjs',
+            'apps/native-host/scripts/verify-tools.mjs',
+            'packages/protocol/src/**',
+            'package.json',
+            'pnpm-lock.yaml',
+            'tsconfig.json',
+            'vite.config.ts',
+          ],
+          output: [{ pattern: 'artifacts/**', base: 'workspace' }],
+        },
       },
     },
   },
@@ -178,6 +223,10 @@ export default defineConfig({
       'typescript/prefer-namespace-keyword': 'error',
       'typescript/triple-slash-reference': 'error',
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'react/immutability': 'off',
+      'react/purity': 'off',
+      'react/refs': 'off',
+      'react/set-state-in-effect': 'off',
     },
     overrides: [
       {
@@ -267,6 +316,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    whatsAppControllerBundle(),
     {
       name: 'extension-metadata',
       async writeBundle() {
@@ -307,9 +357,6 @@ export default defineConfig({
         popup: resolve(extensionRoot, 'templates/popup.html'),
         runner: resolve(extensionRoot, 'templates/runner.html'),
         options: resolve(extensionRoot, 'templates/options.html'),
-        // The controller entry has no exports or external imports so it can be
-        // injected as a classic packaged isolated-world script.
-        'whatsapp-controller': resolve(extensionRoot, 'src/whatsapp/controller-entry.ts'),
         // background.ts is bundled directly as a JS module entry - no HTML
         // wrapper needed. Both Chromium (service_worker) and Firefox (scripts)
         // reference js/background.js in their respective manifests.

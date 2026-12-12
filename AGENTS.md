@@ -32,17 +32,15 @@ Use Vite+ as the primary workflow surface: prefer `vp` commands over package-man
 
 ## WhatsApp acquisition
 
-`apps/extension/src/whatsapp/` acquires one **Visible Status** at a time and hands the bytes to an edit session. Its privacy constraints are binding on every change: `docs/whatsapp-privacy.md` is the contract, `docs/adr/0001`-`0004` record why. Load those before touching this path. The invariants that most often get broken by accident:
+`apps/extension/src/whatsapp/` acquires one **Visible Status** at a time and hands the bytes to an edit session that edits and exports like any other media. Its privacy constraints are binding on every change: `docs/whatsapp-privacy.md` is the contract, `docs/adr/0001`, `0002` and `0010` record why. Load those before touching this path. The invariants that most often get broken by accident:
 
 - Page reach is `activeTab` plus `scripting`. A WhatsApp host permission, persistent or optional, is out.
-- Captured bytes live in memory only. No `storage`, IndexedDB, OPFS, or filesystem.
-- One flat 10-minute edit lease from capture-complete. Interaction never resets or extends it, and terminal operations are pre-flight checked against the remaining lease.
 - WhatsApp diagnostics are a distinct structural-only type that cannot hold a URL, name, or identifier.
 - A WhatsApp history entry is a receipt, not a handle: no re-download affordance, no display name.
 
-Files: `contracts.ts` (Effect schemas for the port protocol), `controller-runtime.ts` (page side), `capture.ts` (extension side), `limits.ts` (bounds), plus `export.ts`, `mode.ts`, `mute.ts`, `lease.ts`.
+Files: `contracts.ts` (Effect schemas for the port protocol), `controller-runtime.ts` (page side), `capture.ts` (extension side), `limits.ts` (bounds), plus `export.ts` (edited exports through the shared frame, rotation, crop and video paths) and `mode.ts`.
 
-Synthetic tests are authoritative for every extension-owned boundary; `docs/whatsapp-boundary-coverage.md` maps boundary to test. `docs/whatsapp-live-verification.md` is a human-run procedure for browser facts tests cannot establish.
+Synthetic tests are authoritative for every extension-owned boundary; `docs/whatsapp-boundary-coverage.md` maps boundary to test. `docs/whatsapp-live-verification.md` is the agent-run procedure for browser facts tests cannot establish.
 
 ## Vendored Repositories
 
@@ -95,6 +93,13 @@ The canonical failure registry and compatibility contract live in `docs/error-mo
 
 Vite+ controls the pre-commit hook.
 
+## Before opening a PR
+
+Complete both gates before filing a PR:
+
+- **Adversarial code review.** Run the user's `code-review` skill when available; otherwise run an adversarial review directly against the diff and repo standards. Fix confirmed findings and iterate for up to 3 review rounds until a pass comes back clean; if findings remain after round 3, note them in the PR description.
+- **End-to-end verification.** For behavior changes, load `.agents/skills/verify-gramgrab/SKILL.md` and verify the changed flows end to end against the real extension and CLI before submitting.
+
 # Using Vite+, the Unified Toolchain for the Web
 
 This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
@@ -111,7 +116,7 @@ vp test run --changed origin/main
 vp run fallow
 ```
 
-`vp run check` checks formatting, lints and type checks the whole project on 4 threads. Use it instead of `vp check`, which takes every core. Vitest is capped at 4 workers too.
+`vp run check` checks formatting, lints with type-aware rules, and type checks the whole project with tsrs, each step on about 4 cores. Use it instead of `vp check`, which takes every core. Vitest is capped at 4 workers too.
 
 Run only the tests relevant to the change. `--changed origin/main` runs the test files that import anything changed since `origin/main`, committed or not. It runs the full suite when the change touches a file in `forceRerunTriggers` in `vitest.config.ts`, such as `package.json`, test setup, or `__fixtures__/`. A test that reads a file from disk or spawns one cannot be traced through imports, so add that file there. When you know which test files cover the change, pass their paths to `vp test run` instead.
 

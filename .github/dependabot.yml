@@ -10,7 +10,7 @@ updates:
         patterns:
           - vite
           - vite-plus
-          - vitest
+          - tsrs
     ignore:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']

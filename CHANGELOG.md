@@ -1,5 +1,64 @@
 # Changelog
 
+## [4.11.3](https://github.com/zytact/GramGrab/compare/v4.11.2...v4.11.3) (2026-12-10)
+
+
+### Performance Improvements
+
+* count Watch attention 880x faster, decode history 17x faster, and relay IPC frames 10x faster ([#452](https://github.com/zytact/GramGrab/issues/452)) ([d511370](https://github.com/zytact/GramGrab/commit/d51137099baf65b2bcba53846283c501d16feee9))
+
+## [4.11.2](https://github.com/zytact/GramGrab/compare/v4.11.1...v4.11.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* stop one CLI client breaking another's command, and close three more invariant gaps ([#444](https://github.com/zytact/GramGrab/issues/444)) ([e927c5a](https://github.com/zytact/GramGrab/commit/e927c5ac9740b890fba108927ca93136ab261cf8))
+
+
+### Performance Improvements
+
+* decode IPC frames 100x+, WhatsApp chunks 8-400x, and Watch lists 6-10x faster ([#451](https://github.com/zytact/GramGrab/issues/451)) ([669ec81](https://github.com/zytact/GramGrab/commit/669ec81f8dc139f16a287a061737e1ef85345490))
+
+## [4.11.1](https://github.com/zytact/GramGrab/compare/v4.11.0...v4.11.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **preview:** play CORP-protected CDN videos and keep silent downloads as .mp4 ([#438](https://github.com/zytact/GramGrab/issues/438)) ([a704568](https://github.com/zytact/GramGrab/commit/a7045682756afaa5ab3f40b90b2e0215a7567d15))
+* **test:** rethrow rejections from the fake-clock settled helper ([fceaf90](https://github.com/zytact/GramGrab/commit/fceaf90cead6da520340b94349a8b93a740f3876))
+* **test:** stop the cli-inbox frame export test failing on a slow import ([ff3c123](https://github.com/zytact/GramGrab/commit/ff3c1230437cfece324905968acdb4de0f9ef807))
+
+## [4.11.0](https://github.com/zytact/GramGrab/compare/v4.10.0...v4.11.0) (2026-11-20)
+
+
+### Features
+
+* **verify:** drive WhatsApp capture through the real toolbar popup ([7b0d99b](https://github.com/zytact/GramGrab/commit/7b0d99b4c93a67010c52dbd1909b372e2cb73c43))
+* **whatsapp:** ask before re-encoding a captured Status ([848da8d](https://github.com/zytact/GramGrab/commit/848da8d411f13346f108dd22cb897c78b878bb32))
+* **whatsapp:** rotate and crop a captured Visible Status ([7e362ee](https://github.com/zytact/GramGrab/commit/7e362ee15d7c2a3f02ccd288aa38bb882ab4c8dc))
+* **whatsapp:** rotate and crop a captured Visible Status ([70c42ff](https://github.com/zytact/GramGrab/commit/70c42fffe7c78140a1e181c95702f9fb924a309d)), closes [#425](https://github.com/zytact/GramGrab/issues/425)
+
+
+### Bug Fixes
+
+* **verify:** fail drive action when another popup could be driven instead ([99b89ad](https://github.com/zytact/GramGrab/commit/99b89adcc4001a8a9a96f737da5e75e5105e609f))
+* **whatsapp:** lock edits during export and offer re-capture without an encoder ([90f12f9](https://github.com/zytact/GramGrab/commit/90f12f9258ed55bd25b008f1e719992be5b7e7d0))
+* **whatsapp:** name an edited photo .jpg and pick the export path once ([52e26f4](https://github.com/zytact/GramGrab/commit/52e26f406979b42a1b7736a9e76c4f21e85ef546))
+* **whatsapp:** revoke export URLs even when the download settled early ([9161c07](https://github.com/zytact/GramGrab/commit/9161c0741b74a32d67cae1aba9a930f3aa4dc20c))
+
+## [4.10.0](https://github.com/zytact/GramGrab/compare/v4.9.1...v4.10.0) (2026-11-15)
+
+
+### Features
+
+* **verify:** run the verify skill from native Windows, not only WSL ([#411](https://github.com/zytact/GramGrab/issues/411)) ([f60fe68](https://github.com/zytact/GramGrab/commit/f60fe68faa01246d2dfafed2aa7287e4a2871e13))
+
+
+### Bug Fixes
+
+* **test:** let the CLI and native host IPC tests run on Windows ([87a5848](https://github.com/zytact/GramGrab/commit/87a58481723627c7a5b8f0070a9fea733aca01cd))
+* **test:** listen on named pipes for IPC tests on Windows ([99d409b](https://github.com/zytact/GramGrab/commit/99d409b22a0999c030625a6efcb8dd23b14a8ec5))
+
 ## [4.9.1](https://github.com/zytact/GramGrab/compare/v4.9.0...v4.9.1) (2026-11-14)
 
 

@@ -11,18 +11,17 @@ import {
   CaptureStart,
   ChunkAck,
   createWhatsAppCaptureId,
-  decodeWhatsAppInbound,
   decodeWhatsAppOutbound,
   encodeWhatsAppInbound,
   decodeWhatsAppDescriptor,
   type CaptureMetadata as CaptureMetadataValue,
   type WhatsAppCaptureDescriptor,
+  type WhatsAppInboundEnvelope,
   type WhatsAppOutboundEnvelope,
   type WhatsAppShapeEvidence,
 } from './contracts.ts';
 import {
   WHATSAPP_CONTROLLER_FILE,
-  WHATSAPP_EDIT_LEASE_MS,
   WHATSAPP_IDLE_TIMEOUT_MS,
   WHATSAPP_MAX_CHUNK_BYTES,
   WHATSAPP_MAX_CHUNKS,
@@ -32,10 +31,10 @@ import {
   WHATSAPP_PROTOCOL_VERSION,
   WHATSAPP_RETENTION_MS,
   WHATSAPP_TRANSFER_TIMEOUT_MS,
-  extensionForWhatsAppMime,
   isWhatsAppWebUrl,
 } from './limits.ts';
-import { decodeCanonicalBase64 } from './base64.ts';
+import { decodeValidatedBase64 } from './base64.ts';
+import { nameFreeFilename } from './filename.ts';
 import { makeWhatsAppCaptureSnapshot, WhatsAppCaptureSnapshot } from './snapshot.ts';
 
 export type WhatsAppCaptureFailureReason =
@@ -47,8 +46,7 @@ export type WhatsAppCaptureFailureReason =
   | 'status-changed'
   | 'transfer-failed'
   | 'cancelled'
-  | 'download-failed'
-  | 'retention-expired';
+  | 'download-failed';
 
 export class WhatsAppCaptureError extends Error {
   readonly reason: WhatsAppCaptureFailureReason;
@@ -84,7 +82,6 @@ export interface WhatsAppCaptureHandle {
 export interface WhatsAppCaptureOptions {
   readonly browser?: BrowserShim;
   readonly now?: () => number;
-  readonly onLeaseExpired?: () => void;
   readonly operationId?: OperationId;
   readonly requestId?: ReturnType<typeof createRequestId>;
 }
@@ -107,14 +104,6 @@ function removePortListener<T>(
   callback: T
 ): void {
   event.removeListener?.(callback);
-}
-
-function nameFreeFilename(descriptor: WhatsAppCaptureDescriptor): string {
-  const stamp = new Date(descriptor.capturedAt)
-    .toISOString()
-    .replace(/[-:]/gu, '')
-    .replace(/\.\d{3}Z$/u, 'Z');
-  return `whatsapp-visible-status-${stamp}.${extensionForWhatsAppMime(descriptor.mimeType)}`;
 }
 
 function activeTabFrom(tabs: readonly { id?: number; url?: string }[]): ActiveTab | undefined {
@@ -157,7 +146,6 @@ function metadataDescriptor(
     height: metadata.height,
     ...(metadata.kind === 'video' ? { durationMs: metadata.durationMs } : {}),
     capturedAt: captureCompletedAt,
-    retentionDeadline: captureCompletedAt + WHATSAPP_EDIT_LEASE_MS,
   });
   return Either.isRight(result) ? result.right : undefined;
 }
@@ -203,7 +191,6 @@ class WhatsAppCaptureSession {
   #requestId: ReturnType<typeof createRequestId>;
   #browser: BrowserShim;
   #now: () => number;
-  #onLeaseExpired: (() => void) | undefined;
   #tabId: number | undefined;
   #port: CapturePort | undefined;
   #removePortListeners: (() => void) | undefined;
@@ -212,8 +199,6 @@ class WhatsAppCaptureSession {
   #removeDownloadListener: (() => void) | undefined;
   #absoluteTimer: ReturnType<typeof setTimeout> | undefined;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
-  #editLeaseTimer: ReturnType<typeof setTimeout> | undefined;
-  #editLeaseDeadline: number | undefined;
   #metadata: CaptureMetadataValue | undefined;
   #chunks: Uint8Array<ArrayBuffer>[] = [];
   #aggregateLength = 0;
@@ -225,7 +210,6 @@ class WhatsAppCaptureSession {
   #settled = false;
   #accepted = false;
   #released = false;
-  #leaseExpired = false;
   #resolveCapture: ((handle: WhatsAppCaptureHandle) => void) | undefined;
   #rejectCapture: ((error: WhatsAppCaptureError) => void) | undefined;
   #capturePromise: Promise<WhatsAppCaptureHandle> | undefined;
@@ -233,7 +217,6 @@ class WhatsAppCaptureSession {
   constructor(options: WhatsAppCaptureOptions = {}) {
     this.#browser = options.browser ?? browser;
     this.#now = options.now ?? Date.now;
-    this.#onLeaseExpired = options.onLeaseExpired;
     this.operationId = options.operationId ?? createOperationId();
     this.#requestId = options.requestId ?? createRequestId();
   }
@@ -308,7 +291,7 @@ class WhatsAppCaptureSession {
       transferTimeoutMs: WHATSAPP_TRANSFER_TIMEOUT_MS,
       retentionMs: WHATSAPP_RETENTION_MS,
     });
-    this.#post(encodeWhatsAppInbound(start));
+    this.#post(start);
     this.#resetIdleTimer();
   }
 
@@ -356,14 +339,12 @@ class WhatsAppCaptureSession {
     }
   }
 
-  #post(value: unknown): void {
-    if (!this.#port || this.#released) throw new WhatsAppCaptureError('transfer-failed');
-    const decoded = decodeWhatsAppInbound(value);
-    if (Either.isLeft(decoded) || this.#seenRequestIds.has(decoded.right.requestId))
+  #post(envelope: WhatsAppInboundEnvelope): void {
+    if (!this.#port || this.#released || this.#seenRequestIds.has(envelope.requestId))
       throw new WhatsAppCaptureError('transfer-failed');
-    this.#seenRequestIds.add(decoded.right.requestId);
+    this.#seenRequestIds.add(envelope.requestId);
     try {
-      this.#port.postMessage(value);
+      this.#port.postMessage(encodeWhatsAppInbound(envelope));
     } catch {
       throw new WhatsAppCaptureError('transfer-failed');
     }
@@ -382,31 +363,6 @@ class WhatsAppCaptureSession {
       () => this.#fail(new WhatsAppCaptureError('transfer-failed')),
       WHATSAPP_IDLE_TIMEOUT_MS
     );
-  }
-
-  #armEditLeaseTimer(deadline: number): void {
-    this.#editLeaseDeadline = deadline;
-    this.#editLeaseTimer = globalThis.setTimeout(
-      () => this.#expireEditLease(),
-      Math.max(0, deadline - this.#now())
-    );
-  }
-
-  #expireEditLease(): void {
-    if (this.#leaseExpired || this.#released) return;
-    this.#leaseExpired = true;
-    try {
-      this.#onLeaseExpired?.();
-    } finally {
-      this.#fail(new WhatsAppCaptureError('retention-expired'));
-    }
-  }
-
-  #assertEditLeaseAvailable(): void {
-    const deadline = this.#editLeaseDeadline;
-    if (!this.#leaseExpired && (deadline === undefined || this.#now() < deadline)) return;
-    this.#expireEditLease();
-    throw new WhatsAppCaptureError('retention-expired');
   }
 
   #handleMessage(value: unknown): void {
@@ -459,8 +415,8 @@ class WhatsAppCaptureSession {
   #acceptedChunkBytes(message: CaptureChunk): Uint8Array<ArrayBuffer> | undefined {
     const metadata = this.#metadata;
     if (!metadata || this.#settled || message.sequence !== this.#expectedSequence) return undefined;
-    const decoded = decodeCanonicalBase64(message.payload);
-    if (!decoded || decoded.length !== message.decodedLength) return undefined;
+    const decoded = decodeValidatedBase64(message.payload);
+    if (decoded.length !== message.decodedLength) return undefined;
     return chunkFitsCapture(decoded, metadata, this.#chunks.length, this.#aggregateLength)
       ? decoded
       : undefined;
@@ -490,15 +446,13 @@ class WhatsAppCaptureSession {
     this.#expectedSequence++;
     try {
       this.#post(
-        encodeWhatsAppInbound(
-          ChunkAck.make({
-            protocolVersion: WHATSAPP_PROTOCOL_VERSION,
-            requestId: createRequestId(),
-            operationId: this.operationId,
-            tag: 'ChunkAck',
-            sequence: message.sequence,
-          })
-        )
+        ChunkAck.make({
+          protocolVersion: WHATSAPP_PROTOCOL_VERSION,
+          requestId: createRequestId(),
+          operationId: this.operationId,
+          tag: 'ChunkAck',
+          sequence: message.sequence,
+        })
       );
     } catch (error) {
       this.#fail(
@@ -522,22 +476,19 @@ class WhatsAppCaptureSession {
     const { descriptor, snapshot } = completed;
     this.#snapshot = snapshot;
     this.#chunks = [];
-    this.#armEditLeaseTimer(descriptor.retentionDeadline);
     if (this.#absoluteTimer !== undefined) globalThis.clearTimeout(this.#absoluteTimer);
     this.#absoluteTimer = undefined;
     this.#settled = true;
     this.#accepted = true;
     try {
       this.#post(
-        encodeWhatsAppInbound(
-          CaptureAccept.make({
-            protocolVersion: WHATSAPP_PROTOCOL_VERSION,
-            requestId: createRequestId(),
-            operationId: this.operationId,
-            tag: 'CaptureAccept',
-            captureId: descriptor.captureId,
-          })
-        )
+        CaptureAccept.make({
+          protocolVersion: WHATSAPP_PROTOCOL_VERSION,
+          requestId: createRequestId(),
+          operationId: this.operationId,
+          tag: 'CaptureAccept',
+          captureId: descriptor.captureId,
+        })
       );
       if (this.#idleTimer !== undefined) globalThis.clearTimeout(this.#idleTimer);
       this.#idleTimer = undefined;
@@ -550,7 +501,7 @@ class WhatsAppCaptureSession {
     const handle: WhatsAppCaptureHandle = {
       descriptor,
       snapshot,
-      filename: nameFreeFilename(descriptor),
+      filename: nameFreeFilename(descriptor.capturedAt, descriptor.mimeType),
       download: () => this.#download(handle),
       release: () => this.release(),
     };
@@ -563,7 +514,6 @@ class WhatsAppCaptureSession {
     if (this.#downloadId !== undefined && !this.#downloadTerminal) {
       return { downloadId: this.#downloadId, filename: handle.filename };
     }
-    this.#assertEditLeaseAvailable();
     const snapshot = this.#snapshot;
     if (this.#released || snapshot !== handle.snapshot) {
       throw new WhatsAppCaptureError('download-failed');
@@ -608,15 +558,11 @@ class WhatsAppCaptureSession {
       this.release();
       throw new WhatsAppCaptureError('download-failed');
     }
-    try {
-      const current = await this.#browser.downloads.search({ id: downloadId });
-      const state = current[0]?.state;
-      if (state === 'complete' || state === 'interrupted') {
-        this.#downloadTerminal = true;
-        this.release();
-      }
-    } catch {
-      // The retention ceiling remains the fallback when the browser cannot report state.
+    const current = await this.#browser.downloads.search({ id: downloadId }).catch(() => undefined);
+    const state = current?.[0]?.state;
+    if (state === 'complete' || state === 'interrupted') {
+      this.#downloadTerminal = true;
+      this.release();
     }
   }
 
@@ -658,11 +604,7 @@ class WhatsAppCaptureSession {
       rejectCapture?.(error);
     }
     const cancelReason =
-      error.reason === 'retention-expired'
-        ? 'timeout'
-        : error.reason === 'page-access-failed'
-          ? 'tab-invalidated'
-          : 'protocol-error';
+      error.reason === 'page-access-failed' ? 'tab-invalidated' : 'protocol-error';
     this.release(cancelReason);
   }
 
@@ -670,15 +612,13 @@ class WhatsAppCaptureSession {
     if (!this.#port || this.#accepted || this.#settled) return;
     try {
       this.#post(
-        encodeWhatsAppInbound(
-          CaptureCancel.make({
-            protocolVersion: WHATSAPP_PROTOCOL_VERSION,
-            requestId: createRequestId(),
-            operationId: this.operationId,
-            tag: 'CaptureCancel',
-            reason,
-          })
-        )
+        CaptureCancel.make({
+          protocolVersion: WHATSAPP_PROTOCOL_VERSION,
+          requestId: createRequestId(),
+          operationId: this.operationId,
+          tag: 'CaptureCancel',
+          reason,
+        })
       );
     } catch {
       // The port is already gone or rejected the cancellation.
@@ -686,12 +626,11 @@ class WhatsAppCaptureSession {
   }
 
   #clearTimersAndListeners(): void {
-    for (const timer of [this.#absoluteTimer, this.#idleTimer, this.#editLeaseTimer]) {
+    for (const timer of [this.#absoluteTimer, this.#idleTimer]) {
       if (timer !== undefined) globalThis.clearTimeout(timer);
     }
     this.#absoluteTimer = undefined;
     this.#idleTimer = undefined;
-    this.#editLeaseTimer = undefined;
     for (const remove of [
       this.#removePortListeners,
       this.#removeTabListeners,

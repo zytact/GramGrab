@@ -1,3 +1,4 @@
+import { FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { distributeMasonryItems } from './masonry';
 
@@ -24,5 +25,37 @@ describe('distributeMasonryItems', () => {
 
   it('returns the requested empty columns when there are no items', () => {
     expect(distributeMasonryItems([], 3, () => 1)).toEqual([[], [], []]);
+  });
+});
+
+describe('masonry properties', () => {
+  const heights = fc.array(fc.integer({ min: 1, max: 2_000 }), { maxLength: 60 });
+  const columnCount = fc.integer({ min: 1, max: 6 });
+
+  it('places every item once and keeps source order within each column', () => {
+    fc.assert(
+      fc.property(heights, columnCount, (sizes, count) => {
+        const columns = distributeMasonryItems(
+          sizes.map((_, index) => index),
+          count,
+          index => sizes[index]!
+        );
+        expect(columns).toHaveLength(count);
+        expect(columns.flat().sort((a, b) => a - b)).toEqual(sizes.map((_, index) => index));
+        for (const column of columns) expect(column).toEqual([...column].sort((a, b) => a - b));
+      })
+    );
+  });
+
+  it('keeps column heights within one tallest item of each other', () => {
+    fc.assert(
+      fc.property(heights, columnCount, (sizes, count) => {
+        const columns = distributeMasonryItems(sizes, count, size => size);
+        const totals = columns.map(column => column.reduce((sum, size) => sum + size, 0));
+        expect(Math.max(...totals) - Math.min(...totals)).toBeLessThanOrEqual(
+          Math.max(0, ...sizes)
+        );
+      })
+    );
   });
 });

@@ -6,7 +6,6 @@ import { getDownloadCalls, getMockBrowser, resetBrowserMocks } from '../test/set
 import { createOperationId, createRequestId } from '../download/contracts.ts';
 import { captureWhatsAppVisibleStatus } from './capture.ts';
 import { decodeWhatsAppInbound } from './contracts.ts';
-import { WHATSAPP_EDIT_LEASE_MS } from './limits.ts';
 
 const encodeBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
@@ -151,7 +150,8 @@ describe('WhatsApp popup-owned capture transfer', () => {
     const handle = await pending;
     expect(handle.descriptor.kind).toBe('photo');
     expect(handle.snapshot.blob.size).toBe(payload.length);
-    expect(JSON.stringify(port.postMessage.mock.calls)).not.toContain('Blob');
+    for (const [message] of port.postMessage.mock.calls)
+      expect(decodeWhatsAppInbound(message)).toMatchObject({ _tag: 'Right' });
 
     let resolveHistory: ((result: { saved: true }) => void) | undefined;
     getMockBrowser().runtime.sendMessage.mockReturnValueOnce(
@@ -356,141 +356,6 @@ describe('WhatsApp popup-owned capture transfer', () => {
     });
   });
 
-  it('releases capture bytes and cancels an active browser download at the lease ceiling', async () => {
-    vi.useFakeTimers();
-    const port = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(port);
-    const pending = captureWhatsAppVisibleStatus();
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalled());
-    const start = startMessage(port);
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureMetadata',
-      kind: 'photo',
-      mimeType: 'image/webp',
-      byteLength: 1,
-      width: 1,
-      height: 1,
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureChunk',
-      sequence: 0,
-      decodedLength: 1,
-      payload: 'AQ==',
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureComplete',
-      chunkCount: 1,
-      byteLength: 1,
-    });
-    const handle = await pending;
-    await handle.download();
-    vi.advanceTimersByTime(WHATSAPP_EDIT_LEASE_MS);
-    expect(getMockBrowser().downloads.cancel).toHaveBeenCalledWith(1);
-    expect(revokeObjectUrl).toHaveBeenCalledExactlyOnceWith('blob:extension-owned');
-  });
-
-  it('releases an accepted-but-undownloaded snapshot at the independent retention ceiling', async () => {
-    vi.useFakeTimers();
-    const port = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(port);
-    const pending = captureWhatsAppVisibleStatus();
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalled());
-    const start = startMessage(port);
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureMetadata',
-      kind: 'photo',
-      mimeType: 'image/jpeg',
-      byteLength: 1,
-      width: 1,
-      height: 1,
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureChunk',
-      sequence: 0,
-      decodedLength: 1,
-      payload: 'AQ==',
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureComplete',
-      chunkCount: 1,
-      byteLength: 1,
-    });
-    const handle = await pending;
-
-    vi.advanceTimersByTime(WHATSAPP_EDIT_LEASE_MS);
-
-    expect(() => handle.snapshot.blob).toThrow('released');
-    expect(getMockBrowser().downloads.cancel).not.toHaveBeenCalled();
-  });
-
-  it('starts one non-resetting edit lease at capture-complete and reports its expiry', async () => {
-    vi.useFakeTimers();
-    const port = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(port);
-    const onLeaseExpired = vi.fn();
-    const pending = captureWhatsAppVisibleStatus({ onLeaseExpired });
-    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalled());
-    const start = startMessage(port);
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureMetadata',
-      kind: 'photo',
-      mimeType: 'image/jpeg',
-      byteLength: 1,
-      width: 1,
-      height: 1,
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureChunk',
-      sequence: 0,
-      decodedLength: 1,
-      payload: 'AQ==',
-    });
-    port.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId: start.operationId,
-      tag: 'CaptureComplete',
-      chunkCount: 1,
-      byteLength: 1,
-    });
-
-    const handle = await pending;
-    expect(handle.descriptor.retentionDeadline - handle.descriptor.capturedAt).toBe(
-      WHATSAPP_EDIT_LEASE_MS
-    );
-    vi.advanceTimersByTime(WHATSAPP_EDIT_LEASE_MS - 1);
-    expect(handle.snapshot.blob.size).toBe(1);
-    expect(onLeaseExpired).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(1);
-    expect(onLeaseExpired).toHaveBeenCalledOnce();
-    await expect(handle.download()).rejects.toMatchObject({ reason: 'retention-expired' });
-  });
-
   it('releases the owned snapshot when the popup closes', async () => {
     const port = makePort();
     getMockBrowser().tabs.connect.mockReturnValue(port);
@@ -530,42 +395,32 @@ describe('WhatsApp popup-owned capture transfer', () => {
     expect(() => handle.snapshot.blob).toThrow('released');
   });
 
-  it('requires an explicit retry click to retain operation identity with a fresh request identity', async () => {
+  it('does not retry a failed capture, and a later capture of the same operation gets a fresh request', async () => {
     const operationId = createOperationId();
-    const firstRequestId = createRequestId();
-    const firstPort = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(firstPort);
-    const first = captureWhatsAppVisibleStatus({ operationId, requestId: firstRequestId });
-    await vi.waitFor(() => expect(firstPort.postMessage).toHaveBeenCalled());
-    const firstStart = startMessage(firstPort);
-    expect(firstStart).toMatchObject({ operationId, requestId: firstRequestId });
-    firstPort.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId,
-      tag: 'CaptureFailure',
-      reason: 'not-visible',
-    });
-    await expect(first).rejects.toMatchObject({ reason: 'not-visible' });
+    const failedStart = async () => {
+      const port = makePort();
+      getMockBrowser().tabs.connect.mockReturnValue(port);
+      const capture = captureWhatsAppVisibleStatus({ operationId });
+      await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalled());
+      const start = startMessage(port);
+      port.emit({
+        protocolVersion: 1,
+        requestId: createRequestId(),
+        operationId,
+        tag: 'CaptureFailure',
+        reason: 'not-visible',
+      });
+      await expect(capture).rejects.toMatchObject({ reason: 'not-visible' });
+      return start;
+    };
 
+    const first = await failedStart();
     expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(1);
-    const retryRequestId = createRequestId();
-    const retryPort = makePort();
-    getMockBrowser().tabs.connect.mockReturnValue(retryPort);
-    const retry = captureWhatsAppVisibleStatus({ operationId, requestId: retryRequestId });
-    await vi.waitFor(() => expect(retryPort.postMessage).toHaveBeenCalled());
-    const retryStart = startMessage(retryPort);
-    expect(retryStart).toMatchObject({ operationId, requestId: retryRequestId });
-    expect(retryStart.requestId).not.toBe(firstStart.requestId);
-    retryPort.emit({
-      protocolVersion: 1,
-      requestId: createRequestId(),
-      operationId,
-      tag: 'CaptureFailure',
-      reason: 'not-visible',
-    });
-    await expect(retry).rejects.toMatchObject({ reason: 'not-visible' });
+    const second = await failedStart();
     expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(2);
+    expect(first.operationId).toBe(operationId);
+    expect(second.operationId).toBe(operationId);
+    expect(second.requestId).not.toBe(first.requestId);
   });
 
   it('keeps the capture identity private to the descriptor and never sends the snapshot', async () => {

@@ -281,6 +281,33 @@ describe('background dispatcher', () => {
     return fakeBrowserObj.getListener()!;
   }
 
+  function sendFrameExport(operationId: OperationId): Request {
+    const request = Schema.decodeUnknownSync(Request)({
+      version: PROTOCOL_VERSION,
+      requestId: crypto.randomUUID(),
+      command: Export.make({
+        sourceUrl: 'https://www.instagram.com/p/example/',
+        operations: [
+          ExportOperation.make({
+            operationId,
+            itemNumber: HumanItemNumber.make(1),
+            mode: FrameExport.make({ timestampSeconds: 0 }),
+          }),
+        ],
+      }),
+    });
+    fakeBrowserObj.getNativeMessageListener()?.(Schema.encodeSync(Request)(request));
+    return request;
+  }
+
+  function cancel(request: Request): void {
+    fakeBrowserObj.getNativeMessageListener()?.(
+      Schema.encodeSync(CancelRequest)(
+        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
+      )
+    );
+  }
+
   // ── Listener registration ─────────────────────────────────────────────────
 
   it('registers exactly one onMessage listener synchronously', async () => {
@@ -364,22 +391,7 @@ describe('background dispatcher', () => {
         },
       ],
     });
-    const request = Schema.decodeUnknownSync(Request)({
-      version: PROTOCOL_VERSION,
-      requestId: crypto.randomUUID(),
-      command: Export.make({
-        sourceUrl: 'https://www.instagram.com/p/example/',
-        operations: [
-          ExportOperation.make({
-            operationId,
-            itemNumber: HumanItemNumber.make(1),
-            mode: FrameExport.make({ timestampSeconds: 0 }),
-          }),
-        ],
-      }),
-    });
-
-    fakeBrowserObj.getNativeMessageListener()?.(Schema.encodeSync(Request)(request));
+    sendFrameExport(operationId);
     await vi.waitFor(() =>
       expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledWith({
         url: 'chrome-extension://test/runner.html',
@@ -408,6 +420,57 @@ describe('background dispatcher', () => {
         })
       )
     );
+  });
+
+  it('closes a runner window that finishes opening after the export is cancelled', async () => {
+    let finishOpening!: (window: { id: number; tabs: { id: number }[] }) => void;
+    fakeBrowserObj.fakeBrowser.windows.create.mockReturnValue(
+      new Promise(resolve => (finishOpening = resolve))
+    );
+    await loadBackground();
+
+    const request = sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000003'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
+    );
+    cancel(request);
+    await new Promise(settle => setTimeout(settle));
+    finishOpening({ id: 2, tabs: [{ id: 1 }] });
+
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2)
+    );
+    expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the next export runner when a cancelled runner window finishes opening', async () => {
+    let finishOpening!: (window: { id: number; tabs: { id: number }[] }) => void;
+    fakeBrowserObj.fakeBrowser.windows.create
+      .mockReturnValueOnce(new Promise(resolve => (finishOpening = resolve)))
+      .mockResolvedValueOnce({ id: 3, tabs: [{ id: 4 }] });
+    fakeBrowserObj.fakeBrowser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+    const listener = await loadBackground();
+
+    const cancelled = sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000004'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
+    );
+    cancel(cancelled);
+    sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000005'));
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(2)
+    );
+    finishOpening({ id: 2, tabs: [{ id: 1 }] });
+    listener({ type: 'RUNNER_READY' }, { tab: { id: 4 } }, vi.fn());
+
+    await vi.waitFor(() =>
+      expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).toHaveBeenCalledWith(
+        4,
+        expect.objectContaining({ type: 'RUN_EXPORT' })
+      )
+    );
+    expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2);
+    expect(fakeBrowserObj.fakeBrowser.windows.remove).not.toHaveBeenCalledWith(3);
   });
 
   it('reports a batch command failure as a decodable Rejected event', async () => {
@@ -520,7 +583,7 @@ describe('background dispatcher', () => {
       expect(result.results).toHaveLength(10);
     });
 
-    it('returns a correlated failure for each rejected browser download without exposing its cause', async () => {
+    it('returns a correlated failure for each rejected browser download with its diagnostic cause', async () => {
       fakeBrowserObj.fakeBrowser.downloads.download.mockRejectedValue(
         new Error('signed url token=secret')
       );
@@ -550,10 +613,12 @@ describe('background dispatcher', () => {
         expect.objectContaining({
           requestId: '00000000-0000-4000-8000-000000000001',
           status: 'failed',
-          failure: expect.objectContaining({ code: 'DOWNLOAD_UNEXPECTED_FAILURE' }),
+          failure: expect.objectContaining({
+            code: 'DOWNLOAD_UNEXPECTED_FAILURE',
+            cause: expect.objectContaining({ message: 'signed url token=secret' }),
+          }),
         }),
       ]);
-      expect(JSON.stringify(result.results[0]?.failure)).toContain('signed url token=secret');
     });
 
     const historyOperations = [0, 1].map(index => ({
@@ -959,11 +1024,7 @@ describe('background dispatcher', () => {
         await vi.waitFor(() =>
           expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).toHaveBeenCalledTimes(1)
         );
-        fakeBrowserObj.getNativeMessageListener()?.(
-          Schema.encodeSync(CancelRequest)(
-            CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
-          )
-        );
+        cancel(request);
 
         await vi.waitFor(() =>
           expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2)
@@ -1041,7 +1102,7 @@ describe('background dispatcher', () => {
     });
 
     it.each([
-      ['instants-photo.json', 'https://sanitized.invalid/media/48/instant-image'],
+      ['instants-photo.json', 'https://sanitized.invalid/media/51/instant-image'],
       ['instants-video.json', 'https://sanitized.invalid/media/52/instant-video'],
     ])('selects the verified candidate policy for %s', async (name, url) => {
       const fixture = instantFixture(name) as {
@@ -1272,6 +1333,21 @@ describe('background dispatcher', () => {
       expect(result.failure.code).toBe('IG_RESPONSE_SHAPE_UNKNOWN');
       expect(apiCalls()).toHaveLength(2);
     });
+
+    it('reports a missing post when Instagram calls its media ID invalid', async () => {
+      installFetchSequence([
+        jsonResponse({ message: 'Invalid media_id 3993125428256372249', status: 'fail' }, 400),
+      ]);
+
+      const listener = await loadBackground();
+      const result = (await invoke(listener, {
+        type: 'FETCH_MEDIA',
+        url: 'https://www.instagram.com/p/DdqbmumzPYZ/',
+      })) as { media: undefined; failure: { code: string } };
+
+      expect(result.failure.code).toBe('SOURCE_MEDIA_NOT_FOUND');
+      expect(apiCalls()).toHaveLength(1);
+    });
   });
 
   // ── Media transfer and history failures ───────────────────────────────────
@@ -1470,16 +1546,40 @@ describe('background dispatcher', () => {
       expect(vi.mocked(fetchSpy).mock.calls.some(([, init]) => bodyOf(init) !== '')).toBe(false);
     });
 
-    it('reports an unresolved username when no lookup knows the account', async () => {
+    it.each([storyUrl, 'https://www.instagram.com/instagram/'])(
+      'reports an unresolved username for %s when no lookup knows the account',
+      async url => {
+        globalThis.fetch = lookupFetchMock({
+          posts: () =>
+            jsonResponse({
+              errors: [
+                {
+                  message: 'A server error field_exception occured.',
+                  path: ['xdt_api__v1__feed__user_timeline_graphql_connection'],
+                },
+              ],
+              extensions: { is_final: true },
+            }),
+          page: () => new Response('<!DOCTYPE html><title>Instagram</title>'),
+        });
+
+        const listener = await loadBackground();
+        const result = await invoke(listener, { type: 'FETCH_MEDIA', url });
+
+        expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
+      }
+    );
+
+    it('reports an unknown shape when the Posts query fails elsewhere', async () => {
       globalThis.fetch = lookupFetchMock({
-        posts: () =>
-          jsonResponse({ data: null, errors: [{ description: 'User lookup returned null' }] }),
+        posts: () => jsonResponse({ errors: [{ message: 'Unknown doc_id' }] }),
+        page: () => new Response('{"page_id":"profilePage_4242","profile_id":"4242"}'),
       });
 
       const listener = await loadBackground();
       const result = await invoke(listener, { type: 'FETCH_MEDIA', url: storyUrl });
 
-      expect(result).toMatchObject({ failure: { code: 'SOURCE_USERNAME_UNRESOLVED' } });
+      expect(result).toMatchObject({ failure: { code: 'IG_RESPONSE_SHAPE_UNKNOWN' } });
     });
   });
 

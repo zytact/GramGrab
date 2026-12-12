@@ -1,6 +1,6 @@
 {
   "name": "gramgrab",
-  "version": "4.9.1",
+  "version": "4.11.3",
   "type": "module",
   "private": true,
   "bin": {
@@ -14,8 +14,8 @@
     "dev": "BROWSER=chromium vp build --watch",
     "dev:chromium": "BROWSER=chromium vp build --watch",
     "dev:firefox": "BROWSER=firefox vp build --watch",
-    "check": "vp run format:check && vp run lint",
-    "lint": "GOMAXPROCS=4 vp lint --threads=4 .",
+    "check": "vp run format:check && vp run lint && vp run typecheck",
+    "lint": "RAYON_NUM_THREADS=4 vp lint --threads=4 .",
     "lint:fix": "vp run lint --fix",
     "fallow": "fallow audit --base origin/main --threads 4",
     "verify:whatsapp-packages": "node apps/extension/scripts/verify-whatsapp-package.mjs",
@@ -27,7 +27,7 @@
     "test": "vp test run",
     "test:watch": "vp test",
     "prepare": "vp config && vp run package-tools",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit",
     "package:firefox": "vp run package-firefox",
     "package:chromium": "vp run package-chromium",
     "package:tools": "vp run package-tools"
@@ -45,11 +45,10 @@
     "jsdom": "^29.1.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
+    "tsrs": "catalog:",
     "tsx": "^4.23.1",
-    "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.1.24",
-    "vite-plus": "0.1.24",
-    "vitest": "npm:@voidzero-dev/vite-plus-test@0.1.24"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   },
   "dependencies": {
     "effect": "^3.22.0"
@@ -57,9 +56,5 @@
   "packageManager": "pnpm@11.5.1",
   "engines": {
     "node": "24.x"
-  },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@0.1.24",
-    "vitest": "npm:@voidzero-dev/vite-plus-test@0.1.24"
   }
 }

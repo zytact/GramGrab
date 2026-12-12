@@ -278,7 +278,7 @@ interface ExportRecordResponse {
   warning?: WarningCode;
 }
 
-interface RedownloadFrame {
+export interface RedownloadFrame {
   itemIndex: number;
   mediaId?: string;
   url: string;
@@ -290,9 +290,9 @@ interface RedownloadFrame {
   crop?: Crop;
 }
 
-type RedownloadSilent = Omit<RedownloadFrame, 'timestampSeconds'>;
+export type RedownloadSilent = Omit<RedownloadFrame, 'timestampSeconds'>;
 
-type RedownloadModified = RedownloadSilent & { mediaType: MediaType };
+export type RedownloadModified = RedownloadSilent & { mediaType: MediaType };
 
 type RedownloadHistoryEntryResponse =
   | { failure: OperationFailure }
@@ -390,6 +390,8 @@ const MESSAGE_TYPES: ReadonlySet<string> = new Set(
   MessageSchema.members.map(member => member.fields.type.literals[0])
 );
 
+const decodeMessageSchema = Schema.decodeUnknownEither(MessageSchema);
+
 function isMessageType(value: string): value is MessageType {
   return MESSAGE_TYPES.has(value);
 }
@@ -416,7 +418,7 @@ function readMessageType(value: unknown): MessageType | undefined {
 export function decodeMessage(value: unknown): MessageDecode {
   const type = readMessageType(value);
   if (!type) return { kind: 'foreign' };
-  const decoded = Schema.decodeUnknownEither(MessageSchema)(value);
+  const decoded = decodeMessageSchema(value);
   return Either.isRight(decoded)
     ? { kind: 'message', message: decoded.right }
     : { kind: 'unsupported', type };

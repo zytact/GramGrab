@@ -92,13 +92,17 @@ export function createManifest(browser) {
           browser_specific_settings: {
             gecko: {
               id: FIREFOX_EXTENSION_ID,
-              strict_min_version: '109.0',
+              strict_min_version: '115.0',
               data_collection_permissions: { required: ['none'] },
               update_url: latestReleaseAssetUrl('updates.json'),
             },
           },
         }
-      : { key: CHROMIUM_PUBLIC_KEY, update_url: latestReleaseAssetUrl('updates.xml') };
+      : {
+          key: CHROMIUM_PUBLIC_KEY,
+          minimum_chrome_version: '111',
+          update_url: latestReleaseAssetUrl('updates.xml'),
+        };
 
   return {
     manifest_version: 3,

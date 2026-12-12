@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import {
+  describeCause,
   FAILURE_CODES,
   FailureCodeSchema,
   WatchKind as WatchKindSchema,
@@ -73,7 +74,6 @@ export class WhatsAppStructuralEvidence extends Schema.Class<WhatsAppStructuralE
     'media-readiness',
     'guard-changed',
     'player-marker',
-    'retention-expired',
     'protocol',
     'unknown'
   ),
@@ -96,7 +96,6 @@ export class WhatsAppStructuralEvidence extends Schema.Class<WhatsAppStructuralE
   discardCompleted: Schema.Boolean,
   blobUrlCreated: Schema.Boolean,
   blobUrlRevoked: Schema.Boolean,
-  retentionCeilingArmed: Schema.Boolean,
 }) {}
 
 const InstagramFailureCodeSchema = Schema.Literal(
@@ -173,10 +172,12 @@ const WhatsAppCommonFailureCodeSchema = Schema.Literal(
   'BROWSER_DOWNLOAD_NETWORK_FAILED',
   'BROWSER_DOWNLOAD_FILE_FAILED',
   'DOWNLOAD_UNEXPECTED_FAILURE',
-  'SILENT_MEMORY_CAPACITY_EXCEEDED',
   'SILENT_SOURCE_NO_VIDEO',
   'SILENT_SOURCE_CONVERSION_UNSUPPORTED',
-  'SILENT_REENCODE_FAILED'
+  'SILENT_H264_ENCODER_UNAVAILABLE',
+  'SILENT_REENCODE_FAILED',
+  'ROTATION_FAILED',
+  'CROP_FAILED'
 );
 export type WhatsAppCommonFailureCode = Schema.Schema.Type<typeof WhatsAppCommonFailureCodeSchema>;
 
@@ -190,6 +191,8 @@ const WhatsAppFailurePhaseSchema = Schema.Literal(
   'browser-download',
   'silent-inspection',
   'silent-reencode',
+  'rotation',
+  'crop',
   'whatsapp-page-access',
   'whatsapp-extraction'
 );
@@ -351,7 +354,22 @@ export function diagnosticCause(cause: unknown): DiagnosticCause {
       message: cause.message,
       ...(cause.stack ? { stack: cause.stack } : {}),
     });
-  return DiagnosticCause.make({ message: String(cause) });
+  return DiagnosticCause.make({ message: describeCause(cause) });
+}
+
+/** An Instagram failure, with `cause` recorded for diagnostics when there is one. */
+export function instagramFailure(
+  code: InstagramFailureCode,
+  phase: FailurePhase,
+  cause?: unknown,
+  scope: OperationFailure['scope'] = 'item'
+): OperationFailure {
+  return OperationFailure.make({
+    code,
+    phase,
+    scope,
+    ...(cause === undefined ? {} : { cause: diagnosticCause(cause) }),
+  });
 }
 
 export function isWhatsAppCommonFailureCode(

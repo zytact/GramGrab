@@ -51,12 +51,136 @@ import { WhatsAppStatusPanel } from './popup/whatsapp-status-panel';
 import { LinkLoginEntry, LoginPicker, useLogins } from './popup/login-picker';
 import type { InstagramLogin } from '@gramgrab/protocol';
 import { sendMessage } from './messaging/send';
+import type {
+  MessageResponse,
+  RedownloadFrame,
+  RedownloadModified,
+  RedownloadSilent,
+} from './messaging/contracts';
 import { attentionCount } from './watch/attention';
 
 type Status = 'idle' | 'fetching' | 'downloading' | 'done' | 'error';
 
 /** Reassurance appended when a redownload fails: the stored history entry is left untouched. */
 const HISTORY_KEPT = 'History was kept.';
+
+type HistoryNotice = { tone: 'error' | 'success'; text: string };
+
+const errorNotice = (text: string): HistoryNotice => ({ tone: 'error', text });
+const successNotice = (text: string): HistoryNotice => ({ tone: 'success', text });
+
+type RedownloadResponse = MessageResponse<'REDOWNLOAD_HISTORY_ENTRY'>;
+
+async function restartVideoInWorkspace(
+  video: RedownloadSilent & { removeAudio: boolean },
+  login: InstagramLogin
+): Promise<HistoryNotice | undefined> {
+  const createdAt = Date.now();
+  const item = {
+    index: 0,
+    itemIndex: video.itemIndex,
+    ...(video.mediaId ? { mediaId: video.mediaId } : {}),
+    type: 'video' as const,
+    url: video.url,
+    filenameHint: video.filenameHint,
+    selected: true,
+    ...(video.rotation ? { rotation: video.rotation } : {}),
+    ...(video.crop ? { crop: video.crop } : {}),
+  };
+  const outcome = await handOffToWorkspace(
+    {
+      version: 4,
+      acquisition: { kind: video.originKind },
+      createdAt,
+      expiresAt: createdAt + 60_000,
+      url: video.sourceUrl,
+      login,
+      fetchedUrl: video.sourceUrl,
+      status: 'done',
+      message: 'History item restored.',
+      mediaItems: [item],
+      frameExportSettings: {},
+      removeAudioIndexes: video.removeAudio ? [0] : [],
+      autoStartDownload: true,
+    },
+    'Replace the current workspace session and start this batch?'
+  );
+  if (outcome === 'busy') return errorNotice(WORKSPACE_BUSY_MESSAGE);
+  if (outcome === 'moved') return successNotice('Video download moved to the GramGrab workspace.');
+  return undefined;
+}
+
+async function redownloadFrame(frame: RedownloadFrame): Promise<HistoryNotice> {
+  const result = await executeFrameExport(
+    {
+      operationId: createOperationId(),
+      requestId: createRequestId(),
+      itemIndex: frame.itemIndex,
+      ...(frame.mediaId ? { mediaId: frame.mediaId } : {}),
+      url: frame.url,
+      originalUrl: frame.url,
+      filename: frameFilename(frame.filenameHint, frame.timestampSeconds),
+      originalFilename: `${frame.filenameHint}.mp4`,
+      mediaType: 'video',
+      mode: 'frame',
+      displayIndex: 0,
+      frameTimestampSeconds: frame.timestampSeconds,
+      ...(frame.rotation ? { rotation: frame.rotation } : {}),
+      ...(frame.crop ? { crop: frame.crop } : {}),
+    },
+    frame.sourceUrl,
+    { originKind: frame.originKind }
+  );
+  if (result.status !== 'started')
+    return errorNotice('Frame export failed. Download the original video or try again.');
+  return successNotice(
+    result.warning ? 'Frame downloaded, but history could not be saved.' : 'Frame download started.'
+  );
+}
+
+async function redownloadModifiedImage(modified: RedownloadModified): Promise<HistoryNotice> {
+  const filename = `${modified.filenameHint}_${modified.itemIndex + 1}.jpg`;
+  const result = await executeModifiedExport(
+    {
+      operationId: createOperationId(),
+      requestId: createRequestId(),
+      itemIndex: modified.itemIndex,
+      ...(modified.mediaId ? { mediaId: modified.mediaId } : {}),
+      url: modified.url,
+      originalUrl: modified.url,
+      filename,
+      originalFilename: filename,
+      mediaType: 'image',
+      mode: 'direct',
+      displayIndex: 0,
+      ...(modified.rotation ? { rotation: modified.rotation } : {}),
+      ...(modified.crop ? { crop: modified.crop } : {}),
+    },
+    modified.sourceUrl,
+    modified.originKind
+  );
+  return result.status === 'failed'
+    ? errorNotice(failureMessage(result.failure))
+    : successNotice('Download started.');
+}
+
+async function startHistoryRedownload(
+  response: RedownloadResponse,
+  login: InstagramLogin
+): Promise<HistoryNotice | undefined> {
+  if (response.failure) return errorNotice(failureMessage(response.failure, HISTORY_KEPT));
+  if ('silent' in response)
+    return restartVideoInWorkspace({ ...response.silent, removeAudio: true }, login);
+  if ('modified' in response)
+    return response.modified.mediaType === 'video'
+      ? restartVideoInWorkspace({ ...response.modified, removeAudio: false }, login)
+      : redownloadModifiedImage(response.modified);
+  if ('frame' in response) return redownloadFrame(response.frame);
+  const failed = response.results.find(result => result.status === 'failed');
+  return failed?.status === 'failed'
+    ? errorNotice(failureMessage(failed.failure))
+    : successNotice('Download started.');
+}
 
 function exportCandidate(
   item: MediaItem,
@@ -122,6 +246,7 @@ export default function Popup() {
   const [showHistory, setShowHistory] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
+  const [historyNotice, setHistoryNotice] = useState<HistoryNotice>();
   const [sourceFailure, setSourceFailure] = useState<OperationFailure>();
   const [reencodeChoice, setReencodeChoice] = useState<{
     candidates: readonly ReencodeCandidate[];
@@ -136,7 +261,27 @@ export default function Popup() {
   const pendingFrameDefaults = useRef(new Set<number>());
   const clearAttemptRef = useRef<() => void>(() => {});
 
-  const whatsapp = useWhatsAppCapture({ eligible: whatsappActive, videoRefs });
+  const requestReencodeApproval = useCallback(
+    (candidates: readonly ReencodeCandidate[]) =>
+      new Promise<ReadonlySet<string>>(resolve =>
+        setReencodeChoice({
+          candidates,
+          resolve: approved =>
+            resolve(
+              approved
+                ? new Set(candidates.map(candidate => candidate.operation.operationId))
+                : new Set()
+            ),
+        })
+      ),
+    []
+  );
+
+  const whatsapp = useWhatsAppCapture({
+    eligible: whatsappActive,
+    videoRefs,
+    approveReencode: requestReencodeApproval,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -377,22 +522,6 @@ export default function Popup() {
         operations,
       }),
     [acquisition, fetchedUrl, url]
-  );
-
-  const requestReencodeApproval = useCallback(
-    (candidates: readonly ReencodeCandidate[]) =>
-      new Promise<ReadonlySet<string>>(resolve =>
-        setReencodeChoice({
-          candidates,
-          resolve: approved =>
-            resolve(
-              approved
-                ? new Set(candidates.map(candidate => candidate.operation.operationId))
-                : new Set()
-            ),
-        })
-      ),
-    []
   );
 
   const settleReencodeChoice = useCallback((approved: boolean) => {
@@ -693,8 +822,7 @@ export default function Popup() {
   const loadHistory = useCallback(async () => {
     const response = await sendMessage({ type: 'GET_DOWNLOAD_HISTORY' });
     if (response.failure) {
-      setStatus('error');
-      setMessage(failureMessage(response.failure));
+      setHistoryNotice(errorNotice(failureMessage(response.failure)));
       return;
     }
     setHistoryEntries([...response.entries]);
@@ -702,147 +830,34 @@ export default function Popup() {
 
   const openHistory = useCallback(() => {
     setShowHistory(true);
+    setHistoryNotice(undefined);
     void loadHistory();
   }, [loadHistory]);
   const redownloadHistory = useCallback(
-    // fallow-ignore-next-line complexity
     async (entryId: string) => {
       setHistoryBusy(entryId);
+      setHistoryNotice(undefined);
       const response = await sendMessage({ type: 'REDOWNLOAD_HISTORY_ENTRY', entryId, login });
-      const redownloadFailure = 'failure' in response ? response.failure : undefined;
-      // Video processing outlives the popup, so silent and modified videos restart in the workspace.
-      const workspaceVideo =
-        'silent' in response
-          ? { ...response.silent, removeAudio: true }
-          : 'modified' in response && response.modified.mediaType === 'video'
-            ? { ...response.modified, removeAudio: false }
-            : undefined;
-      if (workspaceVideo) {
-        const createdAt = Date.now();
-        const item = {
-          index: 0,
-          itemIndex: workspaceVideo.itemIndex,
-          ...(workspaceVideo.mediaId ? { mediaId: workspaceVideo.mediaId } : {}),
-          type: 'video' as const,
-          url: workspaceVideo.url,
-          filenameHint: workspaceVideo.filenameHint,
-          selected: true,
-          ...(workspaceVideo.rotation ? { rotation: workspaceVideo.rotation } : {}),
-          ...(workspaceVideo.crop ? { crop: workspaceVideo.crop } : {}),
-        };
-        const snapshot = {
-          version: 4 as const,
-          acquisition: { kind: workspaceVideo.originKind } as const,
-          createdAt,
-          expiresAt: createdAt + 60_000,
-          url: workspaceVideo.sourceUrl,
-          login,
-          fetchedUrl: workspaceVideo.sourceUrl,
-          status: 'done' as const,
-          message: 'History item restored.',
-          mediaItems: [item],
-          frameExportSettings: {},
-          removeAudioIndexes: workspaceVideo.removeAudio ? [0] : [],
-          autoStartDownload: true,
-        };
-        const outcome = await handOffToWorkspace(
-          snapshot,
-          'Replace the current workspace session and start this batch?'
-        );
-        if (outcome === 'busy') setMessage(WORKSPACE_BUSY_MESSAGE);
-        if (outcome === 'moved') setMessage('Video download moved to the GramGrab workspace.');
-      } else if ('frame' in response) {
-        const timestampSeconds = response.frame.timestampSeconds;
-        const result = await executeFrameExport(
-          {
-            operationId: createOperationId(),
-            requestId: createRequestId(),
-            itemIndex: response.frame.itemIndex,
-            ...(response.frame.mediaId ? { mediaId: response.frame.mediaId } : {}),
-            url: response.frame.url,
-            originalUrl: response.frame.url,
-            filename: frameFilename(response.frame.filenameHint, timestampSeconds),
-            originalFilename: `${response.frame.filenameHint}.mp4`,
-            mediaType: 'video',
-            mode: 'frame',
-            displayIndex: 0,
-            frameTimestampSeconds: timestampSeconds,
-            ...(response.frame.rotation ? { rotation: response.frame.rotation } : {}),
-            ...(response.frame.crop ? { crop: response.frame.crop } : {}),
-          },
-          response.frame.sourceUrl,
-          { originKind: response.frame.originKind }
-        );
-        setMessage(
-          result.status === 'started'
-            ? result.warning
-              ? 'Frame downloaded, but history could not be saved.'
-              : 'Frame download started.'
-            : 'Frame export failed. Download the original video or try again.'
-        );
-        if (result.status === 'failed') setStatus('error');
-      } else if ('modified' in response && response.modified.mediaType === 'image') {
-        const { modified } = response;
-        const filename = `${modified.filenameHint}_${modified.itemIndex + 1}.jpg`;
-        const result = await executeModifiedExport(
-          {
-            operationId: createOperationId(),
-            requestId: createRequestId(),
-            itemIndex: modified.itemIndex,
-            ...(modified.mediaId ? { mediaId: modified.mediaId } : {}),
-            url: modified.url,
-            originalUrl: modified.url,
-            filename,
-            originalFilename: filename,
-            mediaType: 'image',
-            mode: 'direct',
-            displayIndex: 0,
-            ...(modified.rotation ? { rotation: modified.rotation } : {}),
-            ...(modified.crop ? { crop: modified.crop } : {}),
-          },
-          modified.sourceUrl,
-          modified.originKind
-        );
-        if (result.status === 'failed') setStatus('error');
-        setMessage(
-          result.status === 'failed' ? failureMessage(result.failure) : 'Download started.'
-        );
-      } else {
-        const failed =
-          'results' in response
-            ? response.results.find(result => result.status === 'failed')
-            : undefined;
-        const failure = failed?.status === 'failed' ? failed.failure : undefined;
-        if (redownloadFailure || failure) setStatus('error');
-        setMessage(
-          redownloadFailure
-            ? failureMessage(redownloadFailure, HISTORY_KEPT)
-            : failure
-              ? failureMessage(failure)
-              : 'Download started.'
-        );
-      }
+      setHistoryNotice(await startHistoryRedownload(response, login));
       setHistoryBusy(null);
-      if (!redownloadFailure) void loadHistory();
+      if (!response.failure) void loadHistory();
     },
     [loadHistory, login]
   );
   const removeHistoryEntry = useCallback(async (entry: HistoryEntry) => {
+    setHistoryNotice(undefined);
     const response = await ('source' in entry
       ? sendMessage({ type: 'DELETE_WHATSAPP_HISTORY_RECEIPT', receipt: entry })
       : sendMessage({ type: 'DELETE_HISTORY_ENTRY', entryId: entry.id }));
-    if (response.failure) {
-      setStatus('error');
-      setMessage(failureMessage(response.failure));
-    } else setHistoryEntries([...response.entries]);
+    if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
+    else setHistoryEntries([...response.entries]);
   }, []);
   const clearDownloadHistory = useCallback(async () => {
     if (!window.confirm('Clear all download history?')) return;
+    setHistoryNotice(undefined);
     const response = await sendMessage({ type: 'CLEAR_DOWNLOAD_HISTORY' });
-    if (response.failure) {
-      setStatus('error');
-      setMessage(failureMessage(response.failure));
-    } else setHistoryEntries([]);
+    if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
+    else setHistoryEntries([]);
   }, []);
 
   const {
@@ -923,6 +938,34 @@ export default function Popup() {
     onVideoMetadata: setFrameDuration,
     onIntrinsicDimensions: handleIntrinsicDimensions,
   };
+  const refetchSourceButton = canRefetchSource && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={() => void refetchAndRetry()}
+      disabled={isBusy}
+    >
+      {acquisition === 'instants' ? 'Refresh feed and retry' : 'Fetch source again'}
+    </button>
+  );
+  const openInstagramButton = canOpenInstagram && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
+    >
+      Open in Instagram
+    </button>
+  );
+  const copyDiagnosticsButton = canCopyDiagnostics && (
+    <button
+      type="button"
+      className="workspace-secondary"
+      onClick={event => previewDiagnostics(event.currentTarget)}
+    >
+      Copy diagnostics
+    </button>
+  );
 
   return (
     <div className={`container${workspaceMode ? ' workspace-container' : ''}`}>
@@ -948,17 +991,28 @@ export default function Popup() {
               </p>
             )}
             {showHistory ? (
-              <HistoryView
-                entries={
-                  workspaceMode
-                    ? historyEntries.filter(entry => !('source' in entry))
-                    : historyEntries
-                }
-                busyId={historyBusy}
-                onRedownload={redownloadHistory}
-                onRemove={removeHistoryEntry}
-                onClear={clearDownloadHistory}
-              />
+              <>
+                {historyNotice && (
+                  <p
+                    className={`status-message ${historyNotice.tone}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {historyNotice.text}
+                  </p>
+                )}
+                <HistoryView
+                  entries={
+                    workspaceMode
+                      ? historyEntries.filter(entry => !('source' in entry))
+                      : historyEntries
+                  }
+                  busyId={historyBusy}
+                  onRedownload={redownloadHistory}
+                  onRemove={removeHistoryEntry}
+                  onClear={clearDownloadHistory}
+                />
+              </>
             ) : (
               <>
                 {platform === 'whatsapp' && !workspaceMode ? (
@@ -1023,36 +1077,9 @@ export default function Popup() {
                         <strong>{FAILURE_PRESENTATION[sourceFailure.code].title}</strong>
                         <span>{FAILURE_PRESENTATION[sourceFailure.code].explanation}</span>
                         <code>{sourceFailure.code}</code>
-                        {canRefetchSource && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={() => void refetchAndRetry()}
-                            disabled={isBusy}
-                          >
-                            {acquisition === 'instants'
-                              ? 'Refresh feed and retry'
-                              : 'Fetch source again'}
-                          </button>
-                        )}
-                        {canOpenInstagram && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
-                          >
-                            Open in Instagram
-                          </button>
-                        )}
-                        {canCopyDiagnostics && (
-                          <button
-                            type="button"
-                            className="workspace-secondary"
-                            onClick={event => previewDiagnostics(event.currentTarget)}
-                          >
-                            Copy diagnostics
-                          </button>
-                        )}
+                        {refetchSourceButton}
+                        {openInstagramButton}
+                        {copyDiagnosticsButton}
                       </section>
                     )}
                   </div>
@@ -1112,27 +1139,8 @@ export default function Popup() {
                               Retry {downloadAttempt.retryable.length} failed
                             </button>
                           )}
-                          {canRefetchSource && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void refetchAndRetry()}
-                              disabled={isBusy}
-                            >
-                              {acquisition === 'instants'
-                                ? 'Refresh feed and retry'
-                                : 'Fetch source again'}
-                            </button>
-                          )}
-                          {canOpenInstagram && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
-                            >
-                              Open in Instagram
-                            </button>
-                          )}
+                          {refetchSourceButton}
+                          {openInstagramButton}
                           {canReloadWorkspace && (
                             <button
                               type="button"
@@ -1142,15 +1150,7 @@ export default function Popup() {
                               Reload workspace
                             </button>
                           )}
-                          {canCopyDiagnostics && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={event => previewDiagnostics(event.currentTarget)}
-                            >
-                              Copy diagnostics
-                            </button>
-                          )}
+                          {copyDiagnosticsButton}
                           {canDownloadOriginal && (
                             <button
                               type="button"
@@ -1336,7 +1336,13 @@ function ReencodeDialog({
         <ul>
           {candidates.map(candidate => (
             <li key={candidate.operation.requestId}>
-              <video src={candidate.operation.url} muted preload="metadata" aria-hidden="true" />
+              <video
+                src={candidate.operation.url}
+                crossOrigin="anonymous"
+                muted
+                preload="metadata"
+                aria-hidden="true"
+              />
               <span>Item {candidate.operation.displayIndex + 1}</span>
               <strong>{candidate.operation.filename}</strong>
               <small>

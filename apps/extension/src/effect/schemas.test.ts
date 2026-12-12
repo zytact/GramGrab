@@ -1,5 +1,7 @@
-import { Effect, Schema } from 'effect';
+import { Effect, Either, FastCheck as fc, Schema } from 'effect';
 import { describe, it, expect } from 'vite-plus/test';
+import { normalizeReelsMediaItems } from '../instagram/normalize.ts';
+import storyFixture from './__fixtures__/story.json';
 import {
   HighlightsTrayResponseSchema,
   ReelsMediaResponseSchema,
@@ -132,5 +134,45 @@ describe('ReelsMediaResponseSchema', () => {
       video_versions: null,
     };
     expect((await decode(response([video])))._tag).toBe('Left');
+  });
+});
+
+describe('Story __typename passthrough', () => {
+  const [reel] = storyFixture.data.xdt_api__v1__feed__reels_media.reels_media;
+  const withItems = (items: readonly unknown[]) => ({
+    data: { xdt_api__v1__feed__reels_media: { reels_media: [{ ...reel, items }] } },
+  });
+  const stories = (response: unknown) =>
+    Either.map(Schema.decodeUnknownEither(ReelsMediaResponseSchema)(response), decoded =>
+      normalizeReelsMediaItems(decoded.data.xdt_api__v1__feed__reels_media.reels_media, 'story')
+    );
+  const unknownItem = fc
+    .tuple(
+      fc.string({ minLength: 1 }).filter(typename => typename !== 'XDTMediaDict'),
+      fc.dictionary(fc.string(), fc.jsonValue(), { maxKeys: 4 })
+    )
+    .map(([__typename, fields]) => ({ ...fields, __typename }));
+
+  it('reads the same Stories when items of a new __typename sit anywhere among them', () => {
+    const known = stories(withItems(reel!.items));
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.nat(), unknownItem), { maxLength: 4 }), insertions => {
+        const items: unknown[] = [...reel!.items];
+        for (const [at, item] of insertions) items.splice(at % (items.length + 1), 0, item);
+        expect(stories(withItems(items))).toEqual(known);
+      })
+    );
+  });
+
+  it('rejects the whole answer when a known Story item breaks its shape', () => {
+    const brokenMediaType = fc.anything().filter(value => value !== 1 && value !== 2);
+    fc.assert(
+      fc.property(fc.nat(), brokenMediaType, (at, mediaType) => {
+        const items = reel!.items.map((item, index) =>
+          index === at % reel!.items.length ? { ...item, media_type: mediaType } : item
+        );
+        expect(Either.isLeft(stories(withItems(items)))).toBe(true);
+      })
+    );
   });
 });

@@ -93,7 +93,7 @@ describe('silent video media processing', () => {
     const requestId = RequestIdSchema.make('00000000-0000-4000-8000-000000000001');
     const operationId = OperationIdSchema.make('10000000-0000-4000-8000-000000000001');
     const fixturePath = resolve('apps/extension/src/silent-video/__fixtures__/synthetic-av.mp4');
-    directory.files.set(`${operationId}.source`, Uint8Array.from(await readFile(fixturePath)));
+    directory.files.set(`${operationId}.source.mp4`, Uint8Array.from(await readFile(fixturePath)));
 
     const result = await processSilentVideo(
       operationId,
@@ -117,7 +117,7 @@ describe('silent video media processing', () => {
     const requestId = RequestIdSchema.make('00000000-0000-4000-8000-000000000002');
     const operationId = OperationIdSchema.make('10000000-0000-4000-8000-000000000002');
     const fixturePath = resolve('apps/extension/src/silent-video/__fixtures__/synthetic-av.mp4');
-    directory.files.set(`${operationId}.source`, Uint8Array.from(await readFile(fixturePath)));
+    directory.files.set(`${operationId}.source.mp4`, Uint8Array.from(await readFile(fixturePath)));
 
     await processSilentVideo(
       operationId,
@@ -137,6 +137,20 @@ describe('silent video media processing', () => {
     } finally {
       input.dispose();
     }
+  });
+});
+
+describe('silent video inspection', () => {
+  it('reports a photo given as the input as an inspection failure', async () => {
+    const photo = new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46)], 'x.jpg');
+
+    await expect(
+      inspectSilentVideo(
+        OperationIdSchema.make('10000000-0000-4000-8000-000000000003'),
+        RequestIdSchema.make('00000000-0000-4000-8000-000000000003'),
+        photo
+      )
+    ).rejects.toMatchObject({ code: 'SILENT_INPUT_INSPECTION_FAILED', phase: 'silent-inspection' });
   });
 });
 

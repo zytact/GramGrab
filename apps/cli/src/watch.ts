@@ -114,21 +114,6 @@ function one(positionals: readonly string[], name: string): string {
 }
 
 const parsers: Record<string, (parsed: WatchArguments) => WatchCommand> = {
-  needs: ({ positionals }) => {
-    if (positionals.length) throw new Error('gramgrab watch needs takes no IDs.');
-    return WatchNeeds.make();
-  },
-  inbox: parsed => parseWatchInbox(parsed, selector),
-  ...Object.fromEntries(
-    AttentionOperation.literals.map(operation => [
-      operation,
-      ({ positionals }: WatchArguments) => {
-        if (!positionals.length)
-          throw new Error(`gramgrab watch ${operation} needs ATTENTION_IDs.`);
-        return WatchAttentionRecover.make({ operation, attentionIds: positionals });
-      },
-    ])
-  ),
   list: ({ positionals }) => {
     if (positionals.length > 0) throw new Error('gramgrab watch list takes no WATCH.');
     return WatchList.make();
@@ -171,7 +156,7 @@ const parsers: Record<string, (parsed: WatchArguments) => WatchCommand> = {
   recover: ({ positionals }) => {
     const [action, operation, ...entryIds] = positionals;
     if (action !== 'notify' || (operation !== 'retry' && operation !== 'dismiss'))
-      throw new Error('Usage: gramgrab watch recover notify retry|dismiss ENTRY_ID ...');
+      throw new Error('Usage: gramgrab watch recover notify retry|dismiss ENTRY_ID...');
     const [first, ...rest] = entryIds;
     if (!first) throw new Error('gramgrab watch recover needs at least one ENTRY_ID.');
     return WatchRecover.make({ action, operation, entryIds: [first, ...rest] });
@@ -185,6 +170,21 @@ const parsers: Record<string, (parsed: WatchArguments) => WatchCommand> = {
     if (!first) throw new Error('gramgrab watch move needs at least one WATCH_ID.');
     return WatchMove.make({ watches: [first, ...rest] });
   },
+  needs: ({ positionals }) => {
+    if (positionals.length) throw new Error('gramgrab watch needs takes no IDs.');
+    return WatchNeeds.make();
+  },
+  inbox: parsed => parseWatchInbox(parsed, selector),
+  ...Object.fromEntries(
+    AttentionOperation.literals.map(operation => [
+      operation,
+      ({ positionals }: WatchArguments) => {
+        if (!positionals.length)
+          throw new Error(`gramgrab watch ${operation} needs ATTENTION_IDs.`);
+        return WatchAttentionRecover.make({ operation, attentionIds: positionals });
+      },
+    ])
+  ),
   ...Object.fromEntries(
     LifecycleOperation.literals.map(operation => [
       operation,
@@ -224,14 +224,13 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
   recover: ['--json'],
 };
 
+export const WATCH_SUBCOMMANDS = Object.keys(parsers);
+
 /** Parses `gramgrab watch ACTION ...` after the `watch` word. */
 export function parseWatchArguments(arguments_: readonly string[]): WatchCommand {
   const action = arguments_[0] ?? '';
   const parse = Object.hasOwn(parsers, action) ? parsers[action] : undefined;
-  if (!parse)
-    throw new Error(
-      'Usage: gramgrab watch list|show|add|set|pause|resume|delete|move|check|needs|retry|dismiss|confirm|inbox'
-    );
+  if (!parse) throw new Error(`Usage: gramgrab watch ${WATCH_SUBCOMMANDS.join('|')}`);
   const parsed = split(arguments_.slice(1));
   const unknown = [...parsed.flags, ...parsed.values.keys()].find(
     option => !ALLOWED[action]?.includes(option)

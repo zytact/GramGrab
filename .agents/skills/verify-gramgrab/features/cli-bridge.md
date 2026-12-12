@@ -7,6 +7,7 @@ inside the extension; the CLI only asks.
 
 ## Sub-features
 
+- `help`: the full grammar. Every action the CLI parses has a line, `watch recover notify` included.
 - `status`: version and protocol compatibility across CLI, host, and extension.
 - `history list | remove | clear | redownload`: the extension's download history.
 - `debug get`: the structural-only diagnostics report as JSON on stdout.
@@ -18,6 +19,15 @@ inside the extension; the CLI only asks.
 - Cancellation: Ctrl+C, SIGTERM, and client disconnect propagate to the
   extension. A five-second acceptance timeout and a 30-minute terminal deadline
   bound a request.
+- Endpoint ownership: the host and the CLI both refuse a Unix endpoint whose
+  directory is not one only this user owns and can write, or whose socket
+  another user owns. Without `XDG_RUNTIME_DIR` the host creates
+  `gramgrab-$UID/` as `0700` and listens on `gramgrab.sock` inside it, under
+  `$TMPDIR` on macOS and `/tmp` on Linux.
+- Concurrent clients: the native host sends each event only to the client
+  whose request it answers, so a CLI speaking another protocol version cannot
+  break a running command. A client frame over 1 MB, the most a browser takes
+  from a native host, closes that client and leaves the host running.
 
 ## How to get to it (user POV)
 
@@ -35,19 +45,58 @@ node apps/cli/bin/gramgrab.mjs status
 node apps/cli/bin/gramgrab.mjs history list
 node apps/cli/bin/gramgrab.mjs debug get
 node apps/cli/bin/gramgrab.mjs help
+node apps/cli/bin/gramgrab.mjs watch unknown ; echo "exit=$?"
 
 # refusals, which must not reach the browser at all
 node apps/cli/bin/gramgrab.mjs inspect https://web.whatsapp.com/ ; echo "exit=$?"
 node apps/cli/bin/gramgrab.mjs inspect "not a source"            ; echo "exit=$?"
 ```
 
-To prove the socket really is the transport rather than something ambient,
-point the CLI somewhere empty and watch it refuse:
+To prove clients stay isolated, run two at once, one a protocol version
+behind, then send a frame over 1 MB and ask for `status` again:
 
 ```bash
-GRAMGRAB_IPC_PATH=/tmp/gramgrab-nope.sock node apps/cli/bin/gramgrab.mjs status
+.agents/skills/verify-gramgrab/scripts/ipc-isolation.mjs ; echo "exit=$?"
+```
+
+To prove the socket really is the transport rather than something ambient,
+point the CLI somewhere empty and watch it refuse. The empty path sits in the
+session directory because the CLI refuses a shared directory such as `/tmp`
+before it ever connects:
+
+```bash
+GRAMGRAB_IPC_PATH="$(dirname "$GRAMGRAB_IPC_PATH")/nope.sock" node apps/cli/bin/gramgrab.mjs status
 # Git Bash on Windows
 GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
+```
+
+To prove the CLI and host refuse an endpoint another user could plant, listen
+in a directory everyone can write, then point both at it. One user stands in
+for two, so the shared directory is what the check sees:
+
+```bash
+planted="$(mktemp -d)"; chmod 777 "$planted"
+node -e "require('net').createServer(s => s.on('data', d => console.log('planted listener got', d.length, 'bytes'))).listen(process.argv[1])" "$planted/gramgrab.sock" &
+sleep 1
+GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+GRAMGRAB_IPC_PATH="$planted/gramgrab.sock" node apps/native-host/bin/gramgrab-native-host.mjs < /dev/null ; echo "exit=$?"
+kill %1; rm -rf "$planted"
+```
+
+The default fallback works with neither variable set. On Linux it is
+`/tmp/gramgrab-$UID/`, so skip this when that path already exists, because a
+real host may own it:
+
+```bash
+fallback="/tmp/gramgrab-$(id -u)"
+if [ -e "$fallback" ]; then
+  echo "skip: $fallback is in use"
+else
+  (sleep 10 | env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/native-host/bin/gramgrab-native-host.mjs >/dev/null &)
+  sleep 1; stat -c '%a %U %n' "$fallback" "$fallback/gramgrab.sock"
+  env -u XDG_RUNTIME_DIR -u GRAMGRAB_IPC_PATH node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
+  sleep 5; rm -rf "$fallback"
+fi
 ```
 
 ## What proves it works
@@ -59,10 +108,28 @@ GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
   `DebugGetResult` whose `report` is JSON with `diagnosticsVersion: 2` and a
   `browser.majorVersion` matching the browser doctor reported. Without `--json`
   each prints a label line before its JSON, so parse stdout only with `--json`.
+- `help` exits 0 with a `gramgrab watch` line for every action the
+  `watch unknown` usage error names, and `watch unknown` exits 2 with
+  `Usage: gramgrab watch list|show|add|...` naming `recover`. Neither touches
+  the socket.
 - The WhatsApp source refuses with
   `WhatsApp Status downloads are only available in the browser extension.` and
   exit 2, with no request crossing the socket.
 - The bogus endpoint fails with `IPC_UNAVAILABLE` and exit 2.
+- The planted endpoint: the CLI prints `GramGrab refuses <path> because <dir>
+  is not a directory that only this user owns and can write.` and exits 2, the
+  host prints the same refusal and exits 1, and the planted listener prints
+  nothing.
+- The fallback: the directory is `700`, the socket `600`, both owned by you.
+  `status` reaches the standalone host and then times out with
+  `Timed out waiting for the extension.`, exit 2, because no browser sits
+  behind that host. `IPC_UNAVAILABLE` or a refusal there is a failure.
+- `ipc-isolation.mjs` exits 0. Each `checks` value is `true`: every event a
+  client received answers its own request, the skewed client gets its
+  `Rejected`, the oversized client gets nothing, and `status` still completes.
+  The native host PID (`ps aux | grep gramgrab-native-host`) is unchanged after
+  the run. A host that forwarded the oversized frame would be restarted by
+  the browser.
 - **Every command reaches a terminal event.** A failing command prints a
   `Rejected` on stderr and exits 1 (rejection) or 2 (invalid input or
   transport), never nothing. Drive at least one failure per run, because a
@@ -82,18 +149,31 @@ GRAMGRAB_IPC_PATH='\\.\pipe\gramgrab-nope' node apps/cli/bin/gramgrab.mjs status
   `js/background.js` target, enable `Runtime`, and watch `Runtime.exceptionThrown`.
   A throw inside the handler's own `catch` block presents exactly this way, and
   #164 fixed one that hung every failing command.
-- `gramgrab debug export` sets `saveAs: true`, so it opens a native Save As
-  dialog and leaves the download `in_progress` with an empty filename until a
-  human answers. It will look like a hang in a scripted run. Use `debug get`,
-  and if you already triggered it, cancel with
-  `chrome.downloads.search({state:'in_progress'})` plus `cancel` through the
-  service worker target.
+- `gramgrab debug export` sets `saveAs: true`. The CLI still exits 0 at once
+  with `status: started`, because the download has begun. A headed browser then
+  waits on a native Save As dialog with the download `in_progress` and an empty
+  filename. Headless has no dialog, so the download ends `interrupted` with
+  `error: USER_CANCELED` and nothing lands in `$GRAMGRAB_VERIFY_DOWNLOADS`.
+  Either way the exported bytes are the item's `data:application/json` URL.
+  Read them from the service worker target. Ask for the newest JSON data URL,
+  since the profile keeps download history from earlier runs:
+
+  ```bash
+  node $D eval "js/background.js" \
+    "new Promise(r=>chrome.downloads.search({urlRegex:'^data:application/json',orderBy:['-startTime'],limit:1},([d])=>r(d?.url)))"
+  ```
+
+  The base64 payload must decode to the `debug get` report, byte for byte
+  apart from `capturedAt`. Cancel a headed run's dialog with
+  `chrome.downloads.search({state:'in_progress'})` plus `cancel`.
 - Subcommands are separate argv entries. `gramgrab "history list"` is one
   argument and fails with `Unknown command: history list`, exit 2. Pass
   `history list` as two words. Piping the CLI into `head` hides this, because
   `$?` then belongs to `head`.
 - The CLI resolves its endpoint at import time from `GRAMGRAB_IPC_PATH`, then
-  `$XDG_RUNTIME_DIR/gramgrab-$UID.sock`, or `\\.\pipe\gramgrab` on Windows.
+  `$XDG_RUNTIME_DIR/gramgrab-$UID.sock`, then
+  `gramgrab-$UID/gramgrab.sock` under `$TMPDIR` on macOS or `/tmp` on Linux, or
+  `\\.\pipe\gramgrab` on Windows.
   Source `session.env` in the same shell or you will silently talk to the
   developer's real browser.
 - The native host refuses to steal a live socket, so two browser profiles cannot

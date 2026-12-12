@@ -1,5 +1,6 @@
+import { FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
-import { decodeJsonFrame, encodeJsonFrame, FrameDecoder } from '../src/index.ts';
+import { decodeJsonFrame, encodeFrame, encodeJsonFrame, FrameDecoder } from '../src/index.ts';
 
 describe('length-prefixed framing', () => {
   it('decodes fragmented and adjacent frames', () => {
@@ -22,5 +23,58 @@ describe('length-prefixed framing', () => {
     const decoder = new FrameDecoder();
     decoder.push(encodeJsonFrame({ ok: true }).slice(0, 5));
     expect(() => decoder.finish()).toThrow(/incomplete/);
+  });
+});
+
+const payloads = fc.array(fc.uint8Array({ maxLength: 64 }), { maxLength: 8 });
+const cuts = fc.array(fc.nat(), { maxLength: 8 });
+
+function stream(frames: readonly Uint8Array[]): Uint8Array {
+  return new Uint8Array(frames.flatMap(frame => [...encodeFrame(frame)]));
+}
+
+function pieces(bytes: Uint8Array, at: readonly number[]): Uint8Array[] {
+  const bounds = [...new Set([0, ...at.map(cut => cut % (bytes.length + 1)), bytes.length])].sort(
+    (a, b) => a - b
+  );
+  return bounds.slice(1).map((end, index) => bytes.slice(bounds[index], end));
+}
+
+describe('framing properties', () => {
+  it('decodes the same frames however the stream is cut', () => {
+    fc.assert(
+      fc.property(payloads, cuts, (frames, at) => {
+        const decoder = new FrameDecoder();
+        const decoded = pieces(stream(frames), at).flatMap(piece => decoder.push(piece));
+        expect(decoded).toEqual(frames);
+        expect(() => decoder.finish()).not.toThrow();
+      })
+    );
+  });
+
+  it('reports a stream that ends inside a frame', () => {
+    fc.assert(
+      fc.property(
+        payloads.filter(frames => frames.length > 0),
+        fc.nat(),
+        (frames, cut) => {
+          const bytes = stream(frames);
+          const lastFrameBytes = 4 + frames.at(-1)!.length;
+          const decoder = new FrameDecoder();
+          decoder.push(bytes.slice(0, bytes.length - 1 - (cut % (lastFrameBytes - 1))));
+          expect(() => decoder.finish()).toThrow(/incomplete/);
+        }
+      )
+    );
+  });
+
+  it('refuses a declared length over its limit from the header alone', () => {
+    fc.assert(
+      fc.property(fc.nat({ max: 1 << 20 }), fc.integer({ min: 1, max: 1 << 20 }), (limit, over) => {
+        const header = new Uint8Array(4);
+        new DataView(header.buffer).setUint32(0, limit + over, true);
+        expect(() => new FrameDecoder(limit).push(header)).toThrow(/exceeds/);
+      })
+    );
   });
 });

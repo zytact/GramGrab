@@ -13,7 +13,7 @@ jobs:
           node-version: '24'
           cache: true
       - run: vp install --frozen-lockfile
-      - run: vp check
+      - run: vp run check
 
   test:
     runs-on: ubuntu-latest

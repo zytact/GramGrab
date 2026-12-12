@@ -15,34 +15,20 @@ export function drawModified(
   height: number,
   { rotation, crop }: Modifiers
 ): HTMLCanvasElement | undefined {
-  const turned = document.createElement('canvas');
-  turned.width = swapsAxes(rotation) ? height : width;
-  turned.height = swapsAxes(rotation) ? width : height;
-  const context = turned.getContext('2d');
+  const turnedWidth = swapsAxes(rotation) ? height : width;
+  const turnedHeight = swapsAxes(rotation) ? width : height;
+  const area = crop
+    ? cropPixels(crop, turnedWidth, turnedHeight)
+    : { x: 0, y: 0, width: turnedWidth, height: turnedHeight };
+  const canvas = document.createElement('canvas');
+  canvas.width = area.width;
+  canvas.height = area.height;
+  const context = canvas.getContext('2d');
   if (!context) return undefined;
-  context.translate(turned.width / 2, turned.height / 2);
+  context.translate(turnedWidth / 2 - area.x, turnedHeight / 2 - area.y);
   context.rotate(((rotation ?? 0) * Math.PI) / 180);
   context.drawImage(source, -width / 2, -height / 2, width, height);
-  if (!crop) return turned;
-
-  const area = cropPixels(crop, turned.width, turned.height);
-  const cropped = document.createElement('canvas');
-  cropped.width = area.width;
-  cropped.height = area.height;
-  const croppedContext = cropped.getContext('2d');
-  if (!croppedContext) return undefined;
-  croppedContext.drawImage(
-    turned,
-    area.x,
-    area.y,
-    area.width,
-    area.height,
-    0,
-    0,
-    area.width,
-    area.height
-  );
-  return cropped;
+  return canvas;
 }
 
 export function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob | null> {

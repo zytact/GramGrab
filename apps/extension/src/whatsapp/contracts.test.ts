@@ -1,4 +1,4 @@
-import { Either, Schema } from 'effect';
+import { Either, FastCheck as fc, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { createOperationId, createRequestId } from '../download/contracts.ts';
 import {
@@ -11,7 +11,7 @@ import {
   createWhatsAppCaptureId,
   type WhatsAppCaptureDescriptor,
 } from './contracts.ts';
-import { decodeCanonicalBase64 } from './base64.ts';
+import { canonicalBase64ChunkLength, decodeCanonicalBase64 } from './base64.ts';
 import {
   WHATSAPP_MAX_CHUNK_BYTES,
   WHATSAPP_MAX_CHUNKS,
@@ -25,7 +25,21 @@ import {
   WHATSAPP_IDLE_TIMEOUT_MS,
 } from './limits.ts';
 
-const encodeBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+const bufferBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+
+function withLenientPlatformDecoder(run: () => void): void {
+  const platform = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');
+  Object.defineProperty(Uint8Array, 'fromBase64', {
+    configurable: true,
+    value: (value: string) => new Uint8Array(Buffer.from(value, 'base64')),
+  });
+  try {
+    run();
+  } finally {
+    if (platform) Object.defineProperty(Uint8Array, 'fromBase64', platform);
+    else Reflect.deleteProperty(Uint8Array, 'fromBase64');
+  }
+}
 
 describe('WhatsApp capture contracts', () => {
   const operationId = createOperationId();
@@ -61,7 +75,6 @@ describe('WhatsApp capture contracts', () => {
       width: WHATSAPP_MIN_DIMENSION,
       height: WHATSAPP_MIN_DIMENSION,
       capturedAt: 1,
-      retentionDeadline: 2,
     };
     expect(
       Either.isLeft(
@@ -114,7 +127,6 @@ describe('WhatsApp capture contracts', () => {
       width: WHATSAPP_MIN_DIMENSION,
       height: WHATSAPP_MAX_DIMENSION,
       capturedAt: 1,
-      retentionDeadline: 2,
     };
     expect(Either.isRight(decodeWhatsAppDescriptor(photo))).toBe(true);
     expect(
@@ -128,7 +140,7 @@ describe('WhatsApp capture contracts', () => {
 
   it('accepts only canonical standard base64 and bounded decoded lengths', () => {
     const bytes = new Uint8Array([0, 1, 2, 253, 254]);
-    const encoded = encodeBase64(bytes);
+    const encoded = bufferBase64(bytes);
     expect(decodeCanonicalBase64(encoded)).toEqual(bytes);
     expect(decodeCanonicalBase64(encoded.replace(/=+$/u, ''))).toBeUndefined();
     expect(decodeCanonicalBase64('-w==')).toBeUndefined();
@@ -138,10 +150,52 @@ describe('WhatsApp capture contracts', () => {
     expect(decodeCanonicalBase64('AAE=')).toEqual(new Uint8Array([0, 1]));
     expect(decodeCanonicalBase64('AAF=')).toBeUndefined();
     expect(
-      decodeCanonicalBase64(encodeBase64(new Uint8Array(WHATSAPP_MAX_CHUNK_BYTES + 1)))
+      decodeCanonicalBase64(bufferBase64(new Uint8Array(WHATSAPP_MAX_CHUNK_BYTES + 1)))
     ).toBeUndefined();
-    const fullChunk = encodeBase64(new Uint8Array(WHATSAPP_MAX_CHUNK_BYTES));
+    const fullChunk = bufferBase64(new Uint8Array(WHATSAPP_MAX_CHUNK_BYTES));
     expect(decodeCanonicalBase64(fullChunk)?.length).toBe(WHATSAPP_MAX_CHUNK_BYTES);
+  });
+
+  it('decodes every chunk it encodes back to the same bytes and length', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 1, maxLength: 1024 }), bytes => {
+        const payload = bufferBase64(bytes);
+        expect(canonicalBase64ChunkLength(payload)).toBe(bytes.length);
+        expect(decodeCanonicalBase64(payload)).toEqual(bytes);
+      })
+    );
+  });
+
+  it('accepts a payload only in the one base64 spelling of its bytes', () => {
+    const symbol = fc.constantFrom(
+      ...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=-_ '.split('')
+    );
+    const respelled = fc
+      .tuple(fc.uint8Array({ minLength: 1, maxLength: 64 }), fc.nat(), symbol)
+      .map(([bytes, at, replacement]) => {
+        const payload = bufferBase64(bytes);
+        const index = at % payload.length;
+        return `${payload.slice(0, index)}${replacement}${payload.slice(index + 1)}`;
+      });
+    fc.assert(
+      fc.property(respelled, payload => {
+        const bytes = decodeCanonicalBase64(payload);
+        if (bytes) expect(bufferBase64(bytes)).toBe(payload);
+      })
+    );
+  });
+
+  it('hands a platform base64 decoder only the canonical spelling of each chunk', () => {
+    const payloads = fc.oneof(
+      fc.uint8Array({ minLength: 1, maxLength: 64 }).map(bufferBase64),
+      fc.string({ maxLength: 64 })
+    );
+    fc.assert(
+      fc.property(payloads, payload => {
+        const fallback = decodeCanonicalBase64(payload);
+        withLenientPlatformDecoder(() => expect(decodeCanonicalBase64(payload)).toEqual(fallback));
+      })
+    );
   });
 
   it('rejects zero-length and malformed chunk envelopes before bytes are retained', () => {
