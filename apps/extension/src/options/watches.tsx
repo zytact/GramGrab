@@ -34,7 +34,7 @@ import type {
 } from '../messaging/contracts.ts';
 import { linkedLoginState } from '../instagram/linked-login.ts';
 import { LoginPicker, useLoginChoice, useLogins, type Logins } from '../popup/login-picker.tsx';
-import { FAILURE_PRESENTATION } from '../errors/presentation.ts';
+import { failureMessage, FAILURE_PRESENTATION } from '../errors/presentation.ts';
 import { watchFailure } from '../errors/contracts.ts';
 import { browser, type StorageChanges } from '../lib/browser.ts';
 import { decodeLedger, LEDGER_KEYS, type LedgerView } from '../instagram/request-state.ts';
@@ -220,12 +220,11 @@ const STORAGE_CODE = {
 function StorageNotice({ storage }: { storage: WatchListResult['storage'] }) {
   if (storage.status === 'ok') return null;
   const code = STORAGE_CODE[storage.status];
-  const copy = FAILURE_PRESENTATION[code];
   return (
     <div className="opt-banner opt-banner-error">
-      <strong>Watches stopped.</strong> {copy.title}. {copy.explanation} Saved Watch data was not
-      dropped or reset.
-      {copy.actions.includes('copy-diagnostics') && (
+      <strong>Watches stopped.</strong>{' '}
+      {failureMessage(code, 'Saved Watch data was not dropped or reset.')}
+      {FAILURE_PRESENTATION[code].actions.includes('copy-diagnostics') && (
         <DiagnosticsPreview failure={watchFailure(code)} />
       )}
     </div>

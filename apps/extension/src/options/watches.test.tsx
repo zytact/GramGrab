@@ -1670,7 +1670,11 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     render(<Watches />);
 
     await waitFor(() => expect(screen.getByText('Watches stopped.')).toBeDefined());
-    expect(screen.getByText(/Saved Watch data was not dropped or reset/)).toBeDefined();
+    expect(
+      screen.getByText(
+        'Saved Watch data could not be read. GramGrab did not reset anything and stopped all Watch checks. Copy diagnostics to report it. Saved Watch data was not dropped or reset.'
+      )
+    ).toBeDefined();
   });
 });
 
