@@ -690,33 +690,41 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function discardRunner(): void {
-  const tabId = runnerTabId;
-  const windowId = runnerWindowId;
-  runnerTabId = undefined;
-  runnerWindowId = undefined;
-  runnerReady = undefined;
-  resolveRunnerReady = undefined;
+function closeRunner(windowId: number | undefined, tabId: number | undefined): void {
   if (windowId !== undefined) void browser.windows.remove(windowId).catch(() => undefined);
   else if (tabId !== undefined) void browser.tabs.remove(tabId).catch(() => undefined);
 }
 
+function discardRunner(): void {
+  closeRunner(runnerWindowId, runnerTabId);
+  runnerTabId = undefined;
+  runnerWindowId = undefined;
+  runnerReady = undefined;
+  resolveRunnerReady = undefined;
+}
+
 async function getRunner(): Promise<number> {
-  if (!runnerReady) {
-    runnerReady = new Promise(resolve => {
+  let ready = runnerReady;
+  if (!ready) {
+    ready = new Promise(resolve => {
       resolveRunnerReady = resolve;
     });
+    runnerReady = ready;
     const runnerWindow = await browser.windows.create({
       url: browser.runtime.getURL('runner.html'),
       focused: false,
       state: 'minimized',
       type: 'popup',
     });
+    if (runnerReady !== ready) {
+      closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
+      throw new Error('The extension runner was discarded while it opened.');
+    }
     runnerWindowId = runnerWindow.id;
     runnerTabId = runnerWindow.tabs?.[0]?.id;
   }
   return Promise.race([
-    runnerReady,
+    ready,
     new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error('The extension runner did not become ready.')), 5_000)
     ),
