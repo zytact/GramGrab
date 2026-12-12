@@ -155,16 +155,17 @@ fi
   filename. Headless has no dialog, so the download ends `interrupted` with
   `error: USER_CANCELED` and nothing lands in `$GRAMGRAB_VERIFY_DOWNLOADS`.
   Either way the exported bytes are the item's `data:application/json` URL.
-  Read them from the service worker target, newest download first, since
-  the profile keeps download history from earlier runs:
+  Read them from the service worker target. Ask for the newest JSON data URL,
+  since the profile keeps download history from earlier runs:
 
   ```bash
   node $D eval "js/background.js" \
-    "new Promise(r=>chrome.downloads.search({orderBy:['-startTime'],limit:1},([d])=>r(d.url)))"
+    "new Promise(r=>chrome.downloads.search({urlRegex:'^data:application/json',orderBy:['-startTime'],limit:1},([d])=>r(d?.url)))"
   ```
 
   The base64 payload must decode to the `debug get` report, byte for byte
-  apart from `capturedAt`. Cancel a headed run's dialog with
+  apart from `capturedAt` and any item's `expiredAtCapture`, which both
+  depend on the moment of capture. Cancel a headed run's dialog with
   `chrome.downloads.search({state:'in_progress'})` plus `cancel`.
 - Subcommands are separate argv entries. `gramgrab "history list"` is one
   argument and fails with `Unknown command: history list`, exit 2. Pass
