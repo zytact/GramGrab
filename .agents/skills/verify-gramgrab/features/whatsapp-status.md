@@ -119,7 +119,11 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
 - Injection: with no Status open, `Capture Visible Status` on the WhatsApp tab
   ends on `WHATSAPP_STATUS_NOT_VISIBLE`. The controller was injected and
   accepted `CaptureStart`. A controller that fails to load or rejects the
-  start message ends on a different code. This state needs no contact Status.
+  start message ends on a different code. This state needs no contact Status,
+  and it works on the QR screen of an unlinked profile too, so do not wait for
+  `#side` to drive it. The sentence is in `p.whatsapp-capture-copy`: `No
+  Visible Status is open. Open a supported photo or video Status, then capture
+  it again.` Here `.status-message` holds only the code.
 - Ineligible: a popup opened with `open` shows `Open WhatsApp Web` and offers
   no capture control.
 - Captured: the panel shows `Visible Status captured` and the hero renders a

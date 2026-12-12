@@ -599,8 +599,9 @@ node $D eval "js/background.js" "($STORE === null ? chrome.storage.local.remove(
 
 The banner reads `Watches stopped. Saved Watch data could not be read. GramGrab
 did not reset anything and stopped all Watch checks. Copy diagnostics to report
-it. Saved Watch data was not dropped or reset.`, then `Preview diagnostics`.
-Read the store back after restoring it and compare it with the saved JSON, then
+it. Saved Watch data was not dropped or reset.`, followed by the `Preview
+diagnostics` button. `innerText` joins the two with no space, so read the
+banner's text nodes to check the sentence on its own. Read the store back after restoring it and compare it with the saved JSON, then
 run `watch-problem.mjs release`.
 
 ## Live page
@@ -882,9 +883,10 @@ node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await
    It ends `Last success 2h ago.`, after one space, only when Posts has a `lastSuccessAt`, and a
    Watch added for this run has none. To see that branch, run the `write` command below, and
    the `delete` command in step 5. Click the row's `Preview diagnostics` button. The
-   `pre.diagnostics-preview` JSON has `code`, `phase: "resolving"`, `scope: "batch"`,
-   `mediaKind: "posts"` and `reason: "not-json"`, and no other failure field. Parse it and check its
-   key set rather than reading it by eye.
+   `pre.diagnostics-preview` JSON is an envelope with `diagnosticsVersion`, `platform`,
+   `capturedAt`, `extensionVersion`, `browser` and `failure`. Its `failure` has `code`,
+   `phase: "resolving"`, `scope: "batch"`, `mediaKind: "posts"` and `reason: "not-json"`, and no
+   other field. Parse it and check the `failure` key set rather than reading it by eye.
 3. `watch-problem.mjs seed IG_RESPONSE_SHAPE_UNKNOWN`. The open page follows the store, so the row
    changes to `Instagram's format has changed` without a reload, and its preview has no `reason`.
 4. Needs you lists `@instagram · Posts` with the same copy as the health row.
