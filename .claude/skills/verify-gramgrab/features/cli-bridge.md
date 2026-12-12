@@ -7,6 +7,7 @@ inside the extension; the CLI only asks.
 
 ## Sub-features
 
+- `help`: the full grammar. Every action the CLI parses has a line, `watch recover notify` included.
 - `status`: version and protocol compatibility across CLI, host, and extension.
 - `history list | remove | clear | redownload`: the extension's download history.
 - `debug get`: the structural-only diagnostics report as JSON on stdout.
@@ -44,6 +45,7 @@ node apps/cli/bin/gramgrab.mjs status
 node apps/cli/bin/gramgrab.mjs history list
 node apps/cli/bin/gramgrab.mjs debug get
 node apps/cli/bin/gramgrab.mjs help
+node apps/cli/bin/gramgrab.mjs watch unknown ; echo "exit=$?"
 
 # refusals, which must not reach the browser at all
 node apps/cli/bin/gramgrab.mjs inspect https://web.whatsapp.com/ ; echo "exit=$?"
@@ -106,6 +108,10 @@ fi
   `DebugGetResult` whose `report` is JSON with `diagnosticsVersion: 2` and a
   `browser.majorVersion` matching the browser doctor reported. Without `--json`
   each prints a label line before its JSON, so parse stdout only with `--json`.
+- `help` exits 0 with a `gramgrab watch` line for every action the
+  `watch unknown` usage error names, and `watch unknown` exits 2 with
+  `Usage: gramgrab watch list|show|add|...` naming `recover`. Neither touches
+  the socket.
 - The WhatsApp source refuses with
   `WhatsApp Status downloads are only available in the browser extension.` and
   exit 2, with no request crossing the socket.
