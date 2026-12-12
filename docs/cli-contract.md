@@ -78,6 +78,8 @@ removal and clearing must be explicit commands. Silent re-encoding uses the requ
 not prompt in JSON mode. When `--item` is omitted, the CLI performs a fresh inspection and applies
 the selected mode to every resolved item. When `--mode` is omitted, direct export is used. Frame
 export defaults to timestamp 5 seconds and clamps to the last valid second for shorter videos.
+Frame and silent modes apply to videos. A photo in the same request downloads directly, with any
+rotation or crop the operation carries.
 A `--plan` operation may also carry `rotation` (`90`, `180`, or `270`, clockwise), which the
 extension applies to that item's output. It may carry `crop`, `{ "x", "y", "width", "height" }` as
 fractions of the frame after rotation, which the extension applies after the turn. A direct image
@@ -87,8 +89,10 @@ re-encode, while a silent crop follows `--reencode` and `forbid` skips it. Histo
 reproduces a recorded rotation and crop. `WatchInboxExport` settings carry the same `rotation` and
 `crop`, which an Avatar accepts with direct mode only. `gramgrab watch inbox export` sets rotation
 with `--rotate` and no crop.
-The `instants` commands never accept a Source. They inspect the authenticated active feed afresh,
-preserve its server order, and apply the same item numbering and export-mode rules.
+The `instants` commands never accept a Source. They inspect the authenticated active feed afresh
+and apply the same item numbering and export-mode rules. Instagram returns the feed in a different
+order on each request, so the extension numbers Instants newest first, and an item number names the
+same Instant from one command to the next while the feed is unchanged.
 
 Watches (Beta) are standing instructions the extension owns; the CLI only manages them. Kinds are
 `posts`, `stories`, `instants`, and `avatar`, and actions are `notify`, `download`, and `collect`.

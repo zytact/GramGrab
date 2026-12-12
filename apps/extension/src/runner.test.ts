@@ -6,8 +6,9 @@ import {
   InternalItemIndex,
   MediaIdentity,
   OperationId,
+  SilentExport,
 } from '@gramgrab/protocol';
-import { requestedRunnerMedia } from './runner.ts';
+import { requestedRunnerMedia, runnerOperation } from './runner.ts';
 
 describe('runner media reconciliation', () => {
   const operation = ExportOperation.make({
@@ -54,5 +55,33 @@ describe('runner media reconciliation', () => {
     ];
 
     expect(requestedRunnerMedia(media)(operation)).toBeUndefined();
+  });
+});
+
+describe('runner operation planning', () => {
+  const silent = ExportOperation.make({
+    operationId: OperationId.make('00000000-0000-4000-8000-000000000002'),
+    itemNumber: HumanItemNumber.make(1),
+    mode: SilentExport.make({ reencode: 'forbid' }),
+  });
+  const media = (type: 'image' | 'video') => ({
+    url: `https://cdn.instagram.com/instant.${type === 'video' ? 'mp4' : 'jpg'}`,
+    itemIndex: 0,
+    type,
+    filenameHint: 'instagram_instant',
+  });
+
+  it('downloads a photo as is when silent mode applies to every item', () => {
+    expect(runnerOperation(silent, media('image'), {})).toMatchObject({
+      mode: 'direct',
+      filename: 'instagram_instant_1.jpg',
+    });
+  });
+
+  it('removes the audio from a video', () => {
+    expect(runnerOperation(silent, media('video'), {})).toMatchObject({
+      mode: 'silent',
+      filename: 'instagram_instant_1_silent.mp4',
+    });
   });
 });

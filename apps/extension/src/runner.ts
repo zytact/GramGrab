@@ -1,5 +1,6 @@
 import { Effect, Layer } from 'effect';
 import {
+  DirectExport,
   ExportResult,
   ItemFailed,
   ItemSkipped,
@@ -7,6 +8,7 @@ import {
   InternalItemIndex,
   MediaIdentity,
   OperationFailure as ProtocolOperationFailure,
+  type ExportMode,
   type ExportOperation,
   type ItemOutcome,
   type MediaItem,
@@ -50,6 +52,55 @@ export function requestedRunnerMedia(
   };
 }
 
+const ATTEMPT_MODE = {
+  DirectExport: 'direct',
+  FrameExport: 'frame',
+  SilentExport: 'silent',
+} as const satisfies Record<ExportMode['_tag'], AttemptOperation['mode']>;
+
+const filenameStem = (item: MediaItem) => `${item.filenameHint}_${item.itemIndex + 1}`;
+
+const originalFilename = (item: MediaItem) =>
+  `${filenameStem(item)}.${item.type === 'video' ? 'mp4' : 'jpg'}`;
+
+function exportFilename(
+  mode: ExportMode,
+  item: MediaItem,
+  requestedExport: RunnerRequest['requestedExport']
+): string {
+  if (mode._tag === 'SilentExport') return `${filenameStem(item)}_silent.mp4`;
+  if (mode._tag === 'DirectExport') return originalFilename(item);
+  return requestedExport
+    ? frameFilename(item.filenameHint, mode.timestampSeconds)
+    : `${filenameStem(item)}_frame.jpg`;
+}
+
+export function runnerOperation(
+  requested: ExportOperation,
+  item: MediaItem,
+  { requestedExport, recovery }: Pick<RunnerRequest, 'requestedExport' | 'recovery'>
+): AttemptOperation {
+  const mode = item.type === 'video' ? requested.mode : DirectExport.make({});
+  return {
+    operationId: requested.operationId,
+    requestId: createRequestId(),
+    itemIndex: item.itemIndex,
+    ...(item.mediaId ? { mediaId: item.mediaId } : {}),
+    url: item.url,
+    filename: exportFilename(mode, item, requestedExport),
+    mediaType: item.type,
+    originalUrl: item.url,
+    originalFilename: originalFilename(item),
+    mode: ATTEMPT_MODE[mode._tag],
+    displayIndex: item.itemIndex,
+    ...(mode._tag === 'FrameExport' ? { frameTimestampSeconds: mode.timestampSeconds } : {}),
+    ...(requested.rotation ? { rotation: requested.rotation } : {}),
+    ...(requested.crop ? { crop: requested.crop } : {}),
+    ...(requestedExport ? { requestedExport } : {}),
+    ...(recovery ? { recovery } : {}),
+  };
+}
+
 // fallow-ignore-next-line complexity
 function toOutcome(operation: ExportOperation, result: DownloadOperationResult): ItemOutcome {
   const mediaIdentity = MediaIdentity.make({
@@ -88,7 +139,6 @@ function toOutcome(operation: ExportOperation, result: DownloadOperationResult):
   });
 }
 
-// fallow-ignore-next-line complexity
 async function run({
   sourceUrl,
   originKind,
@@ -122,40 +172,9 @@ async function run({
       );
       continue;
     }
-    const mode =
-      requested.mode._tag === 'DirectExport'
-        ? 'direct'
-        : requested.mode._tag === 'FrameExport'
-          ? 'frame'
-          : 'silent';
     if (requested.mode._tag === 'SilentExport' && requested.mode.reencode === 'require')
       required.add(requested.operationId);
-    const extension = item.type === 'video' ? 'mp4' : 'jpg';
-    const suffix =
-      mode === 'silent' ? '_silent.mp4' : mode === 'frame' ? '_frame.jpg' : `.${extension}`;
-    const operation: AttemptOperation = {
-      operationId: requested.operationId,
-      requestId: createRequestId(),
-      itemIndex: item.itemIndex,
-      ...(item.mediaId ? { mediaId: item.mediaId } : {}),
-      url: item.url,
-      filename:
-        requestedExport && requested.mode._tag === 'FrameExport'
-          ? frameFilename(item.filenameHint, requested.mode.timestampSeconds)
-          : `${item.filenameHint}_${item.itemIndex + 1}${suffix}`,
-      mediaType: item.type,
-      originalUrl: item.url,
-      originalFilename: `${item.filenameHint}_${item.itemIndex + 1}.${extension}`,
-      mode,
-      displayIndex: item.itemIndex,
-      ...(requested.mode._tag === 'FrameExport'
-        ? { frameTimestampSeconds: requested.mode.timestampSeconds }
-        : {}),
-      ...(requested.rotation ? { rotation: requested.rotation } : {}),
-      ...(requested.crop ? { crop: requested.crop } : {}),
-      ...(requestedExport ? { requestedExport } : {}),
-      ...(recovery ? { recovery } : {}),
-    };
+    const operation = runnerOperation(requested, item, { requestedExport, recovery });
     operations.push(operation);
     operationsByRequestId.set(operation.requestId, operation);
     requestedById.set(requested.operationId, requested);

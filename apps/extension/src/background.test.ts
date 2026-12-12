@@ -1043,7 +1043,7 @@ describe('background dispatcher', () => {
     });
 
     it.each([
-      ['instants-photo.json', 'https://sanitized.invalid/media/48/instant-image'],
+      ['instants-photo.json', 'https://sanitized.invalid/media/51/instant-image'],
       ['instants-video.json', 'https://sanitized.invalid/media/52/instant-video'],
     ])('selects the verified candidate policy for %s', async (name, url) => {
       const fixture = instantFixture(name) as {

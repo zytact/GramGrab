@@ -47,12 +47,17 @@ async function withInput<T>(file: Blob, use: (input: Input) => Promise<T>): Prom
   }
 }
 
-export function inspectSilentVideo(
+export async function inspectSilentVideo(
   operationId: OperationId,
   requestId: RequestId,
   file: Blob
 ): Promise<SilentPreflight> {
-  return withInput(file, input => inspectInput(operationId, requestId, input));
+  try {
+    return await withInput(file, input => inspectInput(operationId, requestId, input));
+  } catch (cause) {
+    if (isOperationFailure(cause)) throw cause;
+    throw instagramFailure('SILENT_INPUT_INSPECTION_FAILED', 'silent-inspection', cause);
+  }
 }
 
 async function inspectInput(

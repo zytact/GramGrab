@@ -19,6 +19,11 @@ here.
   `i.instagram.com/graphql_www`, because the web GraphQL host answers it with
   `null` (#295). Reads the Instagram CSRF cookie, which is why the manifest asks
   for `cookies`.
+  Instagram returns the feed in a different order on every request, so the
+  extension numbers Instants newest first. An item number from `instants
+  inspect` names the same Instant in a later `instants export --item N` while
+  the feed is unchanged. An Instant posted in between shifts every number by
+  one, which is expected and not the #437 regression.
 - Login choice (Beta, Chromium): once a second login is linked, a `Login`
   select (`#instagram-login`) next to Fetch picks Main or Linked, and the CLI
   takes `--login main|linked`. Main is the default. See
@@ -93,6 +98,10 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
   `itemNumber` and a `mediaIdentity`.
 - `LOAD INSTANTS` in the workspace replaces `No media yet.` with `N ITEMS FOUND`,
   and `instants inspect --json` exits 0 with the same count.
+  Two `instants inspect --json` calls a few seconds apart list the same
+  `mediaIdentity.mediaId` sequence, newest `filenameHint` timestamp first. A
+  different order between calls is the #437 regression: `--item N` then
+  exports whatever Instant the second fetch put at N.
   `IG_RESPONSE_SHAPE_UNKNOWN` here is the #295 failure, so read the request the
   worker sent before blaming the schema. Quote the count and code in a PR, not a
   screenshot: Instant cards show other accounts' usernames.
