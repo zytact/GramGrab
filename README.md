@@ -290,7 +290,7 @@ To fix it:
 
 ## Contributing
 
-Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening one for the issue-first policy, invariants, local checks, and dependency rules.
+Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening one for the contribution rules, checks, and dependency policy.
 
 ---
 

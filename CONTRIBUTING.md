@@ -1,21 +1,19 @@
 # Contributing to GramGrab
 
-Read this page before opening a pull request so your changes fit the project's constraints and release pipeline.
-
 ## Before you write code
 
 - **Bug fixes and open issues.** Go straight to a pull request for a clear bug fix or an existing open issue.
-- **New features and refactors.** Open an issue first to agree on scope before writing code.
+- **New features and unsolicited refactors.** Open an issue first to agree on scope before writing code.
 
 ## AI-assisted pull requests
 
-AI-assisted pull requests are welcome only when a human takes full responsibility for them. Before opening one, review the entire diff yourself, run every local check, run an adversarial code review and end-to-end verification, and be ready to explain and verify the behavior. Unreviewed drive-by refactors will be closed.
+AI-assisted pull requests are welcome only when a human takes full responsibility for them. Before opening one, review the entire diff yourself, run every local check, run an adversarial code review and end-to-end verification, and be ready to explain and verify the behavior. Maintainers close unreviewed drive-by refactors.
 
 ## Hard invariants
 
 Check these docs before changing related areas:
 
-- **WhatsApp acquisition and privacy.** [docs/whatsapp-privacy.md](docs/whatsapp-privacy.md) is binding: no WhatsApp host permission, invocation-scoped capture, and receipt-only history with no contact names or redownload buttons. [verify-whatsapp-package.mjs](apps/extension/scripts/verify-whatsapp-package.mjs) also enforces no content scripts and no WhatsApp host permission against built manifests.
+- **WhatsApp acquisition and privacy.** [docs/whatsapp-privacy.md](docs/whatsapp-privacy.md) is binding: no WhatsApp host permission and receipt-only history with no contact names or re-download affordances. [verify-whatsapp-package.mjs](apps/extension/scripts/verify-whatsapp-package.mjs) enforces no content scripts and no WhatsApp host permission against built manifests.
 - **Operation errors.** [docs/error-model.md](docs/error-model.md) holds the canonical symbolic failure code registry and recovery policy.
 - **Instagram protocol and schemas.** [docs/instagram-protocol.md](docs/instagram-protocol.md) covers protocol metadata, strict Effect schemas, and sanitized fixtures. Use only the public `instagram` handle in tests, fixtures, and docs. Keep real people's handles out of the repository.
 - **Domain terminology.** Follow the terms and avoid list in [CONTEXT.md](CONTEXT.md).

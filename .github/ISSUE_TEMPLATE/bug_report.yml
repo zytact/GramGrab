@@ -25,7 +25,7 @@ body:
     id: browser
     attributes:
       label: Browser and version
-      placeholder: e.g. Chromium 135, Firefox 136, Helium 0.2
+      placeholder: e.g. Chromium 135, Firefox 136, Helium
     validations:
       required: true
 
@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: GramGrab version
-      placeholder: e.g. 4.11.3
+      placeholder: e.g. 4.x.y (from extension details or `gramgrab --version`)
     validations:
       required: true
 
