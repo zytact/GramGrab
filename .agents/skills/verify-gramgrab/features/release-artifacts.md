@@ -44,7 +44,9 @@ node artifacts/gramgrab.mjs status --json
 ## What proves it works
 
 - All five commands exit 0.
-- Chromium and Firefox manifests select the correct background form and version.
+- Chromium and Firefox manifests select the correct background form and version,
+  and declare the README's browser floors: `minimum_chrome_version` `111` and
+  Gecko `strict_min_version` `115.0`.
 - `verify:whatsapp-packages` confirms there is no content script or WhatsApp
   host permission in either build, and that `js/whatsapp-controller.js` parses
   as a classic script with no static or dynamic `import`.
