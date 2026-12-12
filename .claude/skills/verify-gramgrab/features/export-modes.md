@@ -125,14 +125,14 @@ worker first, then cancel while `windows.create` is pending:
 ```bash
 D=.agents/skills/verify-gramgrab/scripts/drive.mjs; W=js/background.js
 node $D eval $W "(() => { const real = chrome.windows.create.bind(chrome.windows); globalThis.__realCreate = real; globalThis.__creates = 0; chrome.windows.create = o => (globalThis.__creates++, new Promise(r => setTimeout(r, 4000)).then(() => real(o))); return 'delayed'; })()"
-node apps/cli/bin/gramgrab.mjs export "$GG_VIDEO_URL" --item 1 --mode frame --json 2>/dev/null & CLI=$!
+node apps/cli/bin/gramgrab.mjs export "$GG_VIDEO_URL" --item 1 --mode frame --json 2>"$EV/inflight.ndjson" & CLI=$!
 until [ "$(node $D eval $W 'globalThis.__creates')" != 0 ]; do sleep 0.25; done
-kill -INT $CLI; wait $CLI; sleep 8
+kill -INT $CLI; wait $CLI; echo "exit=$?"; tail -1 "$EV/inflight.ndjson"; sleep 8
 node $D targets | grep runner.html
 node $D eval $W "(() => { chrome.windows.create = globalThis.__realCreate; return 'restored'; })()"
 ```
 
-The CLI exits 2 with `Request cancelled.`, and `targets` must list no
+It must print `exit=2` and `Request cancelled.`, and `targets` must list no
 `runner.html` once the delayed window has opened. Restore `windows.create` before
 driving anything else.
 

@@ -300,6 +300,14 @@ describe('background dispatcher', () => {
     return request;
   }
 
+  function cancel(request: Request): void {
+    fakeBrowserObj.getNativeMessageListener()?.(
+      Schema.encodeSync(CancelRequest)(
+        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
+      )
+    );
+  }
+
   // ── Listener registration ─────────────────────────────────────────────────
 
   it('registers exactly one onMessage listener synchronously', async () => {
@@ -425,11 +433,7 @@ describe('background dispatcher', () => {
     await vi.waitFor(() =>
       expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
     );
-    fakeBrowserObj.getNativeMessageListener()?.(
-      Schema.encodeSync(CancelRequest)(
-        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
-      )
-    );
+    cancel(request);
     await new Promise(settle => setTimeout(settle));
     finishOpening({ id: 2, tabs: [{ id: 1 }] });
 
@@ -451,11 +455,7 @@ describe('background dispatcher', () => {
     await vi.waitFor(() =>
       expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1)
     );
-    fakeBrowserObj.getNativeMessageListener()?.(
-      Schema.encodeSync(CancelRequest)(
-        CancelRequest.make({ version: PROTOCOL_VERSION, requestId: cancelled.requestId })
-      )
-    );
+    cancel(cancelled);
     sendFrameExport(OperationId.make('00000000-0000-4000-8000-000000000005'));
     await vi.waitFor(() =>
       expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(2)
@@ -1024,11 +1024,7 @@ describe('background dispatcher', () => {
         await vi.waitFor(() =>
           expect(fakeBrowserObj.fakeBrowser.tabs.sendMessage).toHaveBeenCalledTimes(1)
         );
-        fakeBrowserObj.getNativeMessageListener()?.(
-          Schema.encodeSync(CancelRequest)(
-            CancelRequest.make({ version: PROTOCOL_VERSION, requestId: request.requestId })
-          )
-        );
+        cancel(request);
 
         await vi.waitFor(() =>
           expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledWith(2)
