@@ -773,9 +773,9 @@ describe('Popup', () => {
     );
     expect(failure.className).toBe('status-message error');
 
-    await redownload('instagram_profile');
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Download started.'));
-    expect(screen.getByRole('status').className).toBe('status-message success');
+    const successAfterFailure = await redownload('instagram_profile');
+    expect(successAfterFailure.textContent).toBe('Download started.');
+    expect(successAfterFailure.className).toBe('status-message success');
   });
 
   it('opens a workspace tab from the header action', async () => {

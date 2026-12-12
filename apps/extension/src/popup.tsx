@@ -77,8 +77,7 @@ const successNotice = (text: string): HistoryNotice => ({ tone: 'success', text 
 
 type RedownloadResponse = MessageResponse<'REDOWNLOAD_HISTORY_ENTRY'>;
 
-/** Video processing outlives the popup, so silent and modified videos restart in the workspace. */
-async function redownloadInWorkspace(
+async function restartVideoInWorkspace(
   video: RedownloadSilent & { removeAudio: boolean },
   login: InstagramLogin
 ): Promise<HistoryNotice | undefined> {
@@ -177,10 +176,10 @@ async function startHistoryRedownload(
 ): Promise<HistoryNotice | undefined> {
   if (response.failure) return errorNotice(failureMessage(response.failure, HISTORY_KEPT));
   if ('silent' in response)
-    return redownloadInWorkspace({ ...response.silent, removeAudio: true }, login);
+    return restartVideoInWorkspace({ ...response.silent, removeAudio: true }, login);
   if ('modified' in response)
     return response.modified.mediaType === 'video'
-      ? redownloadInWorkspace({ ...response.modified, removeAudio: false }, login)
+      ? restartVideoInWorkspace({ ...response.modified, removeAudio: false }, login)
       : redownloadModifiedImage(response.modified);
   if ('frame' in response) return redownloadFrame(response.frame);
   const failed = response.results.find(result => result.status === 'failed');
