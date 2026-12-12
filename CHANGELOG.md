@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.11.4](https://github.com/zytact/GramGrab/compare/v4.11.3...v4.11.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **cli:** exit 1 when history redownload fails or names an unknown entry ([#460](https://github.com/zytact/GramGrab/issues/460)) ([b56592a](https://github.com/zytact/GramGrab/commit/b56592a37c6cf5223053b764244670dd54c21cee))
+* **cli:** list watch recover notify in help and the watch usage error ([#464](https://github.com/zytact/GramGrab/issues/464)) ([ba1f9f1](https://github.com/zytact/GramGrab/commit/ba1f9f1fbaea3572e519ca9611da4ae75ec4c175))
+* **instants:** make CLI Instant item numbers stable so silent exports stop failing ([#459](https://github.com/zytact/GramGrab/issues/459)) ([914142c](https://github.com/zytact/GramGrab/commit/914142ccc5311e940746e3afeeefa0bde50b0ee5))
+* **ipc:** stop other local users from hijacking the fallback socket ([#456](https://github.com/zytact/GramGrab/issues/456)) ([4522246](https://github.com/zytact/GramGrab/commit/452224657a1e6f20f15f63d3eb3d527cc8ffc8ef))
+* **manifest:** stop Firefox below 115 and Chromium below 111 from installing GramGrab ([#462](https://github.com/zytact/GramGrab/issues/462)) ([19d479b](https://github.com/zytact/GramGrab/commit/19d479b9654b10e541b4073d970aca3cf2df0c0d))
+* **popup:** stop History re-download success from showing as an error ([#465](https://github.com/zytact/GramGrab/issues/465)) ([9ccb3b9](https://github.com/zytact/GramGrab/commit/9ccb3b94be2e1db0ca41e0ba25a722ee311d6719))
+* report missing posts and accounts as not found instead of a format change ([#454](https://github.com/zytact/GramGrab/issues/454)) ([0e32ef2](https://github.com/zytact/GramGrab/commit/0e32ef2f36cacb6e55a759caf406399c66448a77))
+* **runner:** close the runner window when an export is cancelled while it opens ([#467](https://github.com/zytact/GramGrab/issues/467)) ([8a83f80](https://github.com/zytact/GramGrab/commit/8a83f80e88d46e7d00ae1d25cf8ee847104d3c63))
+* **watch:** show the signed-out linked login in Needs you so its count matches the badge ([#469](https://github.com/zytact/GramGrab/issues/469)) ([cfb67ca](https://github.com/zytact/GramGrab/commit/cfb67ca4ab548ddaf0eba6fc9cd6697049e2f0d7))
+
 ## [4.11.3](https://github.com/zytact/GramGrab/compare/v4.11.2...v4.11.3) (2026-12-10)
 
 
