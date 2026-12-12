@@ -15,7 +15,7 @@
     "dev:chromium": "BROWSER=chromium vp build --watch",
     "dev:firefox": "BROWSER=firefox vp build --watch",
     "check": "vp run format:check && vp run lint && vp run typecheck",
-    "lint": "vp lint --threads=4 .",
+    "lint": "RAYON_NUM_THREADS=4 vp lint --threads=4 .",
     "lint:fix": "vp run lint --fix",
     "fallow": "fallow audit --base origin/main --threads 4",
     "verify:whatsapp-packages": "node apps/extension/scripts/verify-whatsapp-package.mjs",

@@ -116,7 +116,7 @@ vp test run --changed origin/main
 vp run fallow
 ```
 
-`vp run check` checks formatting, lints and type checks the whole project on 4 threads. Use it instead of `vp check`, which takes every core. Vitest is capped at 4 workers too.
+`vp run check` checks formatting, lints with type-aware rules, and type checks the whole project with tsrs, each step on about 4 cores. Use it instead of `vp check`, which takes every core. Vitest is capped at 4 workers too.
 
 Run only the tests relevant to the change. `--changed origin/main` runs the test files that import anything changed since `origin/main`, committed or not. It runs the full suite when the change touches a file in `forceRerunTriggers` in `vitest.config.ts`, such as `package.json`, test setup, or `__fixtures__/`. A test that reads a file from disk or spawns one cannot be traced through imports, so add that file there. When you know which test files cover the change, pass their paths to `vp test run` instead.
 
