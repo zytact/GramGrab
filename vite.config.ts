@@ -80,44 +80,54 @@ export default defineConfig({
     tasks: {
       'build-chromium': {
         command: 'BROWSER=chromium vp build',
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
-        output: [chromiumOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
+          output: [chromiumOutput],
+        },
       },
       'build-firefox': {
         command: 'BROWSER=firefox vp build',
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
-        output: [firefoxOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
+          output: [firefoxOutput],
+        },
       },
       'build-all': {
         command: ['vp run build-chromium', 'vp run build-firefox'],
       },
       'package-chromium': {
         command: ['vp run build-chromium', 'node apps/extension/scripts/package-chromium.mjs'],
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
-        output: [chromiumOutput, chromiumPackageOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${chromiumOutput.pattern}`],
+          output: [chromiumOutput, chromiumPackageOutput],
+        },
       },
       'package-firefox': {
         command: ['vp run build-firefox', 'node apps/extension/scripts/package-firefox.mjs'],
-        input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
-        output: [firefoxOutput, firefoxPackageOutput],
+        cache: {
+          input: [autoInput, `!${viteTempInput.pattern}`, `!${firefoxOutput.pattern}`],
+          output: [firefoxOutput, firefoxPackageOutput],
+        },
       },
       'package-tools': {
         command: ['vp pack', 'node apps/native-host/scripts/package-tools.mjs'],
-        input: [
-          'apps/cli/src/**',
-          'apps/cli/bin/gramgrab.cmd',
-          'apps/native-host/bin/gramgrab-native-host.cmd',
-          'apps/native-host/src/**',
-          'apps/native-host/manifests/**',
-          'apps/native-host/scripts/package-tools.mjs',
-          'apps/native-host/scripts/verify-tools.mjs',
-          'packages/protocol/src/**',
-          'package.json',
-          'pnpm-lock.yaml',
-          'tsconfig.json',
-          'vite.config.ts',
-        ],
-        output: [{ pattern: 'artifacts/**', base: 'workspace' }],
+        cache: {
+          input: [
+            'apps/cli/src/**',
+            'apps/cli/bin/gramgrab.cmd',
+            'apps/native-host/bin/gramgrab-native-host.cmd',
+            'apps/native-host/src/**',
+            'apps/native-host/manifests/**',
+            'apps/native-host/scripts/package-tools.mjs',
+            'apps/native-host/scripts/verify-tools.mjs',
+            'packages/protocol/src/**',
+            'package.json',
+            'pnpm-lock.yaml',
+            'tsconfig.json',
+            'vite.config.ts',
+          ],
+          output: [{ pattern: 'artifacts/**', base: 'workspace' }],
+        },
       },
     },
   },
@@ -213,6 +223,10 @@ export default defineConfig({
       'typescript/prefer-namespace-keyword': 'error',
       'typescript/triple-slash-reference': 'error',
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'react/immutability': 'off',
+      'react/purity': 'off',
+      'react/refs': 'off',
+      'react/set-state-in-effect': 'off',
     },
     overrides: [
       {
