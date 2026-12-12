@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/zytact/GramGrab/security/advisories/new
+    about: Report security issues privately through GitHub Private Vulnerability Reporting (see SECURITY.md).
+  - name: Contributing guidelines
+    url: https://github.com/zytact/GramGrab/blob/main/CONTRIBUTING.md
+    about: Read the issue-first policy, invariants, and local check commands before opening a pull request.
