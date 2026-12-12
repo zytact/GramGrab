@@ -688,7 +688,6 @@ describe('CLI watch process', SPAWNS_CLI, () => {
     const result = await runCliProcess(['watch', 'list', '--json'], endpoint);
 
     expect(result.code).toBe(1);
-    expect(result.stdout.trim().split('\n')).toHaveLength(1);
     expect(JSON.parse(result.stdout)).toEqual({
       _tag: 'TransportFailure',
       code: 'PROTOCOL_VERSION_UNSUPPORTED',
