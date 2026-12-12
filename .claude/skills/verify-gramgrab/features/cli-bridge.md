@@ -134,8 +134,8 @@ fi
 - **Every command reaches a terminal event.** A rejected command exits 1 and
   prints its `Rejected` failure. With `--json` that is the one line on stdout,
   the same place a `Completed` result goes. Without it, the failure prints on
-  stderr. Invalid input and failures to reach the extension exit 2 with stdout
-  empty. A command never ends with
+  stderr. Invalid input, an unreachable extension, a dropped connection, a
+  timeout, and a cancel exit 2 with stdout empty. A command never ends with
   nothing. Drive at least one rejection per run in both modes, with the streams
   saved apart, because a passing success path proves nothing about the failure
   path:
