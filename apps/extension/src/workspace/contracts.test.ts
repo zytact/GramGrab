@@ -158,46 +158,38 @@ interface Spelled {
 }
 
 const spelled: fc.Arbitrary<Spelled> = fc.oneof(
-  fc.tuple(prefix, shortcode).map(
-    ([owner, code]): Spelled => ({
-      path: `${owner}/p/${code}`,
-      url: `https://www.instagram.com/p/${code}/`,
-      target: { type: 'post', shortcode: code },
-    })
-  ),
-  fc.tuple(prefix, fc.constantFrom('reel', 'reels'), shortcode).map(
-    ([owner, kind, code]): Spelled => ({
+  fc.tuple(prefix, shortcode).map(([owner, code]): Spelled => ({
+    path: `${owner}/p/${code}`,
+    url: `https://www.instagram.com/p/${code}/`,
+    target: { type: 'post', shortcode: code },
+  })),
+  fc
+    .tuple(prefix, fc.constantFrom('reel', 'reels'), shortcode)
+    .map(([owner, kind, code]): Spelled => ({
       path: `${owner}/${kind}/${code}`,
       url: `https://www.instagram.com/reel/${code}/`,
       target: { type: 'reel', shortcode: code },
-    })
-  ),
+    })),
   fc
     .tuple(
       username.filter(name => name !== 'highlights'),
       fc.option(numericId, { nil: '' })
     )
-    .map(
-      ([name, storyId]): Spelled => ({
-        path: `/stories/${name}${storyId && `/${storyId}`}`,
-        url: `https://www.instagram.com/stories/${name}/`,
-        target: { type: 'story', username: name },
-      })
-    ),
-  numericId.map(
-    (id): Spelled => ({
-      path: `/stories/highlights/${id}`,
-      url: `https://www.instagram.com/stories/highlights/${id}/`,
-      target: { type: 'highlight', highlightId: id },
-    })
-  ),
-  username.map(
-    (name): Spelled => ({
-      path: `/${name}`,
-      url: `https://www.instagram.com/${name}/`,
-      target: { type: 'profile', username: name },
-    })
-  )
+    .map(([name, storyId]): Spelled => ({
+      path: `/stories/${name}${storyId && `/${storyId}`}`,
+      url: `https://www.instagram.com/stories/${name}/`,
+      target: { type: 'story', username: name },
+    })),
+  numericId.map((id): Spelled => ({
+    path: `/stories/highlights/${id}`,
+    url: `https://www.instagram.com/stories/highlights/${id}/`,
+    target: { type: 'highlight', highlightId: id },
+  })),
+  username.map((name): Spelled => ({
+    path: `/${name}`,
+    url: `https://www.instagram.com/${name}/`,
+    target: { type: 'profile', username: name },
+  }))
 );
 
 const spelling = fc.record({

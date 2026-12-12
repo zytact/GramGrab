@@ -256,9 +256,10 @@ const fetchShortcodeMedia = (shortcode: string) =>
 
 const fetchHighlightMedia = (highlightId: string) =>
   fetchReelsMedia(`highlight:${highlightId}`).pipe(
-    Effect.map(
-      (reels): Resolution => ({ items: normalizeReelsMediaItems(reels, 'highlight'), fetched: [] })
-    )
+    Effect.map((reels): Resolution => ({
+      items: normalizeReelsMediaItems(reels, 'highlight'),
+      fetched: [],
+    }))
   );
 
 const fetchStoryMedia = (username: string) =>

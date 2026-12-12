@@ -41,11 +41,11 @@ export async function processingBrowser(
   vi.spyOn(HTMLMediaElement.prototype, 'duration', 'get').mockReturnValue(60);
   vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640);
   vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480);
-  vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'set').mockImplementation(
-    function (this: HTMLMediaElement) {
-      setTimeout(() => this.dispatchEvent(new Event('seeked')), 1);
-    }
-  );
+  vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'set').mockImplementation(function (
+    this: HTMLMediaElement
+  ) {
+    setTimeout(() => this.dispatchEvent(new Event('seeked')), 1);
+  });
   const { CanvasSink, Input, InputVideoTrack } = await import('mediabunny');
   const track: InstanceType<typeof InputVideoTrack> = Object.assign(
     Object.create(InputVideoTrack.prototype),
