@@ -350,7 +350,7 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/p/SHORTCODE/ --
 
 Exit codes carry meaning: 0 full success, 1 rejection or a partial item failure,
 2 invalid input or transport failure. `--json` puts newline-delimited progress on
-stderr and one terminal JSON object on stdout.
+stderr and one terminal JSON object on stdout, the result or the rejection.
 
 ## Evidence
 
