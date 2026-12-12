@@ -140,11 +140,12 @@ Updating:
 
 Output and exit status:
   --json emits compact newline-delimited progress on stderr and one terminal JSON result on stdout,
-  the command's result or its rejection. Without --json, a rejection prints on stderr. Invalid
-  input, an unreachable extension, a dropped connection, a timeout, and a cancel print on stderr, as
-  {"type":"error"} JSON with --json. Exit 0 means full success, 1 means rejection or a partial item
-  failure, and 2 means invalid input or no terminal result. History commands affect only
-  extension-owned history. Debug export uses the extension's structural-only diagnostics report.
+  the command's result or its rejection. Without --json, a rejection prints on stderr. Refused
+  arguments and other ends with no terminal result, such as an unreachable extension, a timeout, or
+  a cancel, print on stderr, as {"type":"error"} JSON with --json. Exit 0 means full success, 1
+  means rejection or a partial item failure, and 2 means no terminal result. History commands
+  affect only extension-owned history. Debug export uses the extension's structural-only
+  diagnostics report.
 `;
 
 function option(arguments_: readonly string[], name: string): string | undefined {
