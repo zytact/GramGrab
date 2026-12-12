@@ -22,7 +22,7 @@ import { processingBrowser, silentBrowser } from '../test/processing-browser.ts'
 import type { MessageResponse, WatchAvatarsResponse } from '../messaging/contracts.ts';
 import { WATCH_AVATAR_NOTE } from './copy.ts';
 import { UNDO_MS } from './inbox-export.tsx';
-import { Watches } from './watches.tsx';
+import { STORAGE_SETTLE_MS, Watches } from './watches.tsx';
 
 /** The sidebar's Inbox view, named with its count. */
 const INBOX_TAB = /^Inbox\s*\d+$/;
@@ -1214,7 +1214,7 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     await screen.findByText(`@${VIEWER.username}`, {
       selector: '.opt-logins-menu summary .opt-name',
     });
-    const settle = () => act(() => vi.advanceTimersByTimeAsync(400));
+    const settle = () => act(() => vi.advanceTimersByTimeAsync(STORAGE_SETTLE_MS));
     await settle();
     const avatarReads = () =>
       vi

@@ -1220,7 +1220,7 @@ function useWatchList() {
   return { loaded, version, verify, refresh };
 }
 
-const STORAGE_SETTLE_MS = 250;
+export const STORAGE_SETTLE_MS = 250;
 
 const pauseChanged = (changes: StorageChanges) =>
   InstagramLogin.literals.some(login => {
