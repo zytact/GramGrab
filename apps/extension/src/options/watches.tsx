@@ -658,12 +658,12 @@ function AttentionView({
   page: { main, lists },
   onOpen,
   onRun,
-  onLoginsChanged,
+  onRelinked,
 }: {
   page: PageModel;
   onOpen: (watchId: string) => void;
   onRun: Run;
-  onLoginsChanged: (notice?: string) => void;
+  onRelinked: (notice?: string) => void;
 }) {
   const linkedEnded = linkedLoginEnded(main.heldWatches);
   const attentionEntries = lists.flatMap(({ login, list }) =>
@@ -682,7 +682,7 @@ function AttentionView({
       {!linkedEnded && problems.length === 0 && attentionEntries.length === 0 && (
         <p className="opt-note">All clear. Nothing needs you right now.</p>
       )}
-      {linkedEnded && <LinkedLoginEnded onChange={onLoginsChanged} />}
+      {linkedEnded && <LinkedLoginEnded onChange={onRelinked} />}
       {attentionEntries.length > 0 && <h2 className="opt-h2">Actions that need you</h2>}
       {attentionEntries.map(({ login, entry }) => (
         <RecoveryActions
@@ -1458,7 +1458,7 @@ function Notices({
       ))}
       {page.linkedFailure && <FailureNotice label="Linked login" failure={page.linkedFailure} />}
       {actionFailure && <FailureNotice failure={actionFailure} />}
-      {loginNotice && <p className="opt-banner">{loginNotice}</p>}
+      {loginNotice && page.logins.state === 'linked' && <p className="opt-banner">{loginNotice}</p>}
     </>
   );
 }
@@ -1475,7 +1475,7 @@ function Feed({
   onRun,
   onSend,
   onChanged,
-  onLoginsChanged,
+  onRelinked,
 }: {
   page: PageModel;
   current: View;
@@ -1488,7 +1488,7 @@ function Feed({
   onRun: Run;
   onSend: (command: WatchCommand, login: InstagramLogin) => Promise<WatchCommandResponse>;
   onChanged: () => void;
-  onLoginsChanged: (notice?: string) => void;
+  onRelinked: (notice?: string) => void;
 }) {
   const { lists, logins } = page;
   const open = (watchId: string) => onGo({ watchId });
@@ -1497,12 +1497,7 @@ function Feed({
       <div className="opt-feed-body">
         <Notices page={page} actionFailure={actionFailure} loginNotice={loginNotice} />
         {current === 'attention' && (
-          <AttentionView
-            page={page}
-            onRun={onRun}
-            onOpen={open}
-            onLoginsChanged={onLoginsChanged}
-          />
+          <AttentionView page={page} onRun={onRun} onOpen={open} onRelinked={onRelinked} />
         )}
         {current === 'inbox' && <AllInbox lists={lists} avatars={avatars} version={version} />}
         {current === 'new' && (
@@ -1671,7 +1666,10 @@ function Console({
             current={current}
             activeWatchId={selected?.watch.watchId}
             onGo={go}
-            onLoginsChanged={() => void verify()}
+            onLoginsChanged={() => {
+              setLoginNotice(undefined);
+              void verify();
+            }}
           />
 
           <Feed
@@ -1686,7 +1684,7 @@ function Console({
             onRun={run}
             onSend={send}
             onChanged={() => void refresh()}
-            onLoginsChanged={notice => {
+            onRelinked={notice => {
               setLoginNotice(notice);
               void verify();
             }}

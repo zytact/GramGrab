@@ -30,7 +30,7 @@ can fetch and watch private accounts only their second account can see.
 - Ended session: a viewer read that finds no linked viewer marks the record
   `ended`, pauses its Watches behind one `IG_LINKED_LOGIN_ENDED` attention item,
   which the badge, `watch needs`, `watch list` and the Watches page's Needs you
-  count alike, and shows `Linked (signed out)`. Linking the same account again resumes them.
+  each count once, and shows `Linked (signed out)`. Linking the same account again resumes them.
 
 ## How to get to it (user POV)
 

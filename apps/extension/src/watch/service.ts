@@ -49,7 +49,7 @@ import {
 import { canonicalizeInstagramUrl } from '../workspace/contracts.ts';
 import { resolveUsernameToId } from '../instagram/acquisition.ts';
 import { InstagramRequests, PersonRequests, ledgerOf } from '../instagram/requests.ts';
-import { readLinkedLogin, requireLogin } from '../instagram/linked-login.ts';
+import { requireLogin } from '../instagram/linked-login.ts';
 import { normalizeSourceFailure } from '../errors/normalize.ts';
 import type {
   WatchCommandResponse,
@@ -60,7 +60,12 @@ import type {
 } from '../messaging/contracts.ts';
 import { STORE_BUDGET_BYTES, childMediaId, type Watch, type WatchStore } from './contracts.ts';
 import { definitionOf, newWatch } from './definition.ts';
-import { LINKED_ATTENTION_ID, refreshBadge, watchAttentionItems } from './attention.ts';
+import {
+  LINKED_ATTENTION_ID,
+  checkedAccounts,
+  refreshBadge,
+  watchAttentionItems,
+} from './attention.ts';
 import { MANUAL_CHECK_INTERVAL_MS, lastCheckAt } from './check.ts';
 import { attentionEntries, discoveries, inbox, initialized, summarize } from './summary.ts';
 import { retryNotify } from './notify.ts';
@@ -196,12 +201,7 @@ async function storageState(read: StoreRead): Promise<WatchStorage> {
 
 /** The stored Watches no signed-in login checks: an ended linked login's, or another login's. */
 async function heldWatches(store: WatchStore | undefined, viewerId: string): Promise<HeldWatch[]> {
-  const linked = await readLinkedLogin();
-  const checking = new Set([
-    viewerId,
-    linked?.ended ? undefined : linked?.accountId,
-    await verifiedViewerId('main'),
-  ]);
+  const { linked, checking } = await checkedAccounts(viewerId);
   return (store?.watches ?? []).flatMap(watch =>
     checking.has(watch.viewerId)
       ? []
