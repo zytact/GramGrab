@@ -933,15 +933,15 @@ describe('CLI Watch attention and inbox grammar', () => {
   ])('rejects invalid grammar %j', (...args) => expect(() => command(...args)).toThrow());
 });
 
-describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
+describe('CLI partial terminal results', SPAWNS_CLI, () => {
   it.each([
     {
-      args: ['needs'],
+      args: ['watch', 'needs'],
       code: 0,
       result: { _tag: 'WatchNeedsResult', items: [], watches: [], entries: [] },
     },
     {
-      args: ['dismiss', 'attention-1'],
+      args: ['watch', 'dismiss', 'attention-1'],
       code: 0,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -952,7 +952,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['retry', 'attention-1', 'attention-2'],
+      args: ['watch', 'retry', 'attention-1', 'attention-2'],
       code: 1,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -968,7 +968,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['confirm', 'missing'],
+      args: ['watch', 'confirm', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchAttentionRecoverResult',
@@ -979,7 +979,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'export', 'entry-1'],
+      args: ['watch', 'inbox', 'export', 'entry-1'],
       code: 0,
       result: {
         _tag: 'WatchInboxExportResult',
@@ -988,7 +988,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'export', 'entry-1', 'missing'],
+      args: ['watch', 'inbox', 'export', 'entry-1', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchInboxExportResult',
@@ -1003,10 +1003,49 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       },
     },
     {
-      args: ['inbox', 'remove', 'entry-1', 'missing'],
+      args: ['watch', 'inbox', 'remove', 'entry-1', 'missing'],
       code: 1,
       result: {
         _tag: 'WatchInboxRemoveResult',
+        removedEntryIds: ['entry-1'],
+        unknownEntryIds: ['missing'],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'entry-1'],
+      code: 0,
+      result: {
+        _tag: 'HistoryRedownloadResult',
+        outcomes: [{ _tag: 'HistoryRedownloadStarted', entryId: 'entry-1' }],
+        unknownEntryIds: [],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'entry-1', 'entry-2'],
+      code: 1,
+      result: {
+        _tag: 'HistoryRedownloadResult',
+        outcomes: [
+          { _tag: 'HistoryRedownloadStarted', entryId: 'entry-1' },
+          {
+            _tag: 'HistoryRedownloadFailed',
+            entryId: 'entry-2',
+            failure: { code: 'WATCH_AVATAR_CHANGED', scope: 'item' },
+          },
+        ],
+        unknownEntryIds: [],
+      },
+    },
+    {
+      args: ['history', 'redownload', 'missing'],
+      code: 1,
+      result: { _tag: 'HistoryRedownloadResult', outcomes: [], unknownEntryIds: ['missing'] },
+    },
+    {
+      args: ['history', 'remove', 'entry-1', 'missing'],
+      code: 1,
+      result: {
+        _tag: 'HistoryRemoveResult',
         removedEntryIds: ['entry-1'],
         unknownEntryIds: ['missing'],
       },
@@ -1018,7 +1057,7 @@ describe('CLI Watch partial terminal results', SPAWNS_CLI, () => {
       Completed.make({ result: Schema.decodeUnknownSync(CommandResult)(result) }),
     ]);
     try {
-      const output = await runCliProcess(['watch', ...args, '--json'], endpoint);
+      const output = await runCliProcess([...args, '--json'], endpoint);
       expect(output.code).toBe(code);
       expect(output.stdout.trim().split('\n')).toHaveLength(1);
       expect(JSON.parse(output.stdout)).toEqual(result);

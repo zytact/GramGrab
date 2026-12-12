@@ -175,8 +175,9 @@ observed, so those cases fail closed rather than count as changes.
 JSON progress is newline-delimited on stderr. Numeric updates are coalesced to 0%, 25%, 50%, 75%,
 and 100% milestones per item and phase. Phase changes are always emitted, and the terminal result
 is emitted once on stdout. Exit 0 means full success, exit 1 means command rejection, at least one
-unsuccessful item outcome, or an unknown Watch selector, and exit 2 means argument, validation, or
-transport failure.
+unsuccessful item outcome, or an unknown Watch selector or entry ID, and exit 2 means argument,
+validation, or transport failure. A `history redownload` entry that fails is an unsuccessful item
+outcome.
 
 ## Capability inventory
 
