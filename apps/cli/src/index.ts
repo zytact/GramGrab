@@ -139,7 +139,9 @@ Updating:
   stderr never check.
 
 Output and exit status:
-  --json emits compact newline-delimited progress on stderr and one terminal JSON result on stdout.
+  --json emits compact newline-delimited progress on stderr and one terminal JSON result on stdout,
+  the command's result or its rejection. Without --json, a rejection prints on stderr. Invalid input
+  and failures to reach the extension print on stderr, as {"type":"error"} JSON with --json.
   Exit 0 means full success, 1 means rejection or a partial item failure, and 2 means invalid input
   or transport failure. History commands affect only extension-owned history. Debug export uses the
   extension's structural-only diagnostics report.
@@ -620,7 +622,7 @@ function unsuccessful(result: CommandResult): boolean {
 
 function printTerminal(event: EventPayload, json: boolean): void {
   if (event._tag === 'Rejected') {
-    process.stderr.write(`${JSON.stringify(event.failure)}\n`);
+    (json ? process.stdout : process.stderr).write(`${JSON.stringify(event.failure)}\n`);
     process.exitCode = 1;
     return;
   }
