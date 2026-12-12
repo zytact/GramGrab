@@ -136,9 +136,9 @@ fi
   stdout, the same place a `Completed` result goes. Without it, the failure
   prints on stderr. A command with no terminal result, such as one whose
   arguments the CLI refuses or one that cannot reach the extension, exits 2
-  with stdout empty. A command never ends with nothing. Drive at least one rejection per run in both modes, with the streams
-  saved apart, because a passing success path proves nothing about the failure
-  path:
+  with stdout empty. A command never ends with nothing. Drive at least one
+  rejection per run in both modes, with the streams saved apart, because a
+  passing success path proves nothing about the failure path:
 
   ```bash
   node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/explore/ --json >"$EV/reject.out" 2>"$EV/reject.err"; echo "exit=$?"
