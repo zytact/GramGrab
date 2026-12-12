@@ -601,8 +601,14 @@ The banner reads `Watches stopped. Saved Watch data could not be read. GramGrab
 did not reset anything and stopped all Watch checks. Copy diagnostics to report
 it. Saved Watch data was not dropped or reset.`, followed by the `Preview
 diagnostics` button. `innerText` joins the two with no space, so read the
-banner's text nodes to check the sentence on its own. Read the store back after restoring it and compare it with the saved JSON, then
-run `watch-problem.mjs release`.
+banner's text nodes to check the sentence on its own. Read the store back
+after restoring it and compare it with the saved JSON, then run
+`watch-problem.mjs release`:
+
+```bash
+node $D eval "options.html" "[...document.querySelector('.opt-banner.opt-banner-error').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()"
+node $D eval "js/background.js" "chrome.storage.local.get('watch-store').then(v => JSON.stringify(v['watch-store'] ?? null) === JSON.stringify($STORE))"
+```
 
 ## Live page
 
@@ -866,9 +872,9 @@ The `lastSuccessAt` commands for steps 2 and 5:
 
 ```bash
 # write
-node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>w.username!=='instagram'?w:{...w,tracking:{...w.tracking,posts:{...w.tracking.posts,lastSuccessAt:Date.now()-7200000}}});await chrome.storage.local.set({[k]:s});return 'written'})()"
+node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>!(w.username==='instagram'&&w.enabled&&w.kinds.includes('posts'))?w:{...w,tracking:{...w.tracking,posts:{...w.tracking.posts,lastSuccessAt:Date.now()-7200000}}});await chrome.storage.local.set({[k]:s});return 'written'})()"
 # delete
-node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>{if(w.username!=='instagram')return w;const {lastSuccessAt,...posts}=w.tracking.posts;return {...w,tracking:{...w.tracking,posts}}});await chrome.storage.local.set({[k]:s});return 'deleted'})()"
+node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await chrome.storage.local.get(k))[k];s.watches=s.watches.map(w=>{if(!(w.username==='instagram'&&w.enabled&&w.kinds.includes('posts')))return w;const {lastSuccessAt,...posts}=w.tracking.posts;return {...w,tracking:{...w.tracking,posts}}});await chrome.storage.local.set({[k]:s});return 'deleted'})()"
 ```
 
 1. Launch, then within the two-minute startup hold run
@@ -881,7 +887,7 @@ node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await
    `instagram` Watch. `.opt-health-row.opt-health-problem` reads `Check stopped before it finished`
    and never `format has changed`. The row is the failure's title, a period, and its explanation.
    It ends `Last success 2h ago.`, after one space, only when Posts has a `lastSuccessAt`, and a
-   Watch added for this run has none. To see that branch, run the `write` command below, and
+   Watch added for this run has none. To see that branch, run the `write` command above, and
    the `delete` command in step 5. Click the row's `Preview diagnostics` button. The
    `pre.diagnostics-preview` JSON is an envelope with `diagnosticsVersion`, `platform`,
    `capturedAt`, `extensionVersion`, `browser` and `failure`. Its `failure` has `code`,
@@ -892,7 +898,7 @@ node $D eval "js/background.js" "(async()=>{const k='watch-store';const s=(await
 4. Needs you lists `@instagram · Posts` with the same copy as the health row.
 5. `watch-problem.mjs remove` in a `finally` step. It removes only a record it seeded, which it
    knows by a fixed timestamp, and refuses to seed over a real problem. It leaves a written
-   `lastSuccessAt` in place, so run the `delete` command below in the same step.
+   `lastSuccessAt` in place, so run the `delete` command above in the same step.
 6. To prove a successful check clears a problem, seed one, then run `watch-problem.mjs quiet` and
    `release`, and click Check now once. `quiet` moves the round and early retries six hours ahead so
    only that check runs. When storage reports `ManualCheckFinished`, the Posts outcome is
