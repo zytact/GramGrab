@@ -9,15 +9,11 @@ import {
   requestPageRead,
   servePageMedia,
 } from '../test/whatsapp-page-media.ts';
-import {
-  installWhatsAppPageReader,
-  WHATSAPP_PAGE_READER,
-  type WhatsAppPageReaderConfig,
-} from './page-reader.ts';
+import { installWhatsAppPageReader, WHATSAPP_PAGE_READER } from './page-reader.ts';
 
 const SOURCE = '/stream/video?key=status';
 
-const injectReader: (config: WhatsAppPageReaderConfig) => void = runInThisContext(
+const injectReader: typeof installWhatsAppPageReader = runInThisContext(
   `(${installWhatsAppPageReader.toString()})`
 );
 
@@ -136,9 +132,12 @@ describe('WhatsApp page reader, injected from its own source text', () => {
     expect(blobs.has(url)).toBe(false);
   });
 
-  it('abandons a read that runs past its lifetime', async () => {
+  it.each([
+    ['before its next range', 10],
+    ['as its last range arrives', 4],
+  ])('abandons a read that runs past its lifetime %s', async (_case, length) => {
     vi.useFakeTimers();
-    const file = mp4File(10);
+    const file = mp4File(length);
     const { fetchMedia } = servePageMedia(file, 4);
     fetchMedia.mockImplementationOnce(() => {
       vi.setSystemTime(Date.now() + WHATSAPP_PAGE_READER.lifetimeMs);

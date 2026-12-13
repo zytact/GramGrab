@@ -76,6 +76,7 @@ export function installWhatsAppPageReader(config: WhatsAppPageReaderConfig): voi
       parts.push(part);
       next = range.end + 1;
     } while (next < total);
+    if (Date.now() >= deadline) throw new Error('The page read outlived its reader.');
     return new Blob(parts, { type: parts[0]?.type ?? '' });
   };
 
