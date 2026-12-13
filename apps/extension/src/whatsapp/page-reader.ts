@@ -1,13 +1,24 @@
 import { WHATSAPP_MAX_MEDIA_BYTES, WHATSAPP_TRANSFER_TIMEOUT_MS } from './limits.ts';
 
 export interface WhatsAppPageReaderConfig {
+  readonly installEvent: string;
   readonly requestEvent: string;
   readonly resultEvent: string;
   readonly maxBytes: number;
   readonly lifetimeMs: number;
 }
 
+export interface WhatsAppPageReadRequest {
+  readonly id: string;
+  readonly source: string;
+}
+
+export function pageReadResultEvent(id: string): string {
+  return `${WHATSAPP_PAGE_READER.resultEvent}:${id}`;
+}
+
 export const WHATSAPP_PAGE_READER: WhatsAppPageReaderConfig = {
+  installEvent: 'gramgrab:whatsapp-page-reader-installed',
   requestEvent: 'gramgrab:whatsapp-page-read',
   resultEvent: 'gramgrab:whatsapp-page-read-result',
   maxBytes: WHATSAPP_MAX_MEDIA_BYTES,
@@ -48,11 +59,14 @@ export function installWhatsAppPageReader(config: WhatsAppPageReaderConfig): voi
     range.total <= config.maxBytes &&
     range.total === (total ?? range.total);
 
+  const deadline = Date.now() + config.lifetimeMs;
+
   const readWhole = async (source: string): Promise<Blob> => {
     const parts: Blob[] = [];
     let next = 0;
     let total: number | undefined;
     do {
+      if (Date.now() >= deadline) throw new Error('The page read outlived its reader.');
       const response = await fetch(source, requestFrom(next));
       const part = await response.blob();
       const range = servedRange(response, part, next);
@@ -74,28 +88,51 @@ export function installWhatsAppPageReader(config: WhatsAppPageReaderConfig): voi
     }
   };
 
-  const answer = (url: string) =>
-    document.dispatchEvent(new CustomEvent(config.resultEvent, { detail: url }));
+  const detailOf = (event: Event): unknown => {
+    if (!(event instanceof CustomEvent) || typeof event.detail !== 'string') return undefined;
+    try {
+      return JSON.parse(event.detail);
+    } catch {
+      return undefined;
+    }
+  };
 
-  const read = async (source: string) => {
+  const requestOf = (event: Event): { id: string; source: unknown } | undefined => {
+    const value = detailOf(event);
+    return typeof value === 'object' &&
+      value !== null &&
+      'id' in value &&
+      typeof value.id === 'string'
+      ? { id: value.id, source: 'source' in value ? value.source : undefined }
+      : undefined;
+  };
+
+  const read = async (source: unknown): Promise<string> => {
+    if (typeof source !== 'string' || !isSameOriginPageUrl(source)) return '';
     const url = URL.createObjectURL(await readWhole(source));
     setTimeout(() => URL.revokeObjectURL(url), config.lifetimeMs);
-    answer(url);
+    return url;
   };
 
   const onRequest = (event: Event) => {
     stop();
-    const source = event instanceof CustomEvent ? event.detail : undefined;
-    if (typeof source === 'string' && isSameOriginPageUrl(source))
-      read(source).catch(() => answer(''));
-    else answer('');
+    const request = requestOf(event);
+    if (!request) return;
+    const answer = (url: string) =>
+      document.dispatchEvent(
+        new CustomEvent(`${config.resultEvent}:${request.id}`, { detail: url })
+      );
+    read(request.source).then(answer, () => answer(''));
   };
 
   const expiry = setTimeout(() => stop(), config.lifetimeMs);
   const stop = () => {
     clearTimeout(expiry);
     document.removeEventListener(config.requestEvent, onRequest);
+    document.removeEventListener(config.installEvent, stop);
   };
 
+  document.dispatchEvent(new CustomEvent(config.installEvent));
+  document.addEventListener(config.installEvent, stop);
   document.addEventListener(config.requestEvent, onRequest);
 }

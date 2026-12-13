@@ -8,10 +8,10 @@ Until now the controller ran in the isolated world only. The privacy contract an
 
 Each capture first injects `installWhatsAppPageReader` (`apps/extension/src/whatsapp/page-reader.ts`) into the top frame's `MAIN` world, then the isolated controller as before. Both go through `scripting.executeScript` under the same `activeTab` grant.
 
-- The reader answers one request. The controller sends it the guarded source as a `gramgrab:whatsapp-page-read` DOM event. The reader reads it with the page's `fetch`, asking `Range: bytes=N-` from where the last range ended, and answers with a page `blob:` URL on `gramgrab:whatsapp-page-read-result`, or with an empty string on any failure.
+- The reader answers one request. The controller sends it a fresh request ID and the guarded source as JSON on a `gramgrab:whatsapp-page-read` DOM event. The reader reads the source with the page's `fetch`, asking `Range: bytes=N-` from where the last range ended. It answers on `gramgrab:whatsapp-page-read-result:<ID>` with a page `blob:` URL, or with an empty string on any failure. A late answer to a cancelled capture therefore never reaches the next capture, which may be of a different Status.
 - The reader refuses `blob:` and other-origin sources. It refuses any range that skips ahead, changes the total, or totals more than the 64 MB cap.
 - The controller reads the page `blob:` URL on the same path it uses for a `blob:` source, with the guard checked on every chunk and the MP4 sniff for `application/octet-stream`, then revokes it. A `blob:` source never goes through the reader.
-- The reader stops listening after its one request or once the 30 s transfer timeout passes, and revokes its blob URL after the same time.
+- The reader stops listening after its one request, when a newer reader is injected, or once the 30 s transfer timeout passes. A read still running at that deadline gives up, and the reader revokes its blob URL after the same time.
 
 ## Considered options
 

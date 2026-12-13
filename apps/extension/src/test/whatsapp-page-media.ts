@@ -1,6 +1,10 @@
 import { Blob as FetchBlob } from 'node:buffer';
 import { vi } from 'vite-plus/test';
-import { WHATSAPP_PAGE_READER } from '../whatsapp/page-reader.ts';
+import {
+  pageReadResultEvent,
+  WHATSAPP_PAGE_READER,
+  type WhatsAppPageReadRequest,
+} from '../whatsapp/page-reader.ts';
 
 export const MP4_HEAD = [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70];
 
@@ -49,13 +53,32 @@ export function requestedRanges(fetchMedia: ReturnType<typeof servePageMedia>['f
   return fetchMedia.mock.calls.map(([, init]) => new Headers(init?.headers).get('range'));
 }
 
-export function requestPageRead(source: unknown): Promise<string> {
+export function requestPageRead(source: unknown, id = crypto.randomUUID()): Promise<string> {
   return new Promise(resolve => {
     document.addEventListener(
-      WHATSAPP_PAGE_READER.resultEvent,
+      pageReadResultEvent(id),
       event => resolve(event instanceof CustomEvent ? String(event.detail) : ''),
       { once: true }
     );
-    document.dispatchEvent(new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: source }));
+    document.dispatchEvent(
+      new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, {
+        detail: JSON.stringify({ id, source }),
+      })
+    );
   });
+}
+
+export function answerPageRead(id: string, url: string): void {
+  document.dispatchEvent(new CustomEvent(pageReadResultEvent(id), { detail: url }));
+}
+
+export function onNextPageRead(handle: (request: WhatsAppPageReadRequest) => void): void {
+  document.addEventListener(
+    WHATSAPP_PAGE_READER.requestEvent,
+    event => {
+      if (event instanceof CustomEvent && typeof event.detail === 'string')
+        handle(JSON.parse(event.detail));
+    },
+    { once: true }
+  );
 }

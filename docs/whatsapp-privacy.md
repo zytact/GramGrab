@@ -8,7 +8,7 @@ The structural decisions live in [ADR 0001](./adr/0001-activetab-for-whatsapp-pa
 
 GramGrab reaches `https://web.whatsapp.com/` through `activeTab` and `scripting`. It declares no WhatsApp `host_permissions`, persistent or optional. Access exists only for the tab a person invoked GramGrab on, and only from that invocation.
 
-The controller runs in the isolated world. For media only WhatsApp's service worker serves, one capture also injects a page-world reader that answers a single read request and stops listening after it or after the transfer timeout. [ADR 0011](./adr/0011-whatsapp-stream-media-through-a-page-world-reader.md) records why and what the page can observe while it runs.
+The controller runs in the isolated world. Every capture also injects a page-world reader, and the controller sends it any source that is not a page `blob:` URL, because the isolated world cannot reach media WhatsApp's service worker serves. The reader answers one read request, under that request's own ID, and stops listening after it, after a newer reader is injected, or after the transfer timeout. [ADR 0011](./adr/0011-whatsapp-stream-media-through-a-page-world-reader.md) records why and what the page can observe while it runs.
 
 ## User intent
 

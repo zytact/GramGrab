@@ -9,8 +9,18 @@ import {
   inspectVisibleStatus,
 } from './controller-runtime.ts';
 import { WHATSAPP_MAX_CHUNK_BYTES } from './limits.ts';
-import { installWhatsAppPageReader, WHATSAPP_PAGE_READER } from './page-reader.ts';
-import { MP4_HEAD, mp4File, servePageMedia } from '../test/whatsapp-page-media.ts';
+import {
+  installWhatsAppPageReader,
+  WHATSAPP_PAGE_READER,
+  type WhatsAppPageReadRequest,
+} from './page-reader.ts';
+import {
+  answerPageRead,
+  MP4_HEAD,
+  mp4File,
+  onNextPageRead,
+  servePageMedia,
+} from '../test/whatsapp-page-media.ts';
 
 function readyPhoto(document: Document) {
   const player = document.createElement('div');
@@ -449,14 +459,7 @@ describe('isolated WhatsApp foreground extraction', () => {
   ])('fails the transfer when the page reader sends %s', async (_case, answer) => {
     streamedVideo(document);
     const { fetchMedia } = servePageMedia(mp4File(4), 4);
-    document.addEventListener(
-      WHATSAPP_PAGE_READER.requestEvent,
-      () =>
-        document.dispatchEvent(
-          new CustomEvent(WHATSAPP_PAGE_READER.resultEvent, { detail: answer })
-        ),
-      { once: true }
-    );
+    onNextPageRead(({ id }) => answerPageRead(id, answer));
 
     await expect(
       acquireVisibleStatusBytes(readyCandidate(document), document)
@@ -464,17 +467,37 @@ describe('isolated WhatsApp foreground extraction', () => {
     expect(fetchMedia).not.toHaveBeenCalled();
   });
 
+  it('never takes a late answer to an earlier, cancelled page read', async () => {
+    streamedVideo(document);
+    const file = mp4File(10);
+    servePageMedia(file, 4);
+    const cancelled = new AbortController();
+    let earlier: WhatsAppPageReadRequest | undefined;
+    onNextPageRead(request => {
+      earlier = request;
+      cancelled.abort();
+    });
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document, cancelled.signal)
+    ).rejects.toMatchObject({ reason: 'cancelled' });
+    const stale = URL.createObjectURL(new Blob([mp4File(6).reverse()]));
+    onNextPageRead(() => {
+      if (earlier) answerPageRead(earlier.id, stale);
+    });
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    const acquired = await acquireVisibleStatusBytes(readyCandidate(document), document);
+
+    expect([...acquired.bytes]).toEqual([...file]);
+  });
+
   it('fails with status-changed when the Status advances during the page read', async () => {
     const video = streamedVideo(document);
     servePageMedia(mp4File(10), 4);
     installWhatsAppPageReader(WHATSAPP_PAGE_READER);
-    document.addEventListener(
-      WHATSAPP_PAGE_READER.requestEvent,
-      () => {
-        video.src = '/stream/video?key=next-status';
-      },
-      { once: true }
-    );
+    onNextPageRead(() => {
+      video.src = '/stream/video?key=next-status';
+    });
 
     await expect(
       acquireVisibleStatusBytes(readyCandidate(document), document)
@@ -483,13 +506,7 @@ describe('isolated WhatsApp foreground extraction', () => {
 
   it.each([
     ['before the page read starts', (abort: AbortController) => abort.abort()],
-    [
-      'while the page reads',
-      (abort: AbortController) =>
-        document.addEventListener(WHATSAPP_PAGE_READER.requestEvent, () => abort.abort(), {
-          once: true,
-        }),
-    ],
+    ['while the page reads', (abort: AbortController) => onNextPageRead(() => abort.abort())],
   ])('ends as cancelled when the capture is cancelled %s', async (_case, cancel) => {
     streamedVideo(document);
     const abort = new AbortController();

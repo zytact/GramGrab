@@ -17,7 +17,11 @@ import {
   WHATSAPP_VIDEO_MIME_TYPES,
   type WhatsAppMimeType,
 } from './limits.ts';
-import { WHATSAPP_PAGE_READER } from './page-reader.ts';
+import {
+  pageReadResultEvent,
+  WHATSAPP_PAGE_READER,
+  type WhatsAppPageReadRequest,
+} from './page-reader.ts';
 
 const WHATSAPP_READINESS_TIMEOUT_MS = 4_000;
 
@@ -453,7 +457,7 @@ function responseMimeType(response: Response): string | undefined {
 const GENERIC_STREAM_MIME_TYPE = 'application/octet-stream';
 const MP4_BRAND_BOX = [0x66, 0x74, 0x79, 0x70];
 
-function mayCarryKind(kind: WhatsAppMediaKind, mimeType: string): boolean {
+function acceptsDeclaredType(kind: WhatsAppMediaKind, mimeType: string): boolean {
   return (
     isWhatsAppMimeForKind(kind, mimeType) ||
     (kind === 'video' && mimeType === GENERIC_STREAM_MIME_TYPE)
@@ -464,7 +468,7 @@ function isMp4(bytes: Uint8Array): boolean {
   return MP4_BRAND_BOX.every((byte, index) => bytes[index + 4] === byte);
 }
 
-function mimeTypeOfBytes(
+function confirmedMimeType(
   kind: WhatsAppMediaKind,
   declared: string,
   bytes: Uint8Array
@@ -479,6 +483,8 @@ function isPageBlobUrl(value: unknown, document: Document): value is string {
 
 function readThroughPage(source: string, document: Document, signal: AbortSignal): Promise<string> {
   if (signal.aborted) return Promise.reject(new ControllerFailure('cancelled'));
+  const request: WhatsAppPageReadRequest = { id: randomUuid(), source };
+  const resultEvent = pageReadResultEvent(request.id);
   return new Promise((resolve, reject) => {
     const onResult = (event: Event) => {
       signal.removeEventListener('abort', onAbort);
@@ -487,12 +493,14 @@ function readThroughPage(source: string, document: Document, signal: AbortSignal
       else reject(new ControllerFailure('transfer-failed'));
     };
     const onAbort = () => {
-      document.removeEventListener(WHATSAPP_PAGE_READER.resultEvent, onResult);
+      document.removeEventListener(resultEvent, onResult);
       reject(new ControllerFailure('cancelled'));
     };
-    document.addEventListener(WHATSAPP_PAGE_READER.resultEvent, onResult, { once: true });
+    document.addEventListener(resultEvent, onResult, { once: true });
     signal.addEventListener('abort', onAbort, { once: true });
-    document.dispatchEvent(new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: source }));
+    document.dispatchEvent(
+      new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: JSON.stringify(request) })
+    );
   });
 }
 
@@ -575,11 +583,11 @@ async function readStatusMedia(
   const response = await fetchStatusMedia(source, signal);
   if (!response.ok) throw new ControllerFailure('transfer-failed');
   const declared = responseMimeType(response);
-  if (!declared || !mayCarryKind(candidate.kind, declared)) {
+  if (!declared || !acceptsDeclaredType(candidate.kind, declared)) {
     throw new ControllerFailure('format-changed');
   }
   const bytes = await readResponseBytes(response, candidate, document, signal);
-  const mimeType = mimeTypeOfBytes(candidate.kind, declared, bytes);
+  const mimeType = confirmedMimeType(candidate.kind, declared, bytes);
   if (!mimeType) throw new ControllerFailure('format-changed');
   return { candidate, mimeType, bytes };
 }

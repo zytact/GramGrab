@@ -89,22 +89,54 @@ describe('WhatsApp page reader', () => {
     installWhatsAppPageReader(WHATSAPP_PAGE_READER);
     await requestPageRead(SOURCE);
 
-    document.dispatchEvent(new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: SOURCE }));
+    void requestPageRead(SOURCE);
 
     expect(fetchMedia).toHaveBeenCalledOnce();
   });
 
-  it('stops listening and revokes its blob once its lifetime ends', async () => {
-    vi.useFakeTimers();
-    const { blobs, fetchMedia } = servePageMedia(mp4File(4), 4);
+  it('leaves requests to the newest reader', async () => {
+    const { fetchMedia } = servePageMedia(mp4File(4), 4);
     installWhatsAppPageReader(WHATSAPP_PAGE_READER);
-    const url = await requestPageRead(SOURCE);
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    await requestPageRead(SOURCE);
+
+    expect(fetchMedia).toHaveBeenCalledOnce();
+  });
+
+  it('stops listening once its lifetime ends', () => {
+    vi.useFakeTimers();
+    const { fetchMedia } = servePageMedia(mp4File(4), 4);
     installWhatsAppPageReader(WHATSAPP_PAGE_READER);
 
     vi.advanceTimersByTime(WHATSAPP_PAGE_READER.lifetimeMs);
-    document.dispatchEvent(new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: SOURCE }));
+    void requestPageRead(SOURCE);
+
+    expect(fetchMedia).not.toHaveBeenCalled();
+  });
+
+  it('revokes its page copy once its lifetime ends', async () => {
+    vi.useFakeTimers();
+    const { blobs } = servePageMedia(mp4File(4), 4);
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    const url = await requestPageRead(SOURCE);
+
+    vi.advanceTimersByTime(WHATSAPP_PAGE_READER.lifetimeMs);
 
     expect(blobs.has(url)).toBe(false);
+  });
+
+  it('abandons a read that runs past its lifetime', async () => {
+    vi.useFakeTimers();
+    const file = mp4File(10);
+    const { fetchMedia } = servePageMedia(file, 4);
+    fetchMedia.mockImplementationOnce(() => {
+      vi.setSystemTime(Date.now() + WHATSAPP_PAGE_READER.lifetimeMs);
+      return Promise.resolve(rangeResponse(file, 0, 3));
+    });
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    await expect(requestPageRead(SOURCE)).resolves.toBe('');
     expect(fetchMedia).toHaveBeenCalledOnce();
   });
 });
