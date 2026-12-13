@@ -256,7 +256,7 @@ export default function Popup() {
     json: string;
     trigger: HTMLButtonElement;
   }>();
-  const videoRefs = useRef<Record<number, HTMLVideoElement | null>>({});
+  const videosRef = useRef<Record<number, HTMLVideoElement | null>>({});
   const resultsGeneration = useRef(0);
   const pendingFrameDefaults = useRef(new Set<number>());
   const clearAttemptRef = useRef<() => void>(() => {});
@@ -279,7 +279,7 @@ export default function Popup() {
 
   const whatsapp = useWhatsAppCapture({
     eligible: whatsappActive,
-    videoRefs,
+    videosRef,
     approveReencode: requestReencodeApproval,
   });
 
@@ -372,14 +372,14 @@ export default function Popup() {
     [patchRuntime]
   );
 
-  useFrameSeekEffect(frameExportSettings, itemRuntimes, videoRefs);
+  useFrameSeekEffect(frameExportSettings, itemRuntimes, videosRef);
 
   const loadFrameMetadata = useCallback(
     async (index: number) => {
       const generation = resultsGeneration.current;
       const itemUrl = mediaItems[index]?.url;
       if (!itemUrl) return;
-      const video = videoRefs.current[index];
+      const video = videosRef.current[index];
       if (video && maximumFrameSecond(video.duration) !== undefined) {
         setFrameDuration(index, video.duration);
         return;
@@ -588,7 +588,9 @@ export default function Popup() {
       );
     },
   });
-  clearAttemptRef.current = downloadAttempt.clear;
+  useEffect(() => {
+    clearAttemptRef.current = downloadAttempt.clear;
+  }, [downloadAttempt.clear]);
 
   const refetchAndRetry = useCallback(async () => {
     if (acquisition !== 'instants' || !downloadAttempt.attempt) {
@@ -630,14 +632,13 @@ export default function Popup() {
     );
   }, [acquisition, downloadAttempt, handleFetch, login, mediaItems, replaceMediaItems]);
 
+  const processingVideo = silentProgressMessage(downloadAttempt.attempt?.entries) !== undefined;
   useEffect(() => {
-    const progressMessage = silentProgressMessage(downloadAttempt.attempt?.entries);
-    if (!progressMessage) return;
-    setMessage(progressMessage);
+    if (!processingVideo) return;
     const guard = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
-  }, [downloadAttempt.attempt]);
+  }, [processingVideo]);
 
   const handleExportFrame = useCallback(
     async (index: number) => {
@@ -816,7 +817,7 @@ export default function Popup() {
     [itemRuntimes, patchRuntime, requestFallbackPreview]
   );
   const handleVideoRef = useCallback((index: number, el: HTMLVideoElement | null) => {
-    videoRefs.current[index] = el;
+    videosRef.current[index] = el;
   }, []);
 
   const loadHistory = useCallback(async () => {

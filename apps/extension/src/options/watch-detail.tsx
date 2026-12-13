@@ -16,6 +16,7 @@ import {
   type WatchSummary,
   type WatchViewer,
 } from '@gramgrab/protocol';
+import { useNow } from '../lib/use-now.ts';
 import { sendMessage } from '../messaging/send.ts';
 import type {
   WatchAvatarsResponse,
@@ -151,10 +152,11 @@ function OutcomeChips({ entry }: { entry: DiscoverySummary }) {
 }
 
 function EntryMeta({ entry }: { entry: DiscoverySummary }) {
-  const days = entry.inboxUntil ? Math.ceil((entry.inboxUntil - Date.now()) / DAY_MS) : undefined;
+  const now = useNow();
+  const days = entry.inboxUntil ? Math.ceil((entry.inboxUntil - now) / DAY_MS) : undefined;
   return (
     <span className="opt-meta">
-      {KIND_LABEL[entry.kind]} · found {relativeTime(entry.discoveredAt)}
+      {KIND_LABEL[entry.kind]} · found {relativeTime(entry.discoveredAt, now)}
       {days !== undefined && ` · leaves the inbox in ${days} ${days === 1 ? 'day' : 'days'}`}
       {entry.unavailable && (
         <span className="opt-error"> · {FAILURE_PRESENTATION[entry.unavailable].title}</span>
@@ -556,16 +558,17 @@ function checkNowState(sending: boolean, check: ManualCheck | undefined) {
 
 /** Where the Watch's manual check stands, as the worker records it. */
 function ManualCheckStatus({ check }: { check: ManualCheck }) {
+  const now = useNow();
   const done = check.outcomes.map(outcomeText).join(' · ');
   if (check._tag === 'ManualCheckFinished')
     return (
       <p className="opt-meta">
-        Last check {relativeTime(check.finishedAt)}: {done || 'nothing to check'}.
+        Last check {relativeTime(check.finishedAt, now)}: {done || 'nothing to check'}.
       </p>
     );
   const remaining = check.remainingKinds.map(kind => KIND_LABEL[kind]).join(', ');
   const waiting =
-    check.deferredUntil !== undefined && check.deferredReason && check.deferredUntil > Date.now()
+    check.deferredUntil !== undefined && check.deferredReason && check.deferredUntil > now
       ? deferredText(check.deferredReason, check.deferredUntil)
       : undefined;
   return (

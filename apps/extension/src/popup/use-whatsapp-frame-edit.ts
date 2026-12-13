@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, type RefObject } from 'react';
 import {
   clampFrameSecond,
   defaultFrameSecond,
@@ -15,12 +15,12 @@ export function useWhatsAppFrameEdit({
   edit,
   patchEdit,
   handleRef,
-  videoRefs,
+  videosRef,
 }: {
   edit: WhatsAppEdit | undefined;
   patchEdit: (update: (edit: WhatsAppEdit) => WhatsAppEdit) => void;
-  handleRef: { current: WhatsAppCaptureHandle | undefined };
-  videoRefs: { current: Record<number, HTMLVideoElement | null> };
+  handleRef: RefObject<WhatsAppCaptureHandle | undefined>;
+  videosRef: RefObject<Record<number, HTMLVideoElement | null>>;
 }) {
   /** The second to restore when the frame is chosen again, absent until one is chosen. */
   const chosenSecond = useRef<number | undefined>(undefined);
@@ -64,7 +64,7 @@ export function useWhatsAppFrameEdit({
     }));
     if (!enabled) return;
 
-    const video = videoRefs.current[0];
+    const video = videosRef.current[0];
     if (video && maximumFrameSecond(video.duration) !== undefined) {
       setFrameDuration(video.duration);
       return;
@@ -79,7 +79,7 @@ export function useWhatsAppFrameEdit({
       },
     }));
     video?.load();
-  }, [edit?.exportChoice.mode, patchEdit, setFrameDuration, videoRefs]);
+  }, [edit?.exportChoice.mode, patchEdit, setFrameDuration, videosRef]);
 
   const changeFrameTimestamp = useCallback(
     (timestampSeconds: number) => {
@@ -133,7 +133,7 @@ export function useWhatsAppFrameEdit({
     try {
       const objectUrl = handle.snapshot.objectUrl();
       patchEdit(current => ({ ...current, item: { ...current.item, url: objectUrl } }));
-      const video = videoRefs.current[0];
+      const video = videosRef.current[0];
       if (video && generation === metadataGeneration.current) {
         video.src = objectUrl;
         video.load();
@@ -144,7 +144,7 @@ export function useWhatsAppFrameEdit({
         frameRuntime: { status: 'failed', error: METADATA_FAILURE },
       }));
     }
-  }, [handleRef, patchEdit, videoRefs]);
+  }, [handleRef, patchEdit, videosRef]);
 
   /** Reset on a fresh capture: the next chosen frame starts at the default second. */
   const resetFrameDefaults = useCallback(() => {

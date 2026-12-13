@@ -152,11 +152,11 @@ export function useInboxMedia(
   const [progress, setProgress] = useState<Progress>();
   const [notices, setNotices] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const generation = useRef(0);
-  const [loader] = useState<PreviewLoader>(() => ({
+  const loaderRef = useRef<PreviewLoader>({
     limit: concurrencyLimit(PARALLEL_PREVIEWS),
     requested: new Map(),
     nextIndex: 0,
-  }));
+  });
   const videos = useRef<Record<number, HTMLVideoElement | null>>({});
   const pendingFrameDefaults = useRef(new Set<number>());
   useEffect(
@@ -176,6 +176,7 @@ export function useInboxMedia(
     setCropIndex(undefined);
     videos.current = {};
     pendingFrameDefaults.current.clear();
+    const loader = loaderRef.current;
     loader.requested.clear();
     loader.refusal = undefined;
     loader.nextIndex = 0;
@@ -191,6 +192,7 @@ export function useInboxMedia(
    */
   const sync = async (entries: readonly DiscoverySummary[]) => {
     const current = generation.current;
+    const loader = loaderRef.current;
     const ids = new Set(entries.map(entry => entry.entryId));
     for (const id of loader.requested.keys()) if (!ids.has(id)) loader.requested.delete(id);
     setItems(previous => previous.filter(item => ids.has(item.entryId)));

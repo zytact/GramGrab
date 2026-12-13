@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 import { clampFrameSecond, type FrameExportSetting } from '../frame-export/timestamp';
 import { type FrameRuntime, type ItemRuntimes } from './media-item';
 
@@ -15,15 +15,15 @@ function seekTarget(
 export function useFrameSeekEffect(
   frameSettings: Record<number, FrameExportSetting>,
   runtimes: ItemRuntimes,
-  videoRefs: { current: Record<number, HTMLVideoElement | null> }
+  videosRef: RefObject<Record<number, HTMLVideoElement | null>>
 ): void {
   useEffect(() => {
     for (const [key, setting] of Object.entries(frameSettings)) {
       const index = Number(key);
       const target = seekTarget(setting, runtimes[index]?.frame);
-      const video = videoRefs.current[index];
+      const video = videosRef.current[index];
       if (target === undefined || !video) continue;
       if (Math.abs(video.currentTime - target) > 0.01) video.currentTime = target;
     }
-  }, [frameSettings, runtimes, videoRefs]);
+  }, [frameSettings, runtimes, videosRef]);
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AttemptOperation } from '../download/attempt';
 import type { OperationFailure } from '../errors/contracts';
 import { WARNING_PRESENTATION } from '../errors/presentation';
@@ -135,11 +135,11 @@ function downloadFailure(error: unknown): OperationFailure {
  */
 export function useWhatsAppCapture({
   eligible,
-  videoRefs,
+  videosRef,
   approveReencode,
 }: {
   eligible: boolean;
-  videoRefs: { current: Record<number, HTMLVideoElement | null> };
+  videosRef: RefObject<Record<number, HTMLVideoElement | null>>;
   approveReencode: ApproveReencode;
 }) {
   const [state, setState] = useState<WhatsAppCaptureState>(IDLE_WHATSAPP_CAPTURE);
@@ -166,7 +166,7 @@ export function useWhatsAppCapture({
     eligible,
     onAcknowledgeFailed,
   });
-  const frameEdit = useWhatsAppFrameEdit({ edit, patchEdit, handleRef, videoRefs });
+  const frameEdit = useWhatsAppFrameEdit({ edit, patchEdit, handleRef, videosRef });
   const itemEdits = useWhatsAppItemEdits(patchEdit);
   const resetFrameDefaults = frameEdit.resetFrameDefaults;
 
@@ -228,7 +228,7 @@ export function useWhatsAppCapture({
     [exportChoice]
   );
   const itemRuntimes = useMemo(() => itemRuntimesOf(edit), [edit]);
-  useFrameSeekEffect(frameSettings, itemRuntimes, videoRefs);
+  useFrameSeekEffect(frameSettings, itemRuntimes, videosRef);
 
   return {
     state,

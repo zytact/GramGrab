@@ -12,15 +12,19 @@ export function useWhatsAppDisclosure({
   eligible: boolean;
   onAcknowledgeFailed: () => void;
 }) {
-  const [disclosure, setDisclosure] = useState<WhatsAppDisclosureState>('checking');
+  const [answer, setAnswer] = useState<{
+    eligible: boolean;
+    disclosure: WhatsAppDisclosureState;
+  }>();
+  const disclosure = answer?.eligible === eligible ? answer.disclosure : 'checking';
+  const setDisclosure = useCallback(
+    (next: WhatsAppDisclosureState) => setAnswer({ eligible, disclosure: next }),
+    [eligible]
+  );
 
   useEffect(() => {
+    if (!eligible) return;
     let cancelled = false;
-    setDisclosure('checking');
-    if (!eligible)
-      return () => {
-        cancelled = true;
-      };
     void browser.storage
       .get(WHATSAPP_VIEW_RECEIPT_ACKNOWLEDGED_KEY)
       .then(stored => {
@@ -35,7 +39,7 @@ export function useWhatsAppDisclosure({
     return () => {
       cancelled = true;
     };
-  }, [eligible]);
+  }, [eligible, setDisclosure]);
 
   const acknowledge = useCallback(async () => {
     try {
@@ -44,12 +48,12 @@ export function useWhatsAppDisclosure({
     } catch {
       onAcknowledgeFailed();
     }
-  }, [onAcknowledgeFailed]);
+  }, [onAcknowledgeFailed, setDisclosure]);
 
   return {
     disclosure,
     acknowledge,
-    require: useCallback(() => setDisclosure('required'), []),
-    dismiss: useCallback(() => setDisclosure('dismissed'), []),
+    require: useCallback(() => setDisclosure('required'), [setDisclosure]),
+    dismiss: useCallback(() => setDisclosure('dismissed'), [setDisclosure]),
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '../lib/use-now.ts';
 
 function formatStoryExpiry(expiresAt: string | undefined, now: number): string | undefined {
   if (expiresAt === undefined) return undefined;
@@ -11,13 +11,7 @@ function formatStoryExpiry(expiresAt: string | undefined, now: number): string |
 }
 
 export function StoryExpiry({ expiresAt }: { expiresAt?: string }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (expiresAt === undefined) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [expiresAt]);
+  const now = useNow();
   const label = formatStoryExpiry(expiresAt, now);
   return label ? (
     <time className="item-expiry" dateTime={expiresAt}>
