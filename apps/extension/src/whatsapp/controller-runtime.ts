@@ -17,6 +17,7 @@ import {
   WHATSAPP_VIDEO_MIME_TYPES,
   type WhatsAppMimeType,
 } from './limits.ts';
+import { WHATSAPP_PAGE_READER } from './page-reader.ts';
 
 const WHATSAPP_READINESS_TIMEOUT_MS = 4_000;
 
@@ -449,6 +450,61 @@ function responseMimeType(response: Response): string | undefined {
   return header.split(';', 1)[0]?.trim().toLowerCase();
 }
 
+const GENERIC_STREAM_MIME_TYPE = 'application/octet-stream';
+const MP4_BRAND_BOX = [0x66, 0x74, 0x79, 0x70];
+
+function mayCarryKind(kind: WhatsAppMediaKind, mimeType: string): boolean {
+  return (
+    isWhatsAppMimeForKind(kind, mimeType) ||
+    (kind === 'video' && mimeType === GENERIC_STREAM_MIME_TYPE)
+  );
+}
+
+function isMp4(bytes: Uint8Array): boolean {
+  return MP4_BRAND_BOX.every((byte, index) => bytes[index + 4] === byte);
+}
+
+function mimeTypeOfBytes(
+  kind: WhatsAppMediaKind,
+  declared: string,
+  bytes: Uint8Array
+): WhatsAppMimeType | undefined {
+  if (isWhatsAppMimeForKind(kind, declared)) return declared;
+  return kind === 'video' && isMp4(bytes) ? 'video/mp4' : undefined;
+}
+
+function isPageBlobUrl(value: unknown, document: Document): value is string {
+  return typeof value === 'string' && value.startsWith(`blob:${document.location.origin}/`);
+}
+
+function readThroughPage(source: string, document: Document, signal: AbortSignal): Promise<string> {
+  if (signal.aborted) return Promise.reject(new ControllerFailure('cancelled'));
+  return new Promise((resolve, reject) => {
+    const onResult = (event: Event) => {
+      signal.removeEventListener('abort', onAbort);
+      const url = event instanceof CustomEvent ? event.detail : undefined;
+      if (isPageBlobUrl(url, document)) resolve(url);
+      else reject(new ControllerFailure('transfer-failed'));
+    };
+    const onAbort = () => {
+      document.removeEventListener(WHATSAPP_PAGE_READER.resultEvent, onResult);
+      reject(new ControllerFailure('cancelled'));
+    };
+    document.addEventListener(WHATSAPP_PAGE_READER.resultEvent, onResult, { once: true });
+    signal.addEventListener('abort', onAbort, { once: true });
+    document.dispatchEvent(new CustomEvent(WHATSAPP_PAGE_READER.requestEvent, { detail: source }));
+  });
+}
+
+async function fetchStatusMedia(source: string, signal: AbortSignal): Promise<Response> {
+  try {
+    return await fetch(source, { credentials: 'same-origin', signal });
+  } catch {
+    if (signal.aborted) throw new ControllerFailure('cancelled');
+    throw new ControllerFailure('transfer-failed');
+  }
+}
+
 async function readResponseBytes(
   response: Response,
   guard: ForegroundCandidate,
@@ -510,6 +566,24 @@ function joinByteParts(parts: Uint8Array[], total: number): Uint8Array {
   return bytes;
 }
 
+async function readStatusMedia(
+  source: string,
+  candidate: ForegroundCandidate,
+  document: Document,
+  signal: AbortSignal
+): Promise<AcquiredBytes> {
+  const response = await fetchStatusMedia(source, signal);
+  if (!response.ok) throw new ControllerFailure('transfer-failed');
+  const declared = responseMimeType(response);
+  if (!declared || !mayCarryKind(candidate.kind, declared)) {
+    throw new ControllerFailure('format-changed');
+  }
+  const bytes = await readResponseBytes(response, candidate, document, signal);
+  const mimeType = mimeTypeOfBytes(candidate.kind, declared, bytes);
+  if (!mimeType) throw new ControllerFailure('format-changed');
+  return { candidate, mimeType, bytes };
+}
+
 export async function acquireVisibleStatusBytes(
   initial: ForegroundCandidate,
   document: Document = globalThis.document,
@@ -517,21 +591,14 @@ export async function acquireVisibleStatusBytes(
 ): Promise<AcquiredBytes> {
   const candidate = await waitForReady(initial, document);
   if (!guardMatches(candidate, document)) throw new ControllerFailure('status-changed');
-  let response: Response;
+  if (candidate.source.startsWith('blob:'))
+    return readStatusMedia(candidate.source, candidate, document, signal);
+  const pageCopy = await readThroughPage(candidate.source, document, signal);
   try {
-    response = await fetch(candidate.source, { credentials: 'same-origin', signal });
-  } catch {
-    if (signal.aborted) throw new ControllerFailure('cancelled');
-    throw new ControllerFailure('transfer-failed');
+    return await readStatusMedia(pageCopy, candidate, document, signal);
+  } finally {
+    URL.revokeObjectURL(pageCopy);
   }
-  if (!response.ok) throw new ControllerFailure('transfer-failed');
-  const mimeType = responseMimeType(response);
-  if (!mimeType || !isWhatsAppMimeForKind(candidate.kind, mimeType)) {
-    throw new ControllerFailure('format-changed');
-  }
-  const bytes = await readResponseBytes(response, candidate, document, signal);
-  if (bytes.length > WHATSAPP_MAX_MEDIA_BYTES) throw new ControllerFailure('transfer-failed');
-  return { candidate, mimeType, bytes };
 }
 
 function randomUuid(): string {

@@ -2,11 +2,13 @@
 
 These constraints govern acquisition and editing of a WhatsApp **Visible Status**. They are binding on every ticket and change that touches the WhatsApp path. Where a constraint can be made unrepresentable in the type system it must be, and runtime tests cover only the edges types cannot reach.
 
-The structural decisions live in [ADR 0001](./adr/0001-activetab-for-whatsapp-page-access.md) and [ADR 0002](./adr/0002-structural-only-whatsapp-diagnostics.md). [ADR 0010](./adr/0010-whatsapp-edits-like-other-media.md) lifted the editing limits that [ADR 0004](./adr/0004-whatsapp-edit-session-retention.md) set, so a captured Status now edits and exports like any other media.
+The structural decisions live in [ADR 0001](./adr/0001-activetab-for-whatsapp-page-access.md), [ADR 0002](./adr/0002-structural-only-whatsapp-diagnostics.md) and [ADR 0011](./adr/0011-whatsapp-stream-media-through-a-page-world-reader.md). [ADR 0010](./adr/0010-whatsapp-edits-like-other-media.md) lifted the editing limits that [ADR 0004](./adr/0004-whatsapp-edit-session-retention.md) set, so a captured Status now edits and exports like any other media.
 
 ## Page access
 
 GramGrab reaches `https://web.whatsapp.com/` through `activeTab` and `scripting`. It declares no WhatsApp `host_permissions`, persistent or optional. Access exists only for the tab a person invoked GramGrab on, and only from that invocation.
+
+The controller runs in the isolated world. For media only WhatsApp's service worker serves, one capture also injects a page-world reader that answers a single read request and stops listening after it or after the transfer timeout. [ADR 0011](./adr/0011-whatsapp-stream-media-through-a-page-world-reader.md) records why and what the page can observe while it runs.
 
 ## User intent
 

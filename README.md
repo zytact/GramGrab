@@ -48,7 +48,7 @@ _Open larger collections in GramGrab's responsive workspace to preview, configur
 
 ## Requirements
 
-- **Chromium 111+**, such as Chrome, Edge, Brave, or Helium, or **Firefox 115+**. The build targets Chrome 111, so older Chromium cannot run it. Firefox needs 130+ for frame export and silent video, which use WebCodecs
+- **Chromium 111+**, such as Chrome, Edge, Brave, or Helium, or **Firefox 115+**. The build targets Chrome 111, so older Chromium cannot run it. Firefox needs 128+ for WhatsApp Status capture, which runs a page-world reader, and 130+ for frame export and silent video, which use WebCodecs
 - An active, logged-in Instagram session in the same browser profile
 - A logged-in WhatsApp Web session, for Status capture
 - Node.js 22.18+ or 24.2+ for the optional CLI
