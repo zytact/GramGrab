@@ -156,6 +156,9 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
   `#side` to drive it. The sentence is in `p.whatsapp-capture-copy`: `No
   Visible Status is open. Open a supported photo or video Status, then capture
   it again.` Here `.status-message` holds only the code.
+  After a Status has been open, close the viewer with its `Back` button and
+  check that `[data-testid="status-player-uie"]` is gone. `Close panel` only
+  closes the viewer's reply panel, so the Status stays visible.
 - Ineligible: a popup opened with `open` shows `Open WhatsApp Web` and offers
   no capture control.
 - Captured: the panel shows `Visible Status captured` and the hero renders a
