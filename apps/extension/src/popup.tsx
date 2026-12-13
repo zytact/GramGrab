@@ -43,6 +43,7 @@ import {
   type ItemRuntime,
   type ItemRuntimes,
   type MediaItem,
+  type VideoElements,
 } from './popup/media-item';
 import { MediaListSection } from './popup/media-list';
 import { useFrameSeekEffect } from './popup/use-frame-seek';
@@ -256,7 +257,7 @@ export default function Popup() {
     json: string;
     trigger: HTMLButtonElement;
   }>();
-  const videosRef = useRef<Record<number, HTMLVideoElement | null>>({});
+  const videosRef = useRef<VideoElements>({});
   const resultsGeneration = useRef(0);
   const pendingFrameDefaults = useRef(new Set<number>());
   const clearAttemptRef = useRef<() => void>(() => {});

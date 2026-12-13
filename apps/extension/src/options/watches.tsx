@@ -1107,7 +1107,7 @@ function useViewerChanges(
   verify: () => Promise<void>
 ) {
   const observed = useRef<Partial<Record<InstagramLogin, string | undefined>>>({});
-  const [changes, setChanges] = useState(0);
+  const [observationTick, setObservationTick] = useState(0);
   useEffect(() => {
     const seen = observed.current;
     if (pending > 0 || Object.keys(seen).length === 0) return;
@@ -1116,10 +1116,10 @@ function useViewerChanges(
       login => login in seen && seen[login] !== viewers.current[login]?.accountId
     );
     if (changed) void verify();
-  }, [pending, changes, viewers, verify]);
+  }, [pending, observationTick, viewers, verify]);
   return useCallback((login: InstagramLogin, accountId: string | undefined) => {
     observed.current = { ...observed.current, [login]: accountId };
-    setChanges(count => count + 1);
+    setObservationTick(tick => tick + 1);
   }, []);
 }
 

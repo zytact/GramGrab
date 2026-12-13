@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { AttemptOperation } from '../download/attempt';
+import type { VideoElements } from './media-item';
 import type { OperationFailure } from '../errors/contracts';
 import { WARNING_PRESENTATION } from '../errors/presentation';
 import {
@@ -139,7 +140,7 @@ export function useWhatsAppCapture({
   approveReencode,
 }: {
   eligible: boolean;
-  videosRef: RefObject<Record<number, HTMLVideoElement | null>>;
+  videosRef: RefObject<VideoElements>;
   approveReencode: ApproveReencode;
 }) {
   const [state, setState] = useState<WhatsAppCaptureState>(IDLE_WHATSAPP_CAPTURE);

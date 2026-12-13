@@ -16,6 +16,7 @@ import {
   updateItemRuntime,
   type MediaItem,
   type ItemRuntimes,
+  type VideoElements,
 } from '../popup/media-item.ts';
 import { loadVideoMetadata } from '../popup/video-metadata.ts';
 import { useFrameSeekEffect } from '../popup/use-frame-seek.ts';
@@ -157,7 +158,7 @@ export function useInboxMedia(
     requested: new Map(),
     nextIndex: 0,
   });
-  const videos = useRef<Record<number, HTMLVideoElement | null>>({});
+  const videos = useRef<VideoElements>({});
   const pendingFrameDefaults = useRef(new Set<number>());
   useEffect(
     () => () => {

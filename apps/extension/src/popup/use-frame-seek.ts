@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { clampFrameSecond, type FrameExportSetting } from '../frame-export/timestamp';
-import { type FrameRuntime, type ItemRuntimes } from './media-item';
+import { type FrameRuntime, type ItemRuntimes, type VideoElements } from './media-item';
 
 function seekTarget(
   setting: FrameExportSetting,
@@ -15,7 +15,7 @@ function seekTarget(
 export function useFrameSeekEffect(
   frameSettings: Record<number, FrameExportSetting>,
   runtimes: ItemRuntimes,
-  videosRef: RefObject<Record<number, HTMLVideoElement | null>>
+  videosRef: RefObject<VideoElements>
 ): void {
   useEffect(() => {
     for (const [key, setting] of Object.entries(frameSettings)) {

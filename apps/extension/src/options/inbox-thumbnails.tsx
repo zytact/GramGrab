@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLatest } from '../lib/use-latest.ts';
 import type { DiscoverySummary, InstagramLogin } from '@gramgrab/protocol';
 import { browser } from '../lib/browser.ts';
+import { useLatest } from '../lib/use-latest.ts';
 import { sendMessage } from '../messaging/send.ts';
 import { concurrencyLimit, halts, type Preview } from './preview-requests.ts';
 

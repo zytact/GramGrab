@@ -1,7 +1,6 @@
 import { useNow } from '../lib/use-now.ts';
 
-function formatStoryExpiry(expiresAt: string | undefined, now: number): string | undefined {
-  if (expiresAt === undefined) return undefined;
+function formatStoryExpiry(expiresAt: string, now: number): string | undefined {
   const remaining = Date.parse(expiresAt) - now;
   if (!Number.isFinite(remaining)) return undefined;
   if (remaining <= 0) return 'Expired';
@@ -11,6 +10,10 @@ function formatStoryExpiry(expiresAt: string | undefined, now: number): string |
 }
 
 export function StoryExpiry({ expiresAt }: { expiresAt?: string }) {
+  return expiresAt === undefined ? null : <ExpiryLabel key={expiresAt} expiresAt={expiresAt} />;
+}
+
+function ExpiryLabel({ expiresAt }: { expiresAt: string }) {
   const now = useNow();
   const label = formatStoryExpiry(expiresAt, now);
   return label ? (

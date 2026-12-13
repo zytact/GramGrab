@@ -6,6 +6,7 @@ import {
 } from '../frame-export/timestamp';
 import type { WhatsAppCaptureHandle } from '../whatsapp/capture';
 import { DIRECT_EXPORT } from '../whatsapp/mode';
+import type { VideoElements } from './media-item';
 import type { WhatsAppEdit } from './whatsapp-capture-state';
 
 const METADATA_FAILURE = 'Could not load video metadata. Retry.';
@@ -20,7 +21,7 @@ export function useWhatsAppFrameEdit({
   edit: WhatsAppEdit | undefined;
   patchEdit: (update: (edit: WhatsAppEdit) => WhatsAppEdit) => void;
   handleRef: RefObject<WhatsAppCaptureHandle | undefined>;
-  videosRef: RefObject<Record<number, HTMLVideoElement | null>>;
+  videosRef: RefObject<VideoElements>;
 }) {
   /** The second to restore when the frame is chosen again, absent until one is chosen. */
   const chosenSecond = useRef<number | undefined>(undefined);
