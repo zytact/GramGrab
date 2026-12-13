@@ -35,6 +35,7 @@ import {
 } from './limits.ts';
 import { decodeValidatedBase64 } from './base64.ts';
 import { nameFreeFilename } from './filename.ts';
+import { installWhatsAppPageReader, WHATSAPP_PAGE_READER } from './page-reader.ts';
 import { makeWhatsAppCaptureSnapshot, WhatsAppCaptureSnapshot } from './snapshot.ts';
 
 export type WhatsAppCaptureFailureReason =
@@ -233,6 +234,13 @@ class WhatsAppCaptureSession {
       this.#assertActive();
       if (!firstTab) throw new WhatsAppCaptureError('page-access-failed');
       this.#tabId = firstTab.id;
+      await this.#browser.scripting.executeScript({
+        target: { tabId: firstTab.id, frameIds: [0] },
+        func: installWhatsAppPageReader,
+        args: [WHATSAPP_PAGE_READER],
+        world: 'MAIN',
+      });
+      this.#assertActive();
       await this.#browser.scripting.executeScript({
         target: { tabId: firstTab.id, frameIds: [0] },
         files: [WHATSAPP_CONTROLLER_FILE],

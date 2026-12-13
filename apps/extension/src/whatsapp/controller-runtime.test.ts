@@ -9,6 +9,18 @@ import {
   inspectVisibleStatus,
 } from './controller-runtime.ts';
 import { WHATSAPP_MAX_CHUNK_BYTES } from './limits.ts';
+import {
+  installWhatsAppPageReader,
+  WHATSAPP_PAGE_READER,
+  type WhatsAppPageReadRequest,
+} from './page-reader.ts';
+import {
+  answerPageRead,
+  MP4_HEAD,
+  mp4File,
+  onNextPageRead,
+  servePageMedia,
+} from '../test/whatsapp-page-media.ts';
 
 function readyPhoto(document: Document) {
   const player = document.createElement('div');
@@ -39,6 +51,18 @@ function readyVideo(document: Document) {
   player.append(video);
   document.body.append(player);
   return { player, video };
+}
+
+function streamedVideo(document: Document) {
+  const { video } = readyVideo(document);
+  video.src = '/stream/video?key=status';
+  return video;
+}
+
+function readyCandidate(document: Document) {
+  const observation = inspectVisibleStatus(document);
+  if (observation.tag !== 'ready') throw new Error(`expected ready, got ${observation.tag}`);
+  return observation.candidate;
 }
 
 function wrapWithMarker(document: Document, media: Element, marker: string) {
@@ -403,6 +427,110 @@ describe('isolated WhatsApp foreground extraction', () => {
     expect(
       outgoing.some(message => decodeControllerOutbound(message)?.tag === 'CaptureFailure')
     ).toBe(false);
+  });
+
+  it('reads a stream video through the page reader and releases its page copy', async () => {
+    streamedVideo(document);
+    const file = mp4File(10);
+    const { blobs, createObjectURL, revokeObjectURL } = servePageMedia(file, 4);
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    const acquired = await acquireVisibleStatusBytes(readyCandidate(document), document);
+
+    expect(acquired.mimeType).toBe('video/mp4');
+    expect([...acquired.bytes]).toEqual([...file]);
+    expect(revokeObjectURL).toHaveBeenCalledWith(createObjectURL.mock.results[0]?.value);
+    expect(blobs.size).toBe(0);
+  });
+
+  it('rejects page bytes that are not MP4', async () => {
+    streamedVideo(document);
+    servePageMedia(new Uint8Array(10), 4);
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document)
+    ).rejects.toMatchObject({ reason: 'format-changed' });
+  });
+
+  it.each([
+    ['an empty answer', ''],
+    ['a blob URL from another origin', 'blob:https://media.example/status'],
+  ])('fails the transfer when the page reader sends %s', async (_case, answer) => {
+    streamedVideo(document);
+    const { fetchMedia } = servePageMedia(mp4File(4), 4);
+    onNextPageRead(({ id }) => answerPageRead(id, answer));
+
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document)
+    ).rejects.toMatchObject({ reason: 'transfer-failed' });
+    expect(fetchMedia).not.toHaveBeenCalled();
+  });
+
+  it('never takes a late answer to an earlier, cancelled page read', async () => {
+    streamedVideo(document);
+    const file = mp4File(10);
+    servePageMedia(file, 4);
+    const cancelled = new AbortController();
+    let earlier: WhatsAppPageReadRequest | undefined;
+    onNextPageRead(request => {
+      earlier = request;
+      cancelled.abort();
+    });
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document, cancelled.signal)
+    ).rejects.toMatchObject({ reason: 'cancelled' });
+    const stale = URL.createObjectURL(new Blob([mp4File(6).reverse()]));
+    onNextPageRead(() => {
+      if (earlier) answerPageRead(earlier.id, stale);
+    });
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+
+    const acquired = await acquireVisibleStatusBytes(readyCandidate(document), document);
+
+    expect([...acquired.bytes]).toEqual([...file]);
+  });
+
+  it('fails with status-changed when the Status advances during the page read', async () => {
+    const video = streamedVideo(document);
+    servePageMedia(mp4File(10), 4);
+    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    onNextPageRead(() => {
+      video.src = '/stream/video?key=next-status';
+    });
+
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document)
+    ).rejects.toMatchObject({ reason: 'status-changed' });
+  });
+
+  it.each([
+    ['before the page read starts', (abort: AbortController) => abort.abort()],
+    ['while the page reads', (abort: AbortController) => onNextPageRead(() => abort.abort())],
+  ])('ends as cancelled when the capture is cancelled %s', async (_case, cancel) => {
+    streamedVideo(document);
+    const abort = new AbortController();
+    cancel(abort);
+
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document, abort.signal)
+    ).rejects.toMatchObject({ reason: 'cancelled' });
+  });
+
+  it('rejects an octet-stream photo', async () => {
+    readyPhoto(document);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(new Uint8Array(MP4_HEAD), {
+          headers: { 'Content-Type': 'application/octet-stream' },
+        })
+      )
+    );
+
+    await expect(
+      acquireVisibleStatusBytes(readyCandidate(document), document)
+    ).rejects.toMatchObject({ reason: 'format-changed' });
   });
 
   it('rejects a MIME and kind mismatch before any snapshot can be built', async () => {

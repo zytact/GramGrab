@@ -58,11 +58,14 @@ export interface BrowserDownload {
   byExtensionId?: string;
 }
 
-export interface ExecuteScriptDetails {
-  target: { tabId: number; frameIds: number[] };
-  files: string[];
-  world: 'ISOLATED';
+interface ScriptTarget {
+  tabId: number;
+  frameIds: number[];
 }
+
+export type ExecuteScriptDetails<Args extends unknown[]> =
+  | { target: ScriptTarget; files: string[]; world: 'ISOLATED' }
+  | { target: ScriptTarget; func: (...args: Args) => void; args: Args; world: 'MAIN' };
 
 export interface BrowserShim {
   runtime: {
@@ -96,7 +99,9 @@ export interface BrowserShim {
     onUpdated: PortEvent<(tabId: number, changeInfo: { url?: string; status?: string }) => void>;
   };
   scripting: {
-    executeScript: (details: ExecuteScriptDetails) => Promise<unknown[]>;
+    executeScript: <Args extends unknown[]>(
+      details: ExecuteScriptDetails<Args>
+    ) => Promise<unknown[]>;
   };
   downloads: {
     download: (options: { url: string; filename?: string; saveAs?: boolean }) => Promise<number>;
@@ -305,7 +310,9 @@ interface NativeBrowserGlobal extends Partial<PromisedApis>, Omit<LinkedLoginGlo
     onUpdated?: PortEvent<(tabId: number, changeInfo: { url?: string; status?: string }) => void>;
   };
   scripting?: {
-    executeScript: (details: ExecuteScriptDetails) => Promise<unknown[]>;
+    executeScript: <Args extends unknown[]>(
+      details: ExecuteScriptDetails<Args>
+    ) => Promise<unknown[]>;
   };
   downloads: {
     download: (options: { url: string; filename?: string; saveAs?: boolean }) => Promise<number>;

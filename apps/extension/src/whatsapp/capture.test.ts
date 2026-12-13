@@ -6,6 +6,7 @@ import { getDownloadCalls, getMockBrowser, resetBrowserMocks } from '../test/set
 import { createOperationId, createRequestId } from '../download/contracts.ts';
 import { captureWhatsAppVisibleStatus } from './capture.ts';
 import { decodeWhatsAppInbound } from './contracts.ts';
+import { installWhatsAppPageReader, WHATSAPP_PAGE_READER } from './page-reader.ts';
 
 const encodeBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
@@ -104,11 +105,23 @@ describe('WhatsApp popup-owned capture transfer', () => {
       active: true,
       currentWindow: true,
     });
-    expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledWith({
-      target: { tabId: 44, frameIds: [0] },
-      files: ['js/whatsapp-controller.js'],
-      world: 'ISOLATED',
-    });
+    expect(getMockBrowser().scripting.executeScript.mock.calls).toEqual([
+      [
+        {
+          target: { tabId: 44, frameIds: [0] },
+          func: installWhatsAppPageReader,
+          args: [WHATSAPP_PAGE_READER],
+          world: 'MAIN',
+        },
+      ],
+      [
+        {
+          target: { tabId: 44, frameIds: [0] },
+          files: ['js/whatsapp-controller.js'],
+          world: 'ISOLATED',
+        },
+      ],
+    ]);
     expect(getMockBrowser().tabs.connect).toHaveBeenCalledWith(44, {
       frameId: 0,
       name: 'gramgrab-whatsapp-capture-v1',
@@ -415,9 +428,9 @@ describe('WhatsApp popup-owned capture transfer', () => {
     };
 
     const first = await failedStart();
-    expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(1);
-    const second = await failedStart();
     expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(2);
+    const second = await failedStart();
+    expect(getMockBrowser().scripting.executeScript).toHaveBeenCalledTimes(4);
     expect(first.operationId).toBe(operationId);
     expect(second.operationId).toBe(operationId);
     expect(second.requestId).not.toBe(first.requestId);

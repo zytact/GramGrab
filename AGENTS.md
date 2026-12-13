@@ -12,7 +12,7 @@ GramGrab resolves Instagram and WhatsApp media into items a person can inspect a
 
 The manifest declares no content scripts and no WhatsApp host permission. `apps/extension/scripts/verify-whatsapp-package.mjs` enforces both against built output, so treat them as fixed. Page execution still happens two ways:
 
-- **WhatsApp controller.** The popup drives a capture session (`whatsapp/capture.ts`), which calls `scripting.executeScript` to inject `js/whatsapp-controller.js` into the top frame of the active tab in the `ISOLATED` world, then speaks a bounded chunk protocol to it over a `tabs.connect` port. One invocation, one capture, under `activeTab`. See `docs/adr/0001-activetab-for-whatsapp-page-access.md`.
+- **WhatsApp controller.** The popup drives a capture session (`whatsapp/capture.ts`), which calls `scripting.executeScript` to inject `js/whatsapp-controller.js` into the top frame of the active tab in the `ISOLATED` world, then speaks a bounded chunk protocol to it over a `tabs.connect` port. One invocation, one capture, under `activeTab`. See `docs/adr/0001-activetab-for-whatsapp-page-access.md`. Just before the controller, it injects a one-request page reader (`whatsapp/page-reader.ts`) into the `MAIN` world, because `/stream/` video URLs are served only by WhatsApp's service worker, which isolated-world requests skip. See `docs/adr/0011-whatsapp-stream-media-through-a-page-world-reader.md`.
 - **Runner document.** Frame extraction and silent-video re-encode need DOM and media APIs a service worker lacks, so the background worker opens `runner.html` in a minimized popup window (`getRunner` in `background.ts`) and sends it a `RUN_EXPORT` message. `src/runner.ts` executes the plan and reports back with `RUNNER_READY` and `RUNNER_PROGRESS`.
 
 ## Commands
@@ -38,7 +38,7 @@ Use Vite+ as the primary workflow surface: prefer `vp` commands over package-man
 - WhatsApp diagnostics are a distinct structural-only type that cannot hold a URL, name, or identifier.
 - A WhatsApp history entry is a receipt, not a handle: no re-download affordance, no display name.
 
-Files: `contracts.ts` (Effect schemas for the port protocol), `controller-runtime.ts` (page side), `capture.ts` (extension side), `limits.ts` (bounds), plus `export.ts` (edited exports through the shared frame, rotation, crop and video paths) and `mode.ts`.
+Files: `contracts.ts` (Effect schemas for the port protocol), `controller-runtime.ts` (page side), `page-reader.ts` (`MAIN`-world reader for service-worker media), `capture.ts` (extension side), `limits.ts` (bounds), plus `export.ts` (edited exports through the shared frame, rotation, crop and video paths) and `mode.ts`.
 
 Synthetic tests are authoritative for every extension-owned boundary; `docs/whatsapp-boundary-coverage.md` maps boundary to test. `docs/whatsapp-live-verification.md` is the agent-run procedure for browser facts tests cannot establish.
 
