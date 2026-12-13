@@ -1,5 +1,14 @@
 import { Option } from 'effect';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   CommandFailure,
   InstagramLogin,
@@ -37,6 +46,7 @@ import { LoginPicker, useLoginChoice, useLogins, type Logins } from '../popup/lo
 import { failureMessage, FAILURE_PRESENTATION } from '../errors/presentation.ts';
 import { watchFailure } from '../errors/contracts.ts';
 import { browser, type StorageChanges } from '../lib/browser.ts';
+import { useNow } from '../lib/use-now.ts';
 import { decodeLedger, LEDGER_KEYS, type LedgerView } from '../instagram/request-state.ts';
 import { STORE_KEY, VIEWER_KEYS, decodeCachedViewer } from '../watch/contracts.ts';
 import {
@@ -774,7 +784,7 @@ interface LoginSchedule {
 }
 
 /** Each login whose next round is known: when it starts, and where its checks stand now. */
-const nextChecks = (schedules: readonly LoginSchedule[]) =>
+const nextChecks = (schedules: readonly LoginSchedule[], now: number) =>
   schedules.flatMap(({ label, schedule }) => {
     const { nextRoundAt, roundRemaining, suspended, pausedUntil, cappedUntil } = schedule;
     if (nextRoundAt === undefined) return [];
@@ -782,7 +792,7 @@ const nextChecks = (schedules: readonly LoginSchedule[]) =>
     const running = roundRemaining > 0;
     const text = running
       ? `${held ? 'Waiting' : 'Checking'}, ${roundRemaining} left this round`
-      : `Next check ${relativeUntil(nextRoundAt)}`;
+      : `Next check ${relativeUntil(nextRoundAt, now)}`;
     return [{ label, at: nextRoundAt, running, text }];
   });
 
@@ -791,19 +801,10 @@ const storageText = (storage: WatchListResult['storage']) =>
     ? `Storage ${storage.status}`
     : `${storagePercent(storage).toFixed(0)}% storage`;
 
-/** Renders the caller again each minute, so relative times stay current. */
-function useEveryMinute() {
-  const [, setMinute] = useState(0);
-  useEffect(() => {
-    const timer = window.setInterval(() => setMinute(minute => minute + 1), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-}
-
 /** "in 12m", kept current each minute, with the absolute time as its tooltip. */
 function Until({ at }: { at: number }) {
-  useEveryMinute();
-  return <span title={new Date(at).toLocaleString()}>{relativeUntil(at)}</span>;
+  const now = useNow();
+  return <span title={new Date(at).toLocaleString()}>{relativeUntil(at, now)}</span>;
 }
 
 /**
@@ -819,8 +820,8 @@ function NavigationFoot({
   schedules: readonly LoginSchedule[];
   showAvatarNote: boolean;
 }) {
-  useEveryMinute();
-  const checks = nextChecks(schedules);
+  const now = useNow();
+  const checks = nextChecks(schedules, now);
   // A login mid-round checks first, then the earliest next round.
   const [next] = checks.toSorted((a, b) => Number(b.running) - Number(a.running) || a.at - b.at);
   return (
@@ -1101,6 +1102,28 @@ async function sessionViewers(): Promise<Viewers> {
   );
 }
 
+function useViewerChanges(
+  pending: number,
+  viewers: RefObject<Viewers>,
+  verify: () => Promise<void>
+) {
+  const observed = useRef<Partial<Record<InstagramLogin, string | undefined>>>({});
+  const [observationTick, setObservationTick] = useState(0);
+  useEffect(() => {
+    const seen = observed.current;
+    if (pending > 0 || Object.keys(seen).length === 0) return;
+    observed.current = {};
+    const changed = InstagramLogin.literals.some(
+      login => login in seen && seen[login] !== viewers.current[login]?.accountId
+    );
+    if (changed) void verify();
+  }, [pending, observationTick, viewers, verify]);
+  return useCallback((login: InstagramLogin, accountId: string | undefined) => {
+    observed.current = { ...observed.current, [login]: accountId };
+    setObservationTick(tick => tick + 1);
+  }, []);
+}
+
 /**
  * Both logins' verified Watch lists. `verify` asks Instagram who each login is, `refresh` rereads
  * the known logins' Watches, and a viewer change another surface records in the browser session is
@@ -1112,9 +1135,6 @@ function useWatchList() {
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [version, setVersion] = useState(0);
   const [pending, setPending] = useState(0);
-  const [observed, setObserved] = useState<
-    Partial<Record<InstagramLogin, { readonly accountId: string | undefined }>>
-  >({});
   const latest = useRef(0);
   const viewers = useRef<Viewers>({});
   const linkedFailure = useRef<WatchFailure>(undefined);
@@ -1184,13 +1204,14 @@ function useWatchList() {
     [load]
   );
 
+  const observe = useViewerChanges(pending, viewers, verify);
   useEffect(() => {
     const listener = (changes: StorageChanges) => {
       for (const login of InstagramLogin.literals) {
         const change = changes[VIEWER_KEYS[login]];
         if (!change) continue;
         const next = Option.getOrUndefined(decodeCachedViewer(change.newValue));
-        setObserved(current => ({ ...current, [login]: { accountId: next?.accountId } }));
+        observe(login, next?.accountId);
         if (login !== 'main' || next || !viewers.current.main) continue;
         latest.current += 1;
         viewers.current = {};
@@ -1204,17 +1225,7 @@ function useWatchList() {
       viewers.current = {};
       latest.current += 1;
     };
-  }, []);
-  useEffect(() => {
-    const seen = InstagramLogin.literals.flatMap(login => {
-      const viewer = observed[login];
-      return viewer ? [{ login, accountId: viewer.accountId }] : [];
-    });
-    if (pending > 0 || seen.length === 0) return;
-    setObserved({});
-    if (seen.some(({ login, accountId }) => accountId !== viewers.current[login]?.accountId))
-      void verify();
-  }, [pending, observed, verify]);
+  }, [observe]);
 
   return { loaded, version, verify, refresh };
 }

@@ -223,10 +223,6 @@ export default defineConfig({
       'typescript/prefer-namespace-keyword': 'error',
       'typescript/triple-slash-reference': 'error',
       'vite-plus/prefer-vite-plus-imports': 'error',
-      'react/immutability': 'off',
-      'react/purity': 'off',
-      'react/refs': 'off',
-      'react/set-state-in-effect': 'off',
     },
     overrides: [
       {

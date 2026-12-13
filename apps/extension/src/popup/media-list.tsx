@@ -605,7 +605,11 @@ function MediaItemRow(props: MediaItemRowProps) {
         {item.history?.downloaded && (
           <span
             className="item-type-badge"
-            aria-label={`Downloaded ${new Date(item.history.latestDownloadedAt ?? Date.now()).toLocaleString()}`}
+            aria-label={
+              item.history.latestDownloadedAt === undefined
+                ? undefined
+                : `Downloaded ${new Date(item.history.latestDownloadedAt).toLocaleString()}`
+            }
           >
             Downloaded
           </span>

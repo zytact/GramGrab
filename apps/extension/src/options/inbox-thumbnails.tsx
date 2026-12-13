@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DiscoverySummary, InstagramLogin } from '@gramgrab/protocol';
 import { browser } from '../lib/browser.ts';
+import { useLatest } from '../lib/use-latest.ts';
 import { sendMessage } from '../messaging/send.ts';
 import { concurrencyLimit, halts, type Preview } from './preview-requests.ts';
 
@@ -20,8 +21,7 @@ const sessionKey = (entry: DiscoverySummary) => `inbox-thumbnail:${entry.entryId
  * the browser session asks Instagram once per entry. Watch state in `storage.local` never holds it.
  */
 export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin) {
-  const login = useRef(loginOf);
-  login.current = loginOf;
+  const login = useLatest(loginOf);
   const [thumbnails] = useState(() => {
     const cache = new Map<string, Promise<string | undefined>>();
     const limit = concurrencyLimit(PARALLEL_LOADS);

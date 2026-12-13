@@ -36,6 +36,8 @@ export type ItemRuntime = {
 
 export type ItemRuntimes = Record<number, ItemRuntime>;
 
+export type VideoElements = Record<number, HTMLVideoElement | null>;
+
 const IDLE_ITEM_RUNTIME: ItemRuntime = { frame: { status: 'idle' }, preview: 'idle' };
 
 export function itemRuntimeAt(runtimes: ItemRuntimes, index: number): ItemRuntime {

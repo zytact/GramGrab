@@ -16,6 +16,7 @@ import {
   type WatchSummary,
   type WatchViewer,
 } from '@gramgrab/protocol';
+import { useNow } from '../lib/use-now.ts';
 import { sendMessage } from '../messaging/send.ts';
 import type {
   WatchAvatarsResponse,
@@ -151,10 +152,11 @@ function OutcomeChips({ entry }: { entry: DiscoverySummary }) {
 }
 
 function EntryMeta({ entry }: { entry: DiscoverySummary }) {
-  const days = entry.inboxUntil ? Math.ceil((entry.inboxUntil - Date.now()) / DAY_MS) : undefined;
+  const now = useNow();
+  const days = entry.inboxUntil ? Math.ceil((entry.inboxUntil - now) / DAY_MS) : undefined;
   return (
     <span className="opt-meta">
-      {KIND_LABEL[entry.kind]} · found {relativeTime(entry.discoveredAt)}
+      {KIND_LABEL[entry.kind]} · found {relativeTime(entry.discoveredAt, now)}
       {days !== undefined && ` · leaves the inbox in ${days} ${days === 1 ? 'day' : 'days'}`}
       {entry.unavailable && (
         <span className="opt-error"> · {FAILURE_PRESENTATION[entry.unavailable].title}</span>
@@ -548,24 +550,24 @@ const deferredText = (reason: DeferredReason, until: number) =>
 const CHECK_NOW_LABEL = { idle: 'Check now', checking: 'Checking…', waiting: 'Waiting…' } as const;
 
 /** A queued check is waiting while pacing holds it back, so it never reads as running. */
-function checkNowState(sending: boolean, check: ManualCheck | undefined) {
+function checkNowState(sending: boolean, check: ManualCheck | undefined, now: number) {
   if (sending) return 'checking';
   if (check?._tag !== 'ManualCheckPending') return 'idle';
-  return (check.deferredUntil ?? 0) > Date.now() ? 'waiting' : 'checking';
+  return (check.deferredUntil ?? 0) > now ? 'waiting' : 'checking';
 }
 
 /** Where the Watch's manual check stands, as the worker records it. */
-function ManualCheckStatus({ check }: { check: ManualCheck }) {
+function ManualCheckStatus({ check, now }: { check: ManualCheck; now: number }) {
   const done = check.outcomes.map(outcomeText).join(' · ');
   if (check._tag === 'ManualCheckFinished')
     return (
       <p className="opt-meta">
-        Last check {relativeTime(check.finishedAt)}: {done || 'nothing to check'}.
+        Last check {relativeTime(check.finishedAt, now)}: {done || 'nothing to check'}.
       </p>
     );
   const remaining = check.remainingKinds.map(kind => KIND_LABEL[kind]).join(', ');
   const waiting =
-    check.deferredUntil !== undefined && check.deferredReason && check.deferredUntil > Date.now()
+    check.deferredUntil !== undefined && check.deferredReason && check.deferredUntil > now
       ? deferredText(check.deferredReason, check.deferredUntil)
       : undefined;
   return (
@@ -594,7 +596,8 @@ function CheckNow({
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [failure, setFailure] = useState<WatchFailure>();
-  const state = checkNowState(sending, manualCheck);
+  const now = useNow();
+  const state = checkNowState(sending, manualCheck, now);
   const check = async () => {
     setSending(true);
     setNotice(undefined);
@@ -623,7 +626,7 @@ function CheckNow({
       >
         {CHECK_NOW_LABEL[state]}
       </button>
-      {manualCheck && <ManualCheckStatus check={manualCheck} />}
+      {manualCheck && <ManualCheckStatus check={manualCheck} now={now} />}
       {notice && <p className="opt-meta">{notice}</p>}
       {failure?._tag === 'CommandFailure' && (
         <p className="opt-meta opt-error">{FAILURE_PRESENTATION[failure.failure.code].title}</p>

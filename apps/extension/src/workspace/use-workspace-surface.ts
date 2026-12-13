@@ -1,13 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { InstagramLogin } from '@gramgrab/protocol';
 import { browser } from '../lib/browser';
+import { useLatest } from '../lib/use-latest';
 import {
   claimWorkspaceTransfer,
   findWorkspaceTab,
@@ -153,8 +147,7 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [fetchIntent, setFetchIntent] = useState<FetchIntent>();
   const [downloadIntent, setDownloadIntent] = useState(0);
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
+  const optionsRef = useLatest(options);
   const snapshot = useCallback(() => workspaceSnapshot(options), [options]);
   const busy = isBusy(options.status);
   const { cropIndex, setCropIndex, handleCrop } = useCropSelection(
@@ -206,7 +199,7 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
         }
       })
       .catch(() => {});
-  }, [requestFetch, setCropIndex, workspaceMode]);
+  }, [optionsRef, requestFetch, setCropIndex, workspaceMode]);
 
   useEffect(() => {
     if (!workspaceMode)
