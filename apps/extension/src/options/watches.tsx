@@ -820,7 +820,8 @@ function NavigationFoot({
   schedules: readonly LoginSchedule[];
   showAvatarNote: boolean;
 }) {
-  const checks = nextChecks(schedules, useNow());
+  const now = useNow();
+  const checks = nextChecks(schedules, now);
   // A login mid-round checks first, then the earliest next round.
   const [next] = checks.toSorted((a, b) => Number(b.running) - Number(a.running) || a.at - b.at);
   return (

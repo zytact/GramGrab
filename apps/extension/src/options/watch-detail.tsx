@@ -550,15 +550,14 @@ const deferredText = (reason: DeferredReason, until: number) =>
 const CHECK_NOW_LABEL = { idle: 'Check now', checking: 'Checking…', waiting: 'Waiting…' } as const;
 
 /** A queued check is waiting while pacing holds it back, so it never reads as running. */
-function checkNowState(sending: boolean, check: ManualCheck | undefined) {
+function checkNowState(sending: boolean, check: ManualCheck | undefined, now: number) {
   if (sending) return 'checking';
   if (check?._tag !== 'ManualCheckPending') return 'idle';
-  return (check.deferredUntil ?? 0) > Date.now() ? 'waiting' : 'checking';
+  return (check.deferredUntil ?? 0) > now ? 'waiting' : 'checking';
 }
 
 /** Where the Watch's manual check stands, as the worker records it. */
-function ManualCheckStatus({ check }: { check: ManualCheck }) {
-  const now = useNow();
+function ManualCheckStatus({ check, now }: { check: ManualCheck; now: number }) {
   const done = check.outcomes.map(outcomeText).join(' · ');
   if (check._tag === 'ManualCheckFinished')
     return (
@@ -597,7 +596,8 @@ function CheckNow({
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [failure, setFailure] = useState<WatchFailure>();
-  const state = checkNowState(sending, manualCheck);
+  const now = useNow();
+  const state = checkNowState(sending, manualCheck, now);
   const check = async () => {
     setSending(true);
     setNotice(undefined);
@@ -626,7 +626,7 @@ function CheckNow({
       >
         {CHECK_NOW_LABEL[state]}
       </button>
-      {manualCheck && <ManualCheckStatus check={manualCheck} />}
+      {manualCheck && <ManualCheckStatus check={manualCheck} now={now} />}
       {notice && <p className="opt-meta">{notice}</p>}
       {failure?._tag === 'CommandFailure' && (
         <p className="opt-meta opt-error">{FAILURE_PRESENTATION[failure.failure.code].title}</p>

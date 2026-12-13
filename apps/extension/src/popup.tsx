@@ -1,5 +1,5 @@
 import { loadVideoDuration } from './popup/video-metadata';
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import './styles.css';
 import { browser } from './lib/browser';
 import {
@@ -589,7 +589,7 @@ export default function Popup() {
       );
     },
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearAttemptRef.current = downloadAttempt.clear;
   }, [downloadAttempt.clear]);
 
