@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { runInThisContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
   mp4File,
@@ -8,9 +9,17 @@ import {
   requestPageRead,
   servePageMedia,
 } from '../test/whatsapp-page-media.ts';
-import { installWhatsAppPageReader, WHATSAPP_PAGE_READER } from './page-reader.ts';
+import {
+  installWhatsAppPageReader,
+  WHATSAPP_PAGE_READER,
+  type WhatsAppPageReaderConfig,
+} from './page-reader.ts';
 
 const SOURCE = '/stream/video?key=status';
+
+const injectReader: (config: WhatsAppPageReaderConfig) => void = runInThisContext(
+  `(${installWhatsAppPageReader.toString()})`
+);
 
 async function bytesAt(url: string, blobs: Map<string, Blob>): Promise<number[]> {
   const blob = blobs.get(url);
@@ -18,7 +27,7 @@ async function bytesAt(url: string, blobs: Map<string, Blob>): Promise<number[]>
   return [...new Uint8Array(await blob.arrayBuffer())];
 }
 
-describe('WhatsApp page reader', () => {
+describe('WhatsApp page reader, injected from its own source text', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -27,7 +36,7 @@ describe('WhatsApp page reader', () => {
   it('joins every range the service worker serves into one page blob', async () => {
     const file = mp4File(10);
     const { blobs, fetchMedia } = servePageMedia(file, 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     const url = await requestPageRead(SOURCE);
 
@@ -39,7 +48,7 @@ describe('WhatsApp page reader', () => {
     const file = mp4File(6);
     const { blobs, fetchMedia } = servePageMedia(file, 4);
     fetchMedia.mockResolvedValueOnce(new Response(file));
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     const url = await requestPageRead(SOURCE);
 
@@ -52,7 +61,7 @@ describe('WhatsApp page reader', () => {
     fetchMedia.mockResolvedValueOnce(
       rangeResponse(mp4File(8), 0, 7, WHATSAPP_PAGE_READER.maxBytes + 1)
     );
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     await expect(requestPageRead(SOURCE)).resolves.toBe('');
     expect(fetchMedia).toHaveBeenCalledOnce();
@@ -67,7 +76,7 @@ describe('WhatsApp page reader', () => {
     fetchMedia
       .mockResolvedValueOnce(rangeResponse(file, 0, 3, 12))
       .mockResolvedValueOnce(rangeResponse(file, start, end, total));
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     await expect(requestPageRead(SOURCE)).resolves.toBe('');
   });
@@ -78,7 +87,7 @@ describe('WhatsApp page reader', () => {
     ['a non-string', 7],
   ])('fetches nothing for %s', async (_case, source) => {
     const { fetchMedia } = servePageMedia(mp4File(4), 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     await expect(requestPageRead(source)).resolves.toBe('');
     expect(fetchMedia).not.toHaveBeenCalled();
@@ -86,7 +95,7 @@ describe('WhatsApp page reader', () => {
 
   it('answers one request and stops listening', async () => {
     const { fetchMedia } = servePageMedia(mp4File(4), 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
     await requestPageRead(SOURCE);
 
     void requestPageRead(SOURCE);
@@ -95,19 +104,20 @@ describe('WhatsApp page reader', () => {
   });
 
   it('leaves requests to the newest reader', async () => {
-    const { fetchMedia } = servePageMedia(mp4File(4), 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    const { blobs, fetchMedia } = servePageMedia(mp4File(4), 4);
+    injectReader({ ...WHATSAPP_PAGE_READER, maxBytes: 1 });
+    injectReader(WHATSAPP_PAGE_READER);
 
-    await requestPageRead(SOURCE);
+    const url = await requestPageRead(SOURCE);
 
+    expect(blobs.has(url)).toBe(true);
     expect(fetchMedia).toHaveBeenCalledOnce();
   });
 
   it('stops listening once its lifetime ends', () => {
     vi.useFakeTimers();
     const { fetchMedia } = servePageMedia(mp4File(4), 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     vi.advanceTimersByTime(WHATSAPP_PAGE_READER.lifetimeMs);
     void requestPageRead(SOURCE);
@@ -118,7 +128,7 @@ describe('WhatsApp page reader', () => {
   it('revokes its page copy once its lifetime ends', async () => {
     vi.useFakeTimers();
     const { blobs } = servePageMedia(mp4File(4), 4);
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
     const url = await requestPageRead(SOURCE);
 
     vi.advanceTimersByTime(WHATSAPP_PAGE_READER.lifetimeMs);
@@ -134,7 +144,7 @@ describe('WhatsApp page reader', () => {
       vi.setSystemTime(Date.now() + WHATSAPP_PAGE_READER.lifetimeMs);
       return Promise.resolve(rangeResponse(file, 0, 3));
     });
-    installWhatsAppPageReader(WHATSAPP_PAGE_READER);
+    injectReader(WHATSAPP_PAGE_READER);
 
     await expect(requestPageRead(SOURCE)).resolves.toBe('');
     expect(fetchMedia).toHaveBeenCalledOnce();
