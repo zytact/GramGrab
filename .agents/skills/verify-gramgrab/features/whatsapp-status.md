@@ -13,9 +13,12 @@ current WhatsApp Web and the browser actually do.
 
 - Eligibility: the panel offers capture only when the active tab is WhatsApp
   Web. Otherwise it shows `Open WhatsApp Web`.
-- Capture: one `scripting.executeScript` injection of
-  `js/whatsapp-controller.js` into the top frame, isolated world, under
-  `activeTab`, then a bounded chunk protocol over a `tabs.connect` port.
+- Capture: two `scripting.executeScript` injections into the top frame under
+  `activeTab`: a one-request page reader into the `MAIN` world, then
+  `js/whatsapp-controller.js` into the isolated world. A bounded chunk
+  protocol over a `tabs.connect` port follows. The controller reads a `blob:`
+  source itself and asks the page reader for any other source, such as a
+  `/stream/` video only WhatsApp's service worker serves (ADR 0011).
 - Edit session: a single hero item held until download or popup close.
   Rotate, Crop, Frame and Remove audio work the same as elsewhere. Crop edits
   in place on the hero, with no workspace handoff. Before a video crop, or a
@@ -95,6 +98,15 @@ node $D click "popup.html" ".whatsapp-result-hero ~ .ext-section .btn"
 node $D eval "popup.html" "[...document.querySelectorAll('.quality-dialog button')].find(b => b.textContent.trim() === 'Re-encode affected videos')?.click()"   # video crop
 ```
 
+`Frame` and `Remove audio` are checkbox labels, not buttons. Click the label,
+then set the frame slider through its native setter:
+
+```bash
+node $D eval "popup.html" "[...document.querySelectorAll('label')].find(l => l.textContent.trim() === 'Remove audio').click()"
+node $D eval "popup.html" "[...document.querySelectorAll('label')].find(l => l.textContent.trim() === 'Frame').click()"
+node $D eval "popup.html" "(() => { const s = document.querySelector('input[aria-label^=\"Frame timestamp\"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(s, '6'); s.dispatchEvent(new Event('input', { bubbles: true })); return s.value; })()"
+```
+
 Read the saved file back rather than trusting its name. `file` prints a JPEG's
 size, and `ffprobe` prints a video's tracks and size:
 
@@ -105,8 +117,28 @@ ffprobe -v error -show_entries stream=codec_type,width,height -of compact "$f"
 ```
 
 The WhatsApp list reorders as Statuses get viewed, so pick a Status by what
-the viewer shows, not by its row index. A video whose `<video>` source is a
-`/stream/` URL cannot be captured yet (#429); one with a `blob:` source can.
+the viewer shows, not by its row index. Its timestamp line, such as `Today at
+6:40 pm`, is stable text in the player to match on. A Status expires 24 hours
+after that time.
+
+A video plays from one of two sources, and they take different capture paths.
+Read which one the open video has:
+
+```bash
+node $D eval "web.whatsapp.com" "(() => { const v = document.querySelector('[data-testid=\"status-player-uie\"] video'); return v ? (v.currentSrc || v.src).replace(/^(https:\/\/[^/]+\/stream\/|blob:).*/, '\$1') : 'no video'; })()"
+```
+
+A video WhatsApp has not cached yet plays from `https://web.whatsapp.com/stream/`,
+which goes through the page reader. Once WhatsApp has read the whole file,
+reopening the Status plays it from `blob:`, which the controller reads itself.
+Any full read of a `/stream/` URL, a capture included, does that. A reload of
+WhatsApp Web brings `/stream/` back for a while, until WhatsApp keeps the file
+across reloads too. A video Status not opened before is the dependable
+`/stream/` case, so drive the `/stream/` capture first and the `blob:` capture
+after it on the same Status.
+
+Most Status videos are one range of up to 1.5 MB. A longer one comes back in
+1.5 MB ranges, and its first `Content-Range` shows the total.
 
 When a capture fails, read its structural diagnostics instead of guessing:
 
@@ -127,7 +159,9 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
 - Ineligible: a popup opened with `open` shows `Open WhatsApp Web` and offers
   no capture control.
 - Captured: the panel shows `Visible Status captured` and the hero renders a
-  photo as an image and an MP4 as a video, never a poster-only fallback.
+  photo as an image and an MP4 as a video, never a poster-only fallback. This
+  holds for a `/stream/` video and a `blob:` one alike, and a direct download
+  of a `/stream/` video has the same byte count as its `Content-Range` total.
 - Export: the saved file lands in `$GRAMGRAB_VERIFY_DOWNLOADS` as
   `whatsapp-visible-status-<UTC stamp>.<ext>`, with `-muted` for Remove audio
   or `_frame_MM-SS.jpg` for Frame, and an edited photo saved as `.jpg`. History
@@ -148,8 +182,15 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
 - Do not add a WhatsApp host permission, persistent or optional, to make driving
   easier. `apps/extension/scripts/verify-whatsapp-package.mjs` fails the build,
   and `vp run verify:whatsapp-packages` is part of the verification order.
-- Do not reach for MAIN-world injection or the workspace to capture bytes.
-  ADR 0001 excludes both. `action` is the supported way in.
+- The page reader is the only `MAIN`-world code, and it answers one read
+  request. Do not add more page-world code or use the workspace to capture
+  bytes. ADR 0001 and ADR 0011 say why. `action` is the supported way in.
+- To check what the isolated world can reach, evaluate in the extension's
+  isolated context rather than with `drive.mjs eval`, which runs in the page
+  world. CDP `Runtime.enable` on the WhatsApp tab lists that context with an
+  origin of `chrome-extension://<id>` once a capture has injected the
+  controller. A page-world `fetch` of a `/stream/` URL succeeds where the
+  isolated one gets `404`.
 - Screenshots of a contact's Status stay in `.local/verify-evidence/`. Never
   put contact names in a commit, PR, or issue, and check a screenshot before it
   leaves the machine.
