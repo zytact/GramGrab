@@ -131,13 +131,13 @@ fi
   The native host PID (`ps aux | grep gramgrab-native-host`) is unchanged after
   the run. A host that forwarded the oversized frame would be restarted by
   the browser.
-- **Every command prints a terminal result or exits 2.** A rejected command
-  exits 1 and prints its `Rejected` failure. With `--json` that is the one line
-  on stdout, the same place a `Completed` result goes. Without it, the failure
-  prints on stderr. A command the CLI refuses, or one that cannot reach the
-  extension, ends with no terminal result. It exits 2 with stdout empty. Drive
-  at least one rejection per run in both modes, with the streams saved apart,
-  because a passing success path proves nothing about the failure path:
+- **Every bridge command prints a terminal result or exits 2.** A rejected
+  command exits 1 and prints its `Rejected` failure. With `--json` that is the
+  one line on stdout, the same place a `Completed` result goes. Without it, the
+  failure prints on stderr. A command the CLI refuses, or one that cannot reach
+  the extension, ends with no terminal result. It exits 2 with stdout empty.
+  Drive at least one rejection per run in both modes, with the streams saved
+  apart, because a passing success path proves nothing about the failure path:
 
   ```bash
   node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/explore/ --json >"$EV/reject.out" 2>"$EV/reject.err"; echo "exit=$?"
