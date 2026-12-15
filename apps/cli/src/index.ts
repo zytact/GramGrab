@@ -139,10 +139,14 @@ Updating:
   stderr never check.
 
 Output and exit status:
-  --json emits compact newline-delimited progress on stderr and one terminal JSON result on stdout.
-  Exit 0 means full success, 1 means rejection or a partial item failure, and 2 means invalid input
-  or transport failure. History commands affect only extension-owned history. Debug export uses the
-  extension's structural-only diagnostics report.
+  A terminal result is the command's result or its rejection. --json emits compact
+  newline-delimited progress on stderr and the terminal result as one JSON line on stdout. Without
+  --json, a rejection prints on stderr. A command can end with no terminal result, such as after
+  refused arguments, an unreachable extension, a dropped connection, a timeout, or a cancel. The
+  CLI then prints an error on stderr, as {"type":"error","message":...} with --json. Exit 0 means
+  full success, 1 means rejection or a partial item failure, and 2 means no terminal result.
+  History commands affect only extension-owned history. Debug export uses the extension's
+  structural-only diagnostics report.
 `;
 
 function option(arguments_: readonly string[], name: string): string | undefined {
@@ -620,7 +624,7 @@ function unsuccessful(result: CommandResult): boolean {
 
 function printTerminal(event: EventPayload, json: boolean): void {
   if (event._tag === 'Rejected') {
-    process.stderr.write(`${JSON.stringify(event.failure)}\n`);
+    (json ? process.stdout : process.stderr).write(`${JSON.stringify(event.failure)}\n`);
     process.exitCode = 1;
     return;
   }
