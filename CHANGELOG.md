@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.11.5](https://github.com/zytact/GramGrab/compare/v4.11.4...v4.11.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* **extension:** resolve React Compiler lint findings and re-enable the rules ([9ef984a](https://github.com/zytact/GramGrab/commit/9ef984afc3dd557c9e463a7e4581c3f3b18fe01c))
+* **extension:** share one clock between the check-now button and its status ([e3244a3](https://github.com/zytact/GramGrab/commit/e3244a32a94f86d6dc47283abd31242b5bc93f39))
+* **extension:** turn the React Compiler lint rules back on and fix all 15 findings ([7538e18](https://github.com/zytact/GramGrab/commit/7538e187e37a09bdd74edcf91560e5998f9c7105))
+* **native-host:** exit on SIGTERM so the CLI recovers without a browser restart ([#457](https://github.com/zytact/GramGrab/issues/457)) ([564e2cc](https://github.com/zytact/GramGrab/commit/564e2cc3b2d53c2363f6a090e0674e885a796a3e))
+* **whatsapp:** capture video Statuses that WhatsApp now streams through its service worker ([#478](https://github.com/zytact/GramGrab/issues/478)) ([78cfd01](https://github.com/zytact/GramGrab/commit/78cfd014bbe095a44c778f2e480238a43843f2cd))
+
 ## [4.11.4](https://github.com/zytact/GramGrab/compare/v4.11.3...v4.11.4) (2026-12-12)
 
 
