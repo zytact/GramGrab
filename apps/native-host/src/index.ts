@@ -164,21 +164,19 @@ export function relayExtensionFrame(frame: Uint8Array): void {
 }
 
 export async function startNativeHost(): Promise<void> {
-  const nativeDecoder = new FrameDecoder();
-  process.stdin.on('data', chunk => {
-    try {
-      if (typeof chunk === 'string') return process.stdin.destroy();
-      for (const frame of nativeDecoder.push(chunk)) relayExtensionFrame(frame);
-    } catch {
-      process.exitCode = 1;
-      process.stdin.destroy();
-    }
-  });
   await prepareLocalIpcEndpoint(endpoint, platform());
   const server = createServer(attachClient);
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    for (const client of clients) client.destroy();
+    server.close(() => process.exit());
+  };
   server.on('error', error => {
     console.error(`GramGrab native host failed: ${error.message}`);
     process.exitCode = 1;
+    close();
   });
   server.listen(endpoint, async () => {
     if (platform() !== 'win32') {
@@ -189,23 +187,23 @@ export async function startNativeHost(): Promise<void> {
           `GramGrab native host could not secure its local socket: ${error instanceof Error ? error.message : String(error)}`
         );
         process.exitCode = 1;
-        server.close();
+        close();
       }
     }
   });
-  let closing = false;
-  const close = () => {
-    if (closing) return;
-    closing = true;
-    for (const client of clients) client.destroy();
-    server.close(() => {
-      if (platform() !== 'win32') void rm(endpoint, { force: true });
-    });
-  };
+  const nativeDecoder = new FrameDecoder();
+  process.stdin.on('data', chunk => {
+    try {
+      if (typeof chunk === 'string') return close();
+      for (const frame of nativeDecoder.push(chunk)) relayExtensionFrame(frame);
+    } catch {
+      process.exitCode = 1;
+      close();
+    }
+  });
   process.stdin.on('end', close);
   process.on('SIGTERM', close);
   process.on('SIGINT', close);
-  if (process.stdin.readableEnded) close();
 }
 
 if (import.meta.main) void startNativeHost();
