@@ -106,12 +106,11 @@ node apps/cli/bin/gramgrab.mjs status ; echo "exit=$?"
 The `^[^ ]*node` anchor keeps `pgrep` from matching a shell whose own command
 line contains the pattern.
 
-The extension waits 1 s before it starts the next host, and doubles that wait,
-up to 30 s, each time the last host lived under 10 s (`native-bridge.ts`). On
-WSL a host that had run for a while came back in about 2 s. Four signals in a
-row took 2.7, 4.8, 9.1 and 17.1 s. The 5 s `sleep` covers one `-TERM` run and
-then one `-INT` run. Signal sooner or more often and an empty `new host` with
-`IPC_UNAVAILABLE` is backoff, not #442: wait and check again.
+The extension waits 1 s before it starts the next host. It doubles that wait,
+up to 30 s, each time the last host lived under 10 s, per `native-bridge.ts`.
+Wait 15 s after the `-TERM` run before the `-INT` run, so the wait is back to
+1 s and the 5 s `sleep` covers it. An empty `new host` with `IPC_UNAVAILABLE`
+after quicker signals is backoff, not #442. Wait and check again.
 
 The default fallback works with neither variable set. On Linux it is
 `/tmp/gramgrab-$UID/`, so skip this when that path already exists, because a
