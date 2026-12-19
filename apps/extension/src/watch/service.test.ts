@@ -346,8 +346,11 @@ describe('moving Watches to another install', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  /** Answers the ID-keyed profile query per account: a username confirms it, a status fails it. */
-  function answerProfiles(answers: Record<string, string | number>) {
+  /**
+   * Answers the ID-keyed profile query per account: a username confirms it, a status fails it, and
+   * a body is sent as it is.
+   */
+  function answerProfiles(answers: Record<string, string | number | { readonly body: unknown }>) {
     const requested: string[] = [];
     harness.setFetch((url, init) => {
       const body = init?.body;
@@ -356,9 +359,9 @@ describe('moving Watches to another install', () => {
       const id = String(JSON.parse(body.get('variables') ?? '{}').id);
       requested.push(id);
       const answer = answers[id];
-      return typeof answer === 'number'
-        ? json({}, answer)
-        : json({ data: { user: answer ? { id, pk: id, username: answer } : null } });
+      if (typeof answer === 'number') return json({}, answer);
+      if (typeof answer === 'object') return json(answer.body);
+      return json({ data: { user: answer ? { id, pk: id, username: answer } : null } });
     });
     return requested;
   }
@@ -409,6 +412,30 @@ describe('moving Watches to another install', () => {
     });
     expect(storedWatches()).toMatchObject([{ targetId: '4004' }]);
     expect(requested).not.toContain('6006');
+  });
+
+  it('leaves out an account Instagram answers with only errors and imports the rest', async () => {
+    const requested = answerProfiles({
+      '4004': 'instagram',
+      '5005': {
+        body: {
+          errors: [{ message: 'A server error field_exception occured.', path: ['user'] }],
+          extensions: { is_final: true },
+        },
+      },
+      '6006': 'instagram.renamed',
+    });
+
+    const imported = await importFile(
+      ['4004', '5005', '6006'].map(accountId => definition({ accountId }))
+    );
+
+    expect(imported.result).not.toHaveProperty('stopped');
+    expect(imported.result).toMatchObject({
+      added: [{ accountId: '4004' }, { accountId: '6006' }],
+      unconfirmed: ['5005'],
+    });
+    expect(requested).toEqual(['4004', '5005', '6006']);
   });
 });
 
