@@ -67,7 +67,7 @@ win_newest_browser() {
 win_find_browser() {
   [ -n "${GRAMGRAB_BROWSER:-}" ] && { printf '%s\n' "$GRAMGRAB_BROWSER"; return; }
   [ -n "$(win_newest_browser)" ] ||
-    vp dlx @puppeteer/browsers install chrome@stable --path "$(win_path "$win_browser_dir")" >&2
+    vp dlx @puppeteer/browsers install chrome@stable --platform win64 --path "$win_browser_dir" >&2
   win_newest_browser
 }
 

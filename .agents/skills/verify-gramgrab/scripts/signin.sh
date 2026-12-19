@@ -18,11 +18,10 @@ cd "$repo"
 GRAMGRAB_HEADLESS=0 "$here/launch.sh" >/dev/null
 # shellcheck disable=SC1091
 . "$repo/.local/verify/session.env"
-# cleanup.sh reads this to save the sign-ins as the Windows seed.
-touch "$repo/.local/verify/signin"
-
 node "$here/drive.mjs" open "https://www.instagram.com/accounts/login/" >/dev/null
 node "$here/drive.mjs" open "https://web.whatsapp.com/" >/dev/null
+# cleanup.sh reads this to save the sign-ins as the Windows seed.
+touch "$repo/.local/verify/signin"
 
 cat <<EOF
 Profile: $GRAMGRAB_VERIFY_PROFILE
@@ -33,7 +32,7 @@ Two tabs are open. Sign in to both:
 
 Use accounts you are willing to test with. WhatsApp verification has its own
 rules in docs/whatsapp-privacy.md and docs/whatsapp-live-verification.md, which
-say which accounts to use and allow capturing only purpose-made test cards.
+say which accounts to use and which Statuses a run may capture.
 
 When both are signed in, run:
   $here/cleanup.sh

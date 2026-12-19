@@ -57,7 +57,7 @@ A worktree deleted without its profile leaves its `<id>` directory behind. Read
 its `checkout` file, and remove the directory once that path is gone.
 
 The first `launch.sh` on a machine downloads Chrome for Testing into
-`gramgrab-verify\browser` with `vp dlx @puppeteer/browsers install chrome@stable`.
+`gramgrab-verify\browser` with `vp dlx @puppeteer/browsers install chrome@stable --platform win64`.
 Delete that directory to pick up a newer stable build on the next launch.
 
 From WSL the profile cannot live under `.local/`. A Windows browser opened from
@@ -70,8 +70,9 @@ share the seed.
 `signin.sh` works as it does on Linux. It opens this checkout's profile headed,
 with Instagram and WhatsApp Web loaded, so warn the person that a window is
 about to appear. They sign in and link WhatsApp Web, then you run `cleanup.sh`.
-Because `signin.sh` started that session, cleanup then copies its sign-ins into
-the shared seed. It copies `Local State`, `Preferences`, `Secure Preferences`,
+Because `signin.sh` started that session on the checkout's own profile,
+cleanup then copies its sign-ins into the shared seed. A `GRAMGRAB_PROFILE`
+account or `--reset-profile` never touches the seed. It copies `Local State`, `Preferences`, `Secure Preferences`,
 `Network` (cookies), `Local Storage`, `Session Storage`, and the Instagram and
 WhatsApp IndexedDB folders, about 100 MB of the profile's several gigabytes.
 
@@ -85,8 +86,7 @@ checkout. Other checkouts keep their old copy until they do the same or run
 The person's own browser is never involved, so nothing asks them to close it.
 
 The copy includes a linked WhatsApp Web, which
-`docs/whatsapp-live-verification.md` allows. Live capture is still a human
-checkpoint as described in `features/whatsapp-status.md`.
+`docs/whatsapp-live-verification.md` allows.
 
 ## Native messaging
 

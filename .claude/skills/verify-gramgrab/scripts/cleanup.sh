@@ -86,7 +86,8 @@ if [ "$platform" != linux ]; then
   rm -rf "$win_dir/downloads"
   default_profile="$win_dir/profile"
   # The browser has exited and flushed its cookies, so the copy is complete.
-  if [ "$signed_in" = yes ]; then
+  # Only the checkout's own profile seeds, never a GRAMGRAB_PROFILE account.
+  if [ "$signed_in" = yes ] && [ "$reset_profile" = no ] && [ "$GRAMGRAB_VERIFY_PROFILE" = "$win_dir/profile" ]; then
     win_copy_signins "$GRAMGRAB_VERIFY_PROFILE" "$win_seed"
     echo "Saved the sign-ins to $win_seed for new checkouts."
   fi
