@@ -417,8 +417,17 @@ account. Step 4 adds a Watch and needs the same authorization as Check now.
 5. Choose a second file while a preview with a ticked disclosure is showing.
    The new preview's disclosure must start unticked.
 
-Focused tests own an account Instagram does not confirm and an import a failed
-request stops early. Do not induce either on a real account.
+6. An account Instagram cannot serve is left out without stopping the import. It needs an account
+   ID whose `profileById` query answers 200 with no `data` and only errors on `path: ["user"]`,
+   which Instagram sends for some unavailable accounts. No public account stays that way, so take
+   one from a real import that left it out, and keep the ID in evidence, never in the repo. Write
+   a file with that ID and `instagram` (`25025320`), both `enabled: false`, tick the disclosure,
+   and import. The page says `Added 1 Watch.` and `Instagram did not confirm 1 account, so no Watch
+   was added for it: account ID …`, with no `The import stopped` banner. `watch-store` holds only
+   the `instagram` Watch. Delete it through its confirmation UI afterward.
+
+Focused tests own an import a failed request stops early, and an errors-only answer on any other
+path, which still stops as a format change. Do not induce either on a real account.
 
 ## Built page and CLI
 
