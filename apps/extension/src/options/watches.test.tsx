@@ -949,6 +949,41 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     });
   });
 
+  it('names an account Instagram did not confirm by the username in the file', async () => {
+    const file = new File(
+      [
+        JSON.stringify({
+          format: 'gramgrab-watches',
+          version: 1,
+          watches: [
+            {
+              accountId: '4004',
+              username: 'instagram',
+              enabled: false,
+              kinds: ['posts'],
+              actions: ['collect'],
+            },
+          ],
+        }),
+      ],
+      'watches.json',
+      { type: 'application/json' }
+    );
+    instagram.state.profile = { data: { user: null } };
+    const user = userEvent.setup();
+    render(<Watches />);
+    await user.click(await screen.findByText('Export or import Watches'));
+    await user.upload(screen.getByLabelText('Watches file'), file);
+    await user.click(await screen.findByText(UNATTENDED_DISCLOSURE));
+    await user.click(screen.getByRole('button', { name: 'Import 1 Watch' }));
+
+    expect(
+      await screen.findByText(
+        'Instagram did not confirm 1 account, so no Watch was added for it: @instagram.'
+      )
+    ).toBeDefined();
+  });
+
   it('refuses a file that is not a Watches file of a version it knows', async () => {
     const user = userEvent.setup();
     render(<Watches />);
