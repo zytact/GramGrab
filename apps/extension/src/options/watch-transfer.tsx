@@ -155,18 +155,19 @@ function ImportPreview({
 }
 
 function ImportOutcome({ result, file }: { result: WatchesImportResult; file: WatchesFile }) {
-  const { added, stopped } = result;
-  const unconfirmed = file.watches.filter(definition =>
-    result.unconfirmed.includes(definition.accountId)
-  );
+  const { added, unconfirmed, stopped } = result;
+  const usernames = new Map(file.watches.map(watch => [watch.accountId, watch.username]));
+  const unconfirmedNames = unconfirmed.map(accountId => {
+    const username = usernames.get(accountId);
+    return username ? `@${username}` : `account ID ${accountId}`;
+  });
   return (
     <>
       <p className="opt-banner">Added {watchCount(added.length)}.</p>
       {unconfirmed.length > 0 && (
         <p className="opt-banner opt-banner-error">
           Instagram did not confirm {accountCount(unconfirmed.length)}, so no Watch was added for{' '}
-          {unconfirmed.length === 1 ? 'it' : 'them'}:{' '}
-          {unconfirmed.map(definition => `@${definition.username}`).join(', ')}.
+          {unconfirmed.length === 1 ? 'it' : 'them'}: {unconfirmedNames.join(', ')}.
         </p>
       )}
       {stopped && (
