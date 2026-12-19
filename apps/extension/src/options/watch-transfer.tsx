@@ -154,15 +154,20 @@ function ImportPreview({
   );
 }
 
-function ImportOutcome({ result }: { result: WatchesImportResult }) {
+function ImportOutcome({ result, file }: { result: WatchesImportResult; file: WatchesFile }) {
   const { added, unconfirmed, stopped } = result;
+  const usernames = new Map(file.watches.map(watch => [watch.accountId, watch.username]));
+  const unconfirmedNames = unconfirmed.map(accountId => {
+    const username = usernames.get(accountId);
+    return username ? `@${username}` : `account ID ${accountId}`;
+  });
   return (
     <>
       <p className="opt-banner">Added {watchCount(added.length)}.</p>
       {unconfirmed.length > 0 && (
         <p className="opt-banner opt-banner-error">
           Instagram did not confirm {accountCount(unconfirmed.length)}, so no Watch was added for{' '}
-          {unconfirmed.length === 1 ? 'it' : 'them'}: account ID {unconfirmed.join(', ')}.
+          {unconfirmed.length === 1 ? 'it' : 'them'}: {unconfirmedNames.join(', ')}.
         </p>
       )}
       {stopped && (
@@ -178,7 +183,7 @@ function ImportOutcome({ result }: { result: WatchesImportResult }) {
 type Chosen =
   | { readonly kind: 'unreadable' }
   | { readonly kind: 'file'; readonly file: WatchesFile }
-  | { readonly kind: 'imported'; readonly result: WatchesImportResult };
+  | { readonly kind: 'imported'; readonly result: WatchesImportResult; readonly file: WatchesFile };
 
 function ImportWatches({ watches, onSend }: { watches: readonly WatchSummary[]; onSend: Send }) {
   const [chosen, setChosen] = useState<Chosen>();
@@ -212,7 +217,7 @@ function ImportWatches({ watches, onSend }: { watches: readonly WatchSummary[]; 
           This is not a Watches file this version of GramGrab can read. Nothing was imported.
         </p>
       )}
-      {chosen?.kind === 'imported' && <ImportOutcome result={chosen.result} />}
+      {chosen?.kind === 'imported' && <ImportOutcome result={chosen.result} file={chosen.file} />}
       {chosen?.kind === 'file' && (
         <ImportPreview
           file={chosen.file}
@@ -220,7 +225,7 @@ function ImportWatches({ watches, onSend }: { watches: readonly WatchSummary[]; 
           onSend={onSend}
           onImported={result => {
             setImports(count => count + 1);
-            setChosen({ kind: 'imported', result });
+            setChosen({ kind: 'imported', result, file: chosen.file });
           }}
         />
       )}

@@ -425,9 +425,10 @@ account. Steps 4 and 6 add a Watch and need the same authorization as Check now.
    with the unavailable ID first and then a public account the login does not watch, such as
    `instagram` (`25025320`) on a profile without that Watch, both `enabled: false`. Tick the
    disclosure and import. The page says `Added 1 Watch.` and `Instagram did not confirm 1 account,
-   so no Watch was added for it: account ID …`, with no `The import stopped` banner, and
-   `watch-store` gains exactly the second account. Delete that Watch through its confirmation UI
-   afterward. Record only pass/fail values, per [Evidence](#evidence).
+   so no Watch was added for it: @…`, naming the account by its username in the file, with no
+   `The import stopped` banner, and `watch-store` gains exactly the second account. Delete that
+   Watch through its confirmation UI afterward. Record only pass/fail values, per
+   [Evidence](#evidence).
 
 Focused tests own an import a failed request stops early, other answers that leave an account
 unconfirmed such as `data.user: null`, and errors-only answers on any other path or beside a `data`
