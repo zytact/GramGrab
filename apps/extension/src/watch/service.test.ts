@@ -437,6 +437,20 @@ describe('moving Watches to another install', () => {
     });
     expect(requested).toEqual(['4004', '5005', '6006']);
   });
+
+  it.each([
+    ['an error outside the user field', { errors: [{ message: 'x', path: ['viewer'] }] }],
+    ['user errors beside unreadable data', { data: { wrong: true }, errors: [{ path: ['user'] }] }],
+  ])('stops as a format change on %s', async (_, body) => {
+    answerProfiles({ '4004': { body }, '5005': 'instagram' });
+
+    const imported = await importFile(['4004', '5005'].map(accountId => definition({ accountId })));
+
+    expect(imported.result).toMatchObject({
+      added: [],
+      stopped: { code: 'IG_RESPONSE_SHAPE_UNKNOWN', remaining: 2 },
+    });
+  });
 });
 
 describe('Watch storage', () => {

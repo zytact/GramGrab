@@ -143,8 +143,8 @@ cannot be trusted is `WATCH_CHECK_INCOMPLETE` with a `reason` from a closed list
 `foreign-owner`, `future-timestamp`, `inexact-identity`, `inexact-sidecar`, `inconsistent-page` or
 `repeated-traversal`. A GraphQL error that only nulls a Post field the check never reads, such as a
 location's picture, does not count. A body that is not JSON is `not-json` for Posts, Avatar and username
-confirmation alike. A username confirmation answer that carries only GraphQL errors, as Instagram
-sends for some unavailable accounts, is `WATCH_USERNAME_UNCONFIRMED`, so a Watches import leaves that
+confirmation alike. A username confirmation answer with no `data` and only errors on its `user`
+field, as Instagram sends for some unavailable accounts, is `WATCH_USERNAME_UNCONFIRMED`, so a Watches import leaves that
 account out and continues. Stories, Instants and Avatar still record `IG_RESPONSE_SHAPE_UNKNOWN` for their
 own untrusted answers. Outside a check, a body that is not JSON is `SOURCE_SERVER_FAILED`.
 `WATCH_CHECK_INCOMPLETE` now gets the same single early retry an hour later that

@@ -89,7 +89,10 @@ const ProfileResponse = Schema.Union(
     data: Schema.Struct({ user: Schema.NullOr(ProfileUser) }),
     errors: Schema.optional(Schema.Array(Schema.Unknown)),
   }),
-  Schema.Struct({ errors: Schema.NonEmptyArray(Schema.Unknown) })
+  Schema.Struct({
+    data: Schema.optional(Schema.Never),
+    errors: Schema.NonEmptyArray(Schema.Struct({ path: Schema.Tuple(Schema.Literal('user')) })),
+  })
 );
 const decodeProfileResponse = Schema.decodeUnknown(ProfileResponse);
 
@@ -183,7 +186,7 @@ function confirmedProfile(
   response: Schema.Schema.Type<typeof ProfileResponse>,
   targetId: string
 ): Profile | undefined {
-  if (!('data' in response)) return undefined;
+  if (!response.data) return undefined;
   const user = response.data.user;
   if (!user || (response.errors?.length ?? 0) > 0 || !isAccount(user, targetId)) return undefined;
   return {
