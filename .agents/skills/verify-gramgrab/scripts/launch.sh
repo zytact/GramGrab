@@ -6,10 +6,11 @@
 # The profile persists across runs at .local/verify-profile/ so a hand-made
 # Instagram and WhatsApp Web sign-in survives. Only the run state under
 # .local/verify/ is throwaway. On Windows, from WSL or Git Bash, the browser is
-# Windows Helium instead; ../windows.md covers that path.
+# Windows Chrome for Testing instead; ../windows.md covers that path.
 #
-#   GRAMGRAB_BROWSER   browser binary or name (default: helium, chromium, Chrome
-#                      for Testing in ~/.cache/gramgrab-verify-browser)
+#   GRAMGRAB_BROWSER   browser binary or name (default: chromium, then Chrome for
+#                      Testing in ~/.cache/gramgrab-verify-browser; on Windows,
+#                      Chrome for Testing, downloaded on first use)
 #   GRAMGRAB_PROFILE   use a different profile directory, e.g. a second account
 #   GRAMGRAB_HEADLESS  1 or 0 (default: 1 on Windows or without a display)
 set -euo pipefail
@@ -48,11 +49,11 @@ free_port() {
 
 browser=""
 if [ "$platform" != linux ]; then
-  [ -x "$win_helium" ] || { echo "No Windows Helium at $win_helium. Set GRAMGRAB_BROWSER to its chrome.exe." >&2; exit 2; }
-  browser="$win_helium"
+  browser="$(win_find_browser)"
+  [ -x "$browser" ] || { echo "No Chrome for Testing at ${browser:-$win_browser_dir}. Set GRAMGRAB_BROWSER to a chrome.exe." >&2; exit 2; }
 else
   downloaded="$(ls -d "$HOME"/.cache/gramgrab-verify-browser/chrome/linux-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -n 1 || true)"
-  for candidate in "${GRAMGRAB_BROWSER:-}" helium chromium "$downloaded" google-chrome google-chrome-stable; do
+  for candidate in "${GRAMGRAB_BROWSER:-}" chromium "$downloaded" google-chrome google-chrome-stable; do
     [ -n "$candidate" ] || continue
     if [ -x "$candidate" ]; then browser="$candidate"; break; fi
     if resolved="$(command -v "$candidate" 2>/dev/null)"; then browser="$resolved"; break; fi
@@ -69,20 +70,20 @@ else
   fi
 
   # Google Chrome 137+ ignores --load-extension unless enterprise policy allows it.
-  # Helium, Chromium and Chrome for Testing still honour it. Say so before burning
+  # Chromium and Chrome for Testing still honour it. Say so before burning
   # a minute on a launch that cannot work.
   case "$("$browser" --version 2>/dev/null)" in
     "Google Chrome for Testing"*) ;;
     "Google Chrome"*)
       echo "Google Chrome ignores --load-extension since 137, so the extension will not load." >&2
-      echo "Use Helium, Chromium or Chrome for Testing: GRAMGRAB_BROWSER=helium $0" >&2
+      echo "Use Chromium or Chrome for Testing: GRAMGRAB_BROWSER=chromium $0" >&2
       exit 2
       ;;
   esac
 fi
 
 # On Windows a window would take focus from whatever the person is doing, so
-# Helium runs headless unless someone asks for a window.
+# the browser runs headless unless someone asks for a window.
 headless="${GRAMGRAB_HEADLESS:-}"
 if [ -z "$headless" ]; then
   if [ "$platform" != linux ] || [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then headless=1; else headless=0; fi
@@ -98,28 +99,23 @@ chmod 700 "$session_dir"
 if [ "$platform" != linux ]; then
   profile="${GRAMGRAB_PROFILE:-$win_dir/profile}"
   downloads="$win_dir/downloads"
-  # Only a profile under gramgrab-verify counts as a verification profile, here
-  # and in signin.sh, so the person's own Helium profile can never be one.
+  # Only a profile under gramgrab-verify counts as a verification profile, so
+  # the person's own browser profile can never be one.
   root="$(win_path "$win_root")\\" named="$(win_path "$profile")"
   root_key="${root,,}" named_key="${named,,}"
   case "${named_key#"$root_key"}" in
-    "$named_key" | *..* | seed | seed\\* | host | host\\*)
-      echo "GRAMGRAB_PROFILE must be a profile directory under $root other than seed or host." >&2
+    "$named_key" | *..* | seed | seed\\* | host | host\\* | browser | browser\\*)
+      echo "GRAMGRAB_PROFILE must be a profile directory under $root other than seed, host or browser." >&2
       exit 2
       ;;
   esac
-  # A new checkout starts from the sign-ins signin.sh last copied, so only the
-  # first checkout on a machine has to close the person's Helium.
+  # A new checkout starts from the sign-ins the last signin.sh saved, so only the
+  # first checkout on a machine needs a person to sign in.
   if [ ! -f "$profile/Local State" ] && [ -z "${GRAMGRAB_PROFILE:-}" ] && [ -f "$win_seed/Local State" ]; then
     win_copy_signins "$win_seed" "$profile"
   fi
-  [ -f "$profile/Local State" ] || {
-    echo "No verification profile at $profile." >&2
-    echo "Ask the person to close Helium. Once they confirm, run scripts/signin.sh yourself." >&2
-    exit 2
-  }
   if [ -n "$(win_profile_pids "$(win_path "$profile")")" ]; then
-    echo "Profile $profile is in use by another Helium." >&2
+    echo "Profile $profile is in use by another browser." >&2
     echo "Run scripts/cleanup.sh, or wait for that run to end." >&2
     exit 2
   fi
@@ -193,14 +189,14 @@ fi
 
 browser_env=(GRAMGRAB_IPC_PATH="$ipc_path")
 if [ "$platform" != linux ]; then
-  # Windows Helium cannot load an extension or profile from the WSL filesystem,
+  # A Windows browser cannot load an extension or profile from the WSL filesystem,
   # so the build is copied next to the profile.
   rm -rf "$win_dir/ext"
   cp -r "$ext_dir" "$win_dir/ext"
   win_register_host
   # The host batch file reads GRAMGRAB_VERIFY_HOST to tell a verify browser from
   # the person's own and to find this session's launcher. From WSL, WSLENV
-  # carries the variables through Helium, and Helium picks its own CDP port and
+  # carries the variables through the browser, which picks its own CDP port and
   # prints it, since WSL cannot test which Windows ports are free.
   browser_env+=(GRAMGRAB_VERIFY_HOST="$win_launcher")
   if [ "$platform" = wsl ]; then
@@ -235,7 +231,7 @@ port="$debug_port"
 relay_pid=""
 if [ "$platform" = wsl ]; then
   # WSL cannot reach Windows 127.0.0.1 without mirrored networking, so a relay
-  # forwards a local port to the one Helium printed.
+  # forwards a local port to the one the browser printed.
   windows_port=""
   for _ in $(seq 1 60); do
     windows_port="$(sed -n 's#^DevTools listening on ws://127.0.0.1:\([0-9]*\)/.*#\1#p' "$session_dir/browser.log" 2>/dev/null || true)"
@@ -248,8 +244,8 @@ if [ "$platform" = wsl ]; then
     relay_pid=$!
   fi
 elif [ "$platform" = native ]; then
-  # Git Bash's $! names a launcher that exits once Helium starts, so record the
-  # Windows PID of the Helium that holds this profile.
+  # Git Bash's $! can name a launcher rather than the browser, so record the
+  # Windows PID of the browser that holds this profile.
   pid=""
   for _ in $(seq 1 60); do
     pid="$(win_profile_pids "$(win_path "$profile")" | head -n 1)"

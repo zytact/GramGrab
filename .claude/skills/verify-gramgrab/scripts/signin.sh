@@ -1,43 +1,25 @@
 #!/usr/bin/env bash
 # Open the verification profile with Instagram and WhatsApp Web loaded so a
-# person can sign in once. The sign-ins persist in .local/verify-profile/ and
-# every later launch.sh reuses them.
+# person can sign in once. The sign-ins persist in the profile, and every later
+# launch.sh reuses them.
 #
 # Sign in, then run scripts/cleanup.sh. Do not pass --reset-profile afterwards.
 #
-# On Windows, from WSL or Git Bash, this copies the sign-ins from the person's
-# own Helium instead, which needs that Helium closed. ../windows.md explains why.
+# On Windows, from WSL or Git Bash, the profile lives under %LOCALAPPDATA% and
+# cleanup.sh also saves its sign-ins as the seed a new checkout starts from.
+# ../windows.md explains.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
 cd "$repo"
 
-if [ -n "${WSL_DISTRO_NAME:-}" ] || [ "${OS:-}" = Windows_NT ]; then
-  # shellcheck source=windows.sh
-  . "$here/windows.sh"
-  if [ -f "$repo/.local/verify/session.env" ]; then
-    echo "A verification session is running. Run scripts/cleanup.sh first." >&2
-    exit 2
-  fi
-  # Helium locks its cookie file while it runs, so the copy needs it closed.
-  # Verification browsers in other checkouts use their own profiles and can stay.
-  if [ -n "$(win_daily_helium_pids)" ]; then
-    echo "Helium is running. Ask the person to close every Helium window, then run this again yourself." >&2
-    exit 2
-  fi
-  # The seed is what launch.sh copies into a checkout that has no profile yet.
-  win_copy_signins "$win_daily_profile" "$win_seed"
-  echo "Helium can be reopened now."
-  win_copy_signins "$win_seed" "$win_dir/profile"
-  echo "Copied the Helium sign-ins to $win_dir/profile and $win_seed."
-  exit 0
-fi
-
 # Signing in is a human step, so it always needs a visible window.
 GRAMGRAB_HEADLESS=0 "$here/launch.sh" >/dev/null
 # shellcheck disable=SC1091
 . "$repo/.local/verify/session.env"
+# cleanup.sh reads this to save the sign-ins as the Windows seed.
+touch "$repo/.local/verify/signin"
 
 node "$here/drive.mjs" open "https://www.instagram.com/accounts/login/" >/dev/null
 node "$here/drive.mjs" open "https://web.whatsapp.com/" >/dev/null

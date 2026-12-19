@@ -20,8 +20,8 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] || [ "${OS:-}" = Windows_NT ]; then
 fi
 session_dir="$repo/.local/verify"
 
-# Git Bash has no handle on the Helium it started, so it asks Windows whether a
-# Helium still holds this session's profile.
+# Git Bash has no handle on the browser it started, so it asks Windows whether a
+# browser still holds this session's profile.
 browser_alive() {
   if [ "$platform" = native ]; then
     [ -n "$(win_profile_pids "$(win_path "$GRAMGRAB_VERIFY_PROFILE")")" ]
@@ -54,7 +54,7 @@ if [ -f "$session_dir/session.env" ]; then
     wait_for_exit 15
   fi
 
-  # A signal from WSL or Git Bash does not reach Windows Helium, so stop the
+  # A signal from WSL or Git Bash does not reach a Windows browser, so stop the
   # Windows process that holds this profile instead.
   if [ "$platform" != linux ] && browser_alive; then
     echo "Browser did not close in 15s; stopping it. A very recent sign-in may be lost." >&2
@@ -77,12 +77,19 @@ else
   echo "No session to stop."
 fi
 
+signed_in=no
+[ -f "$session_dir/signin" ] && signed_in=yes
 rm -rf "$session_dir"
 default_profile="$repo/.local/verify-profile"
 if [ "$platform" != linux ]; then
   win_unregister_host
   rm -rf "$win_dir/downloads"
   default_profile="$win_dir/profile"
+  # The browser has exited and flushed its cookies, so the copy is complete.
+  if [ "$signed_in" = yes ]; then
+    win_copy_signins "$GRAMGRAB_VERIFY_PROFILE" "$win_seed"
+    echo "Saved the sign-ins to $win_seed for new checkouts."
+  fi
 fi
 
 if [ "$reset_profile" = yes ]; then

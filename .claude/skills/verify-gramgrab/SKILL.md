@@ -29,12 +29,12 @@ needs that setup.
 
 | Machine | One-time setup | What `launch.sh` starts |
 | --- | --- | --- |
-| Linux desktop | Helium or Chromium on `PATH` | That browser, headed |
+| Linux desktop | Chromium on `PATH`, or Chrome for Testing | That browser, headed |
 | No display (SSH, CI) | Either of the above | The same browser, headless, with the gaps in [Browser choice](#browser-choice) |
-| Windows, from Git Bash or WSL | Helium installed on Windows | Windows Helium, headless, on its own profile |
+| Windows, from Git Bash or WSL | None. The first launch downloads Chrome for Testing | Windows Chrome for Testing, headless, on its own profile |
 
-On Windows every script here drives Windows Helium, with the same commands and
-session variables. Run them in Git Bash, or in WSL. From PowerShell, call Git
+On Windows every script here drives Windows Chrome for Testing, with the same
+commands and session variables. Run them in Git Bash, or in WSL. From PowerShell, call Git
 Bash by path, since `bash` on `PATH` can be WSL's:
 `& "C:\Program Files\Git\bin\bash.exe" -lc '<command>'`. Read
 [windows.md](windows.md) when a Windows launch, sign-in, or cleanup fails, or a
@@ -131,11 +131,12 @@ That exports `GRAMGRAB_CDP_PORT`, `GRAMGRAB_EXT_ID`, `GRAMGRAB_IPC_PATH`,
 
 ### Browser choice
 
-`launch.sh` resolves `GRAMGRAB_BROWSER` first, then `helium`, `chromium`, and
-the newest Chrome for Testing under `~/.cache/gramgrab-verify-browser/`.
+`launch.sh` resolves `GRAMGRAB_BROWSER` first, then `chromium`, and the newest
+Chrome for Testing under `~/.cache/gramgrab-verify-browser/`. On Windows it uses
+`GRAMGRAB_BROWSER` or Chrome for Testing, as [windows.md](windows.md) says.
 **Google Chrome 137 and newer ignore `--load-extension`**, so the script refuses
-to start it and tells you to pick another binary. Helium, Chromium and Chrome
-for Testing honour the switch.
+to start it and tells you to pick another binary. Chromium and Chrome for
+Testing honour the switch. Never point it at a daily browser.
 
 ```bash
 GRAMGRAB_BROWSER=chromium .agents/skills/verify-gramgrab/scripts/launch.sh
@@ -161,8 +162,7 @@ to the `/run/user/$UID/.mutter-Xwaylandauth.*` file with `GRAMGRAB_HEADLESS=0`;
 `GRAMGRAB_HEADLESS=1` forces `--headless` in a 1280x900 window, and it is the
 default without a display. Headless loads the extension, starts the native
 host, captures screenshots, and runs every export mode, Frame included. Human
-checkpoints need a window. `signin.sh` always launches headed, except on
-Windows, where it copies sign-ins and opens no browser.
+checkpoints need a window. `signin.sh` always launches headed.
 
 The runner's minimized window reports `document.visibilityState` `hidden`,
 headed or headless, and Chromium never loads a `<video>` in a hidden page that
@@ -208,8 +208,8 @@ The copy carries that profile's extension storage, Watches and request ledger
 included, so read the state you inherited before treating it as this run's.
 
 On Windows the profile lives under `%LOCALAPPDATA%`, one per checkout, and a
-new worktree's first `launch.sh` seeds it from the last `signin.sh`. Skip the
-copy above. [windows.md](windows.md) has the details.
+new worktree's first `launch.sh` seeds it from the sign-ins the last `signin.sh`
+saved. Skip the copy above. [windows.md](windows.md) has the details.
 
 ## Doctor
 
