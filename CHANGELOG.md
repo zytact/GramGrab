@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.7](https://github.com/zytact/GramGrab/compare/v4.11.6...v4.11.7) (2026-12-19)
+
+
+### Bug Fixes
+
+* **watch:** name accounts an import left out by username, not ID ([#482](https://github.com/zytact/GramGrab/issues/482)) ([a34625d](https://github.com/zytact/GramGrab/commit/a34625d850c1b4f5a0e0f2bd4e54705b3fd9590c))
+
 ## [4.11.6](https://github.com/zytact/GramGrab/compare/v4.11.5...v4.11.6) (2026-12-19)
 
 
