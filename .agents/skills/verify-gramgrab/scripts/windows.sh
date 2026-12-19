@@ -1,5 +1,5 @@
-# Windows Chrome for Testing support for launch.sh, cleanup.sh and signin.sh,
-# from WSL or from Git Bash on Windows. Sourced, never run, after the caller sets $repo and
+# Windows Chrome for Testing support for launch.sh and cleanup.sh, from WSL or
+# from Git Bash on Windows. Sourced, never run, after the caller sets $repo and
 # platform=linux. Sets $platform to wsl or native, and in Git Bash rewrites
 # $repo to its C:/ form. ../windows.md explains the design.
 #
@@ -72,7 +72,8 @@ win_find_browser() {
 }
 
 # Copies only what carries the Instagram and WhatsApp Web sessions from profile
-# $1 to $2. signin.sh fills the seed this way and launch.sh copies it onward. The rest of a profile is gigabytes of cache and unrelated sites.
+# $1 to $2. cleanup.sh fills the seed this way after signin.sh, and launch.sh
+# copies it onward. The rest of a profile is gigabytes of cache and unrelated sites.
 # The copy lands under a temporary name and moves into place once complete, so
 # an interrupted copy never leaves a profile that launch.sh would accept.
 win_copy_signins() {

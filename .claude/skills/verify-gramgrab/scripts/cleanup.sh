@@ -56,7 +56,9 @@ if [ -f "$session_dir/session.env" ]; then
 
   # A signal from WSL or Git Bash does not reach a Windows browser, so stop the
   # Windows process that holds this profile instead.
+  forced=no
   if [ "$platform" != linux ] && browser_alive; then
+    forced=yes
     echo "Browser did not close in 15s; stopping it. A very recent sign-in may be lost." >&2
     for windows_pid in $(win_profile_pids "$(win_path "$GRAMGRAB_VERIFY_PROFILE")"); do
       win taskkill.exe /PID "$windows_pid" /T /F >/dev/null 2>&1 || true
@@ -64,6 +66,7 @@ if [ -f "$session_dir/session.env" ]; then
   fi
 
   if [ "$platform" != native ] && browser_alive; then
+    forced=yes
     kill "$GRAMGRAB_VERIFY_PID" 2>/dev/null || true
     wait_for_exit 30
     if browser_alive; then
@@ -77,15 +80,15 @@ else
   echo "No session to stop."
 fi
 
+# A stopped browser never flushed its cookies, so its profile must not seed.
 signed_in=no
-[ -f "$session_dir/signin" ] && signed_in=yes
+[ -f "$session_dir/signin" ] && [ "${forced:-no}" = no ] && signed_in=yes
 rm -rf "$session_dir"
 default_profile="$repo/.local/verify-profile"
 if [ "$platform" != linux ]; then
   win_unregister_host
   rm -rf "$win_dir/downloads"
   default_profile="$win_dir/profile"
-  # The browser has exited and flushed its cookies, so the copy is complete.
   # Only the checkout's own profile seeds, never a GRAMGRAB_PROFILE account.
   if [ "$signed_in" = yes ] && [ "$reset_profile" = no ] && [ "$GRAMGRAB_VERIFY_PROFILE" = "$win_dir/profile" ]; then
     win_copy_signins "$GRAMGRAB_VERIFY_PROFILE" "$win_seed"
