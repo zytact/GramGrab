@@ -75,22 +75,25 @@ const viewerBlock = (page: string) => {
   return marker < 0 ? undefined : objectAt(page, marker + VIEWER_MARKER.length);
 };
 
-const ProfileResponse = Schema.Struct({
-  data: Schema.Struct({
-    user: Schema.NullOr(
-      Schema.Struct({
-        id: Schema.optional(WireAccountId),
-        pk: Schema.optional(WireAccountId),
-        username: InstagramUsername,
-        profile_pic_url: Schema.optional(Schema.NullOr(Schema.String)),
-        hd_profile_pic_url_info: Schema.optional(
-          Schema.NullOr(Schema.Struct({ url: Schema.String }))
-        ),
-      })
-    ),
-  }),
-  errors: Schema.optional(Schema.Array(Schema.Unknown)),
+const ProfileUser = Schema.Struct({
+  id: Schema.optional(WireAccountId),
+  pk: Schema.optional(WireAccountId),
+  username: InstagramUsername,
+  profile_pic_url: Schema.optional(Schema.NullOr(Schema.String)),
+  hd_profile_pic_url_info: Schema.optional(Schema.NullOr(Schema.Struct({ url: Schema.String }))),
 });
+type ProfileUser = Schema.Schema.Type<typeof ProfileUser>;
+
+const ProfileResponse = Schema.Union(
+  Schema.Struct({
+    data: Schema.Struct({ user: Schema.NullOr(ProfileUser) }),
+    errors: Schema.optional(Schema.Array(Schema.Unknown)),
+  }),
+  Schema.Struct({
+    data: Schema.optional(Schema.Never),
+    errors: Schema.NonEmptyArray(Schema.Struct({ path: Schema.Tuple(Schema.Literal('user')) })),
+  })
+);
 const decodeProfileResponse = Schema.decodeUnknown(ProfileResponse);
 
 export async function cachedViewer(login: InstagramLogin): Promise<Account | undefined> {
@@ -172,8 +175,6 @@ export const recentViewer = Effect.gen(function* () {
   return yield* fetchViewer;
 });
 
-type ProfileUser = NonNullable<Schema.Schema.Type<typeof ProfileResponse>['data']['user']>;
-
 /** Whether every identity field the profile carries is `targetId`, and it carries at least one. */
 const isAccount = ({ id, pk }: ProfileUser, targetId: string) => {
   const ids = [id, pk].filter(value => value !== undefined);
@@ -185,6 +186,7 @@ function confirmedProfile(
   response: Schema.Schema.Type<typeof ProfileResponse>,
   targetId: string
 ): Profile | undefined {
+  if (!response.data) return undefined;
   const user = response.data.user;
   if (!user || (response.errors?.length ?? 0) > 0 || !isAccount(user, targetId)) return undefined;
   return {

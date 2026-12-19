@@ -52,6 +52,12 @@ live. Check this list before debugging an Instagram failure.
   and stops downloading once the page has named both, about the first 260 KB of 1.27 MB. Work the
   person starts reuses a viewer read from the last 5 minutes while the login still sends the same
   `sessionid` cookie (`recentViewer`). Unattended Watch work always reads the page again.
+- **`profileById` answers some unavailable accounts with errors and no `data`.** Observed in
+  December 2026: for an account ID it cannot serve, the query answers 200 with only
+  `errors: [{ "message": "A server error field_exception occured…", "path": ["user"] }]`, rather
+  than `data.user: null`. `confirmProfile` in `apps/extension/src/watch/identity.ts` reads that as
+  the account being unconfirmed, so a Watches import leaves it out and continues. Errors on any other
+  path, or beside a `data` it cannot read, are still a format change.
 - **The Stories query moved to Instagram Web's Story page query.** Since late October 2026, the
   `reelsMedia` `query_hash` request, GET or POST, answers the instagram.com home page as HTML
   ([#357](https://github.com/zytact/GramGrab/issues/357)). GramGrab sends

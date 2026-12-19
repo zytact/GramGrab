@@ -389,7 +389,7 @@ CLI verb.
 
 Import spends at most one viewer request and one profile request per account it adds.
 An account already watched costs none, so steps 1 to 3 are safe on a shared
-account. Step 4 adds a Watch and needs the same authorization as Check now.
+account. Steps 4 and 6 add a Watch and need the same authorization as Check now.
 
 1. Open `options.html` and click the `Export or import Watches` sidebar link. The feed
    shows `Export and import` with an `Export N Watches` button, where N is the
@@ -417,8 +417,22 @@ account. Step 4 adds a Watch and needs the same authorization as Check now.
 5. Choose a second file while a preview with a ticked disclosure is showing.
    The new preview's disclosure must start unticked.
 
-Focused tests own an account Instagram does not confirm and an import a failed
-request stops early. Do not induce either on a real account.
+6. With authorization, an account Instagram cannot serve is left out without stopping the import.
+   It needs an account ID whose `profileById` query answers 200 with no `data` and only errors on
+   `path: ["user"]`, which Instagram sends for some unavailable accounts. No public account stays
+   that way, so take one from a real import that left it out. Keep it only in memory or in a file
+   under `.local/verify/`, which cleanup deletes, never in evidence or the repo. Write that file
+   with the unavailable ID first and then a public account the login does not watch, such as
+   `instagram` (`25025320`) on a profile without that Watch, both `enabled: false`. Tick the
+   disclosure and import. The page says `Added 1 Watch.` and `Instagram did not confirm 1 account,
+   so no Watch was added for it: account ID …`, with no `The import stopped` banner, and
+   `watch-store` gains exactly the second account. Delete that Watch through its confirmation UI
+   afterward. Record only pass/fail values, per [Evidence](#evidence).
+
+Focused tests own an import a failed request stops early, other answers that leave an account
+unconfirmed such as `data.user: null`, and errors-only answers on any other path or beside a `data`
+that does not decode, which still stop as a format change. Do not induce any of them on a real
+account.
 
 ## Built page and CLI
 
