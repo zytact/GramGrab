@@ -230,7 +230,7 @@ if (command === 'targets') {
   if (!match || !selector || !file) fail('Usage: drive.mjs upload <match> <selector> <file>');
   const { resolve } = await import('node:path');
   const { execFileSync } = await import('node:child_process');
-  // On WSL the browser is Windows Helium, which needs a Windows path.
+  // On WSL the browser runs on Windows, which needs a Windows path.
   const path = process.env.WSL_DISTRO_NAME
     ? execFileSync('wslpath', ['-w', resolve(file)], { encoding: 'utf8' }).trim()
     : resolve(file);

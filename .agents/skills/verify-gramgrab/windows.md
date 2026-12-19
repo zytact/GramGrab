@@ -1,8 +1,8 @@
 # Verifying on Windows
 
 On Windows, `launch.sh`, `signin.sh`, `cleanup.sh` and `drive.mjs` drive Windows
-Helium. That holds from two shells, and `scripts/windows.sh` holds what they
-share:
+Chrome for Testing. That holds from two shells, and `scripts/windows.sh` holds
+what they share:
 
 - **Git Bash on Windows.** The build, the native host, the CLI and
   `doctor.mjs` all run on Windows. The host listens on a named pipe,
@@ -23,12 +23,11 @@ PowerShell too once the session variables are set. Sourcing `session.env` in
 Git Bash is the simplest way to set them.
 
 Never connect to, drive, or read the `DevToolsActivePort` of the person's own
-Helium. Every run uses a separate profile, so it is a separate Helium process.
-On Windows `GRAMGRAB_PROFILE` must name a directory under
-`%LOCALAPPDATA%\gramgrab-verify\` other than `seed` and `host`, and `launch.sh`
-refuses any other. `signin.sh` treats every Helium outside that directory as the
-person's own, so the two rules agree. `launch.sh` never seeds a named profile
-and `signin.sh` only fills the checkout's own, so copy a profile into it first.
+browser. Every run starts its own Chrome for Testing on a separate profile. On
+Windows `GRAMGRAB_PROFILE` must name a directory under
+`%LOCALAPPDATA%\gramgrab-verify\` other than `seed`, `host` and `browser`, and
+`launch.sh` refuses any other. `launch.sh` never seeds a named profile, so copy
+a profile into it first.
 
 Each checkout gets its own directory, `%LOCALAPPDATA%\gramgrab-verify\<id>`,
 where `<id>` is the first 12 hex digits of the SHA-256 of the checkout's path:
@@ -42,11 +41,11 @@ The same checkout reached from WSL and from Git Bash gets two ids. The
 
 | What | Where |
 | --- | --- |
-| Browser | `%LOCALAPPDATA%\imput\Helium\Application\chrome.exe`, or `GRAMGRAB_BROWSER` |
+| Browser | `gramgrab-verify\browser`, the newest Chrome for Testing there, or `GRAMGRAB_BROWSER` |
 | Profile | `gramgrab-verify\<id>\profile`, kept across runs |
 | Extension | `gramgrab-verify\<id>\ext`, copied from `extension/chromium` on every launch |
 | Downloads | `gramgrab-verify\<id>\downloads`, removed by cleanup |
-| Sign-in seed | `gramgrab-verify\seed`, shared, written only by `signin.sh` |
+| Sign-in seed | `gramgrab-verify\seed`, shared, written only by cleanup after `signin.sh` |
 | Native host | `gramgrab-verify\host`, shared and identical for every checkout, plus one registry key |
 
 All of these sit under `%LOCALAPPDATA%`. `GRAMGRAB_VERIFY_PROFILE` and
@@ -57,45 +56,41 @@ checkout's profile, never the seed.
 A worktree deleted without its profile leaves its `<id>` directory behind. Read
 its `checkout` file, and remove the directory once that path is gone.
 
-From WSL the profile cannot live under `.local/`. Helium opened from
+The first `launch.sh` on a machine downloads Chrome for Testing into
+`gramgrab-verify\browser` with `vp dlx @puppeteer/browsers install chrome@stable --platform win64`.
+Delete that directory to pick up a newer stable build on the next launch.
+
+From WSL the profile cannot live under `.local/`. A Windows browser opened from
 `\\wsl.localhost` fails with `LockFileEx: Incorrect function` and
 `database is locked`, then exits. Git Bash keeps the same layout so both shells
 share the seed.
 
-## Sign-in is a copy
+## Signing in
 
-`signin.sh` copies the Instagram and WhatsApp Web sessions from the person's
-own Helium (`Default` profile) into the shared seed, then from the seed into
-this checkout's profile. It never opens a window to sign in. It copies
-`Local State`, `Preferences`, `Secure Preferences`, `Network` (cookies),
-`Local Storage`, `Session Storage`, and the Instagram and WhatsApp IndexedDB
-folders. That comes to about 100 MB of the profile's several gigabytes.
-
-Helium locks its cookie file while it runs, and no flag lifts that lock, so the
-copy needs every Helium window closed. When `launch.sh` reports no profile, or a
-run fails at Instagram authentication, ask the person to close Helium. Closing
-it is the only step they do. Once they confirm, run `signin.sh` yourself, and
-tell them they can reopen Helium as soon as it prints `Helium can be reopened
-now`. The copy lasts until Instagram expires that session.
+`signin.sh` works as it does on Linux. It opens this checkout's profile headed,
+with Instagram and WhatsApp Web loaded, so warn the person that a window is
+about to appear. They sign in and link WhatsApp Web, then you run `cleanup.sh`.
+Because `signin.sh` started that session on the checkout's own profile,
+cleanup then copies its sign-ins into the shared seed. A `GRAMGRAB_PROFILE`
+account or `--reset-profile` never touches the seed. It copies `Local State`, `Preferences`, `Secure Preferences`,
+`Network` (cookies), `Local Storage`, `Session Storage`, and the Instagram and
+WhatsApp IndexedDB folders, about 100 MB of the profile's several gigabytes.
 
 `launch.sh` in a checkout with no profile copies the seed into it, so only the
-first checkout on a machine asks the person to close Helium. No browser ever
-opens the seed, so it stays a clean snapshot. When Instagram expires the
-session, `signin.sh` refreshes the seed and the current checkout. Other
-checkouts keep their old copy until they run `signin.sh` or
+first checkout on a machine needs a person to sign in. No browser ever opens
+the seed, so it stays a clean snapshot. When Instagram expires the session, run
+`signin.sh` and `cleanup.sh` again in any checkout to refresh the seed and that
+checkout. Other checkouts keep their old copy until they do the same or run
 `cleanup.sh --reset-profile` and launch again.
 
-Verification browsers do not count as the person's Helium. `signin.sh` ignores
-any Helium whose command line names a path under `gramgrab-verify`, so another
-checkout's running session does not block a sign-in.
+The person's own browser is never involved, so nothing asks them to close it.
 
-The copy includes the person's own WhatsApp Web link, which
-`docs/whatsapp-live-verification.md` allows. Live capture is still a human
-checkpoint as described in `features/whatsapp-status.md`.
+The copy includes a linked WhatsApp Web, which
+`docs/whatsapp-live-verification.md` allows.
 
 ## Native messaging
 
-On Windows, Helium finds native hosts only through the registry, never in the
+On Windows, Chrome for Testing finds native hosts only through the registry, never in the
 profile. `launch.sh` sets
 `HKCU\Software\Chromium\NativeMessagingHosts\dev.zytact.gramgrab` to a manifest
 whose host is `gramgrab.bat`. That batch file names no checkout. It runs
@@ -106,27 +101,28 @@ When `GRAMGRAB_VERIFY_DISTRO` is set it runs the launcher through
 `apps/native-host/bin/gramgrab-native-host.mjs`, so each browser reaches its own
 checkout's host and endpoint.
 
-`launch.sh` sets those variables, and `GRAMGRAB_IPC_PATH`, on Helium's
+`launch.sh` sets those variables, and `GRAMGRAB_IPC_PATH`, on the browser's
 environment. From WSL they travel through `WSLENV`. Plain names work there,
 while the `/u` flag silently drops the variable. The key is per user, so the
-person's own Helium sees it too, and their installed GramGrab connects to it.
-That browser has no `GRAMGRAB_VERIFY_HOST`, and the batch file turns it away.
+person's own Chromium browsers see it too, and an installed GramGrab connects to
+it. Those browsers have no `GRAMGRAB_VERIFY_HOST`, and the batch file turns them
+away.
 
 Every launch writes the same batch file, manifest and key, rewriting a file only
 when its bytes differ. Cleanup removes the key only when no other checkout that
 still exists has a `.local/verify/native-host` or `native-host.cmd` launcher,
 since launch writes that launcher before the key.
 
-Helium reads the `Chromium` key before `Google\Chrome`. While any session runs,
+Chrome for Testing reads the `Chromium` key before `Google\Chrome`. While any session runs,
 it therefore hides a real Windows install of the GramGrab host, which
 `docs/cli-setup.md` registers under `Google\Chrome`.
 
 ## CDP
 
-From Git Bash, `launch.sh` picks a free port and Helium listens on it, as on
+From Git Bash, `launch.sh` picks a free port and the browser listens on it, as on
 Linux.
 
-WSL in NAT mode cannot reach Windows `127.0.0.1`. From WSL, Helium picks its
+WSL in NAT mode cannot reach Windows `127.0.0.1`. From WSL, the browser picks its
 own debugging port and prints it to `browser.log`. `launch.sh` then starts
 `scripts/cdp-relay.mjs`, which forwards a local port through one `powershell.exe`
 per connection, and records that local port as `GRAMGRAB_CDP_PORT`. Each
@@ -134,10 +130,10 @@ per connection, and records that local port as `GRAMGRAB_CDP_PORT`. Each
 
 ## Processes
 
-From Git Bash, `$!` names a launcher that exits once Helium starts.
-`launch.sh` records the Windows PID of the Helium holding this profile as
+From Git Bash, `$!` can name a launcher rather than the browser.
+`launch.sh` records the Windows PID of the browser holding this profile as
 `GRAMGRAB_VERIFY_PID` for `doctor.mjs`. Cleanup does not trust that PID. It
-asks Windows which Helium holds the profile. From WSL the PID is the interop
+asks Windows which browser holds the profile. From WSL the PID is the interop
 process.
 
 `session.env` records the shell that launched the session as
@@ -146,18 +142,18 @@ shell, so cleanup and `doctor.mjs` run from the other one refuse and name it.
 
 ## Windows and focus
 
-The browser runs headless by default on Windows, because a Helium window takes
+The browser runs headless by default on Windows, because a browser window takes
 focus from whatever the person is doing. Headless covers everything except human
 checkpoints. For those, tell the person a window is about to open, then launch
 with `GRAMGRAB_HEADLESS=0`.
 
 ## When something fails
 
-- `Profile ... is in use by another Helium`: an earlier run in this checkout is
+- `Profile ... is in use by another browser`: an earlier run in this checkout is
   still up. Run `cleanup.sh`, and if its browser was wedged, cleanup stops it
   with `taskkill`. That only matches browsers on this checkout's profile.
-- `Helium is running` from `signin.sh`: the person's own Helium is open. Ask
-  them to close it. Do not stop it yourself.
+- A run fails at Instagram authentication: the profile has no live session.
+  Run `signin.sh`, have the person sign in, then run `cleanup.sh`.
 - No native host endpoint: check the registry key with
   `reg.exe query 'HKCU\Software\Chromium\NativeMessagingHosts\dev.zytact.gramgrab'`,
   from `/mnt/c` on WSL, and confirm the launcher exists:

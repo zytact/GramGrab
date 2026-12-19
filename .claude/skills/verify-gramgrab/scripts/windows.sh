@@ -1,4 +1,4 @@
-# Windows Helium support for launch.sh, cleanup.sh and signin.sh, from WSL or
+# Windows Chrome for Testing support for launch.sh and cleanup.sh, from WSL or
 # from Git Bash on Windows. Sourced, never run, after the caller sets $repo and
 # platform=linux. Sets $platform to wsl or native, and in Git Bash rewrites
 # $repo to its C:/ form. ../windows.md explains the design.
@@ -29,22 +29,20 @@ else
 fi
 
 win_root="$local_app_data/gramgrab-verify"
-# wslpath -w needs the directory to exist, and a missing root would make every
-# Helium look like a verification browser.
+# wslpath -w needs the directory to exist.
 mkdir -p "$win_root"
 # Each checkout gets its own profile, extension copy and downloads, so sessions
 # in different worktrees never share browser state.
 win_id="$(printf '%s\n' "$checkout_key" | sha256sum | cut -c1-12)"
 win_dir="$win_root/$win_id"
 win_seed="$win_root/seed"
-win_helium="${GRAMGRAB_BROWSER:-$local_app_data/imput/Helium/Application/chrome.exe}"
-win_daily_profile="$local_app_data/imput/Helium/User Data"
+win_browser_dir="$win_root/browser"
 win_host_key='HKCU\Software\Chromium\NativeMessagingHosts\dev.zytact.gramgrab'
 # What the shared batch file runs for this checkout's session.
 win_launcher="$repo/.local/verify/native-host"
 [ "$platform" = native ] && win_launcher="$win_launcher.cmd"
 
-# Prints the IDs of Helium browser processes for which the PowerShell condition
+# Prints the IDs of browser processes for which the PowerShell condition
 # $1 holds, with $c bound to the process command line and $a to the text $2.
 # $2 travels as an environment variable, so no quote in a path can break the
 # command. An exiting process has no command line, so $c falls back to "".
@@ -60,13 +58,22 @@ win_browser_pids() {
 # a profile never matches another whose name only starts the same way.
 win_profile_pids() { win_browser_pids "\$c -match ([regex]::Escape(\$a) + '(\"|\\s|\$)')" "$1"; }
 
-# The person's own Helium, which is every Helium not on a verification profile.
-win_daily_helium_pids() {
-  win_browser_pids "\$c.IndexOf(\$a, [StringComparison]::OrdinalIgnoreCase) -lt 0" "$(win_path "$win_root")\\"
+# The newest Chrome for Testing under $win_browser_dir, or nothing.
+win_newest_browser() {
+  ls -d "$win_browser_dir"/chrome/win64-*/chrome-win64/chrome.exe 2>/dev/null | sort -V | tail -n 1 || true
+}
+
+# GRAMGRAB_BROWSER, else the newest Chrome for Testing, downloaded on first use.
+win_find_browser() {
+  [ -n "${GRAMGRAB_BROWSER:-}" ] && { printf '%s\n' "$GRAMGRAB_BROWSER"; return; }
+  [ -n "$(win_newest_browser)" ] ||
+    vp dlx @puppeteer/browsers install chrome@stable --platform win64 --path "$win_browser_dir" >&2
+  win_newest_browser
 }
 
 # Copies only what carries the Instagram and WhatsApp Web sessions from profile
-# $1 to $2. The rest of a profile is gigabytes of cache and unrelated sites.
+# $1 to $2. cleanup.sh fills the seed this way after signin.sh, and launch.sh
+# copies it onward. The rest of a profile is gigabytes of cache and unrelated sites.
 # The copy lands under a temporary name and moves into place once complete, so
 # an interrupted copy never leaves a profile that launch.sh would accept.
 win_copy_signins() {
@@ -98,10 +105,10 @@ win_write_if_changed() {
 }
 
 # Registers this session's native host. The registry key is per user, not per
-# profile, so every Helium sees the same batch file. It serves only a browser
-# launched with GRAMGRAB_VERIFY_HOST, and runs that session's $win_launcher,
-# through wsl.exe when GRAMGRAB_VERIFY_DISTRO names a distro. The person's own
-# Helium has neither variable and is turned away.
+# profile, so every Chromium browser that reads it sees the same batch file. It
+# serves only a browser launched with GRAMGRAB_VERIFY_HOST, and runs that
+# session's $win_launcher, through wsl.exe when GRAMGRAB_VERIFY_DISTRO names a
+# distro. The person's own browsers have neither variable and are turned away.
 #
 # The checkout file and the launcher go down before the key, and cleanup.sh
 # removes the launcher before win_unregister_host. win_sessions_remain relies on both.
