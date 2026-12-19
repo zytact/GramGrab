@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.6](https://github.com/zytact/GramGrab/compare/v4.11.5...v4.11.6) (2026-12-19)
+
+
+### Bug Fixes
+
+* **watch:** stop one unavailable account from blocking a Watches import ([#480](https://github.com/zytact/GramGrab/issues/480)) ([ee4b917](https://github.com/zytact/GramGrab/commit/ee4b9174d132f4b9000b16501213673fb6e57ac0))
+
 ## [4.11.5](https://github.com/zytact/GramGrab/compare/v4.11.4...v4.11.5) (2026-12-15)
 
 
