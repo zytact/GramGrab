@@ -7,6 +7,7 @@ runs:
     - id: versions
       shell: bash
       run: |
+        echo "VP_HOME=$HOME/.vite-plus" >> "$GITHUB_ENV"
         {
           echo "vp=$(sed -n 's/^  vite-plus: //p' pnpm-workspace.yaml)"
           echo "pnpm=$(jq -r .packageManager package.json)"
@@ -14,14 +15,14 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
     - id: cache
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.vite-plus
           node_modules
           apps/*/node_modules
           packages/*/node_modules
-        key: deps-${{ runner.os }}-${{ runner.arch }}-vp${{ steps.versions.outputs.vp }}-node${{ steps.versions.outputs.node }}-${{ steps.versions.outputs.pnpm }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+        key: setup-${{ runner.os }}-${{ runner.arch }}-vp${{ steps.versions.outputs.vp }}-node${{ steps.versions.outputs.node }}-${{ steps.versions.outputs.pnpm }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
 
     - if: steps.cache.outputs.cache-hit == 'true'
       shell: bash
@@ -31,5 +32,17 @@ runs:
       uses: voidzero-dev/setup-vp@v1
       with:
         node-version-file: .node-version
-        run-install: |
-          args: ['--frozen-lockfile']
+        run-install: false
+
+    - shell: bash
+      run: vp install --frozen-lockfile
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.vite-plus
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+        key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -78,7 +78,7 @@ jobs:
   fallow-covered-by-check:
     name: fallow
     needs: check
-    if: ${{ failure() || cancelled() }}
+    if: ${{ !cancelled() && needs.check.result != 'success' }}
     runs-on: ubuntu-latest
     steps:
       - run: exit 1
@@ -86,7 +86,7 @@ jobs:
   build-chromium-covered-by-check:
     name: build (chromium)
     needs: check
-    if: ${{ failure() || cancelled() }}
+    if: ${{ !cancelled() && needs.check.result != 'success' }}
     runs-on: ubuntu-latest
     steps:
       - run: exit 1
@@ -94,7 +94,7 @@ jobs:
   build-firefox-covered-by-check:
     name: build (firefox)
     needs: check
-    if: ${{ failure() || cancelled() }}
+    if: ${{ !cancelled() && needs.check.result != 'success' }}
     runs-on: ubuntu-latest
     steps:
       - run: exit 1
