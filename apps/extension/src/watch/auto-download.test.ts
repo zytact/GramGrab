@@ -18,10 +18,11 @@ import {
   TARGET,
   avatarProfile,
   createWatchInstagram,
+  isHomePage,
   postsPage,
   restMedia,
 } from '../test/watch-instagram.ts';
-import { WatchStore } from './contracts.ts';
+import { WatchStore, type Watch } from './contracts.ts';
 
 const START = Date.UTC(2026, 9, 1, 12);
 const MINUTE = 60_000;
@@ -94,6 +95,44 @@ async function discover(actions: readonly WatchAction[] = ['download', 'collect'
   instagram.state.posts = { '': postsPage([post]) };
   instagram.state.media.C500 = restMedia(post);
   return check;
+}
+
+const collects = () => store().watches[0]!.discoveries.map(entry => entry.collect);
+
+async function seedPending(count: number, actions: readonly WatchAction[] = ['collect']) {
+  await discover(actions);
+  const watch = store().watches[0]!;
+  const now = Date.now();
+  const takenAt = Math.floor(now / 1000);
+  const discoveries = Array.from({ length: count }, (_, index) => ({
+    id: crypto.randomUUID(),
+    checkId: crypto.randomUUID(),
+    discoveredAt: now,
+    ref: {
+      _tag: 'Post' as const,
+      mediaId: String(600 + index),
+      shortcode: `C${600 + index}`,
+      mediaType: 'video' as const,
+      takenAt,
+    },
+    collect: { status: 'pending' as const },
+    ...(actions.includes('download')
+      ? { download: { children: [{ status: 'pending' as const }], dismissed: false } }
+      : {}),
+  }));
+  for (const { ref } of discoveries)
+    instagram.state.media[ref.shortcode] = restMedia({ id: ref.mediaId, takenAt });
+  harness.local.write('watch-store', { version: 2, watches: [{ ...watch, discoveries }] });
+  await harness.loadWorker();
+  return { watch, discoveries };
+}
+
+async function act(watch: Watch) {
+  const { runActions } = await import('./auto-download.ts');
+  let settled = false;
+  const work = runActions(watch.id, watch.viewerId).finally(() => (settled = true));
+  await until(() => settled);
+  await work;
 }
 
 const recover = (
@@ -401,5 +440,69 @@ describe('Watch auto-download and recovery', () => {
     expect(harness.local.read('download-history')).toMatchObject({
       entries: [{ mediaId: 'profile-avatar:instagram:PIC_B', mediaType: 'image' }],
     });
+  });
+
+  it('collects every pending entry in one write without an Instagram request', async () => {
+    const { watch, discoveries } = await seedPending(12);
+    const removed = { at: 1, removedAt: 2 };
+    const [first, ...pending] = discoveries;
+    harness.local.write('watch-store', {
+      version: 2,
+      watches: [{ ...watch, discoveries: [{ ...first, collect: removed }, ...pending] }],
+    });
+    vi.mocked(globalThis.fetch).mockClear();
+    harness.local.set.mockClear();
+    await act(watch);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(harness.local.set).toHaveBeenCalledTimes(1);
+    expect(collects()).toEqual([removed, ...pending.map(() => ({ at: expect.any(Number) }))]);
+  });
+
+  it('collects before downloads and still reads the page before each one', async () => {
+    const { watch } = await seedPending(2, ['collect', 'download']);
+    const steps: string[] = [];
+    harness.setFetch((url, init) => {
+      if (isHomePage(url))
+        steps.push(collects().every(collect => collect && 'at' in collect) ? 'page' : 'early page');
+      return instagram.handle(url, init);
+    });
+    const original = harness.browser.downloads.download.getMockImplementation()!;
+    harness.browser.downloads.download.mockImplementation(async options => {
+      steps.push('download');
+      return original(options);
+    });
+    await act(watch);
+    expect(steps).toEqual(['page', 'page', 'download', 'page', 'page', 'download']);
+  });
+
+  it.each([
+    ['disabled', (watch: Watch) => [{ ...watch, enabled: false }]],
+    ['deleted', () => []],
+    ['moved to another login', (watch: Watch) => [{ ...watch, viewerId: '3030' }]],
+  ])('does not collect for a Watch %s after its actions start', async (_change, next) => {
+    const { watch } = await seedPending(2);
+    const changed = { version: 2, watches: next(store().watches[0]!) };
+    const get = harness.local.get.getMockImplementation()!;
+    let reads = 0;
+    harness.local.get.mockImplementation(async keys => {
+      if (keys === 'watch-store' && ++reads === 2) harness.local.write('watch-store', changed);
+      return get(keys);
+    });
+    await act(watch);
+    expect(reads).toBe(2);
+    expect(harness.local.read('watch-store')).toEqual(changed);
+  });
+
+  it('records the failure on every entry when the collect write is refused', async () => {
+    const { watch } = await seedPending(3);
+    harness.local.set.mockRejectedValueOnce(new Error('write rejected'));
+    await act(watch);
+    const failed = {
+      status: 'failed',
+      at: expect.any(Number),
+      code: 'WATCH_STORE_FAILED',
+      dismissed: false,
+    };
+    expect(collects()).toEqual([failed, failed, failed]);
   });
 });
