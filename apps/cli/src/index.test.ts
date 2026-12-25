@@ -39,6 +39,9 @@ import { versionSkewHint } from './update.ts';
 import { createProgressPrinter, HELP, parseCliArguments, request } from './index.ts';
 import { WATCH_SUBCOMMANDS } from './watch.ts';
 
+const PROCESS_TIMEOUT_MS = 25_000;
+const SPAWNS_CLI = { timeout: 30_000 };
+
 interface NodeProcessResult {
   readonly code: number | null;
   readonly stdout: string;
@@ -50,7 +53,7 @@ function runNode(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<NodeProcessResult> {
   return new Promise((resolveResult, reject) => {
-    const child = spawn(process.execPath, arguments_, { env });
+    const child = spawn(process.execPath, arguments_, { env, timeout: PROCESS_TIMEOUT_MS });
     const stdout = child.stdout;
     const stderr = child.stderr;
     if (!stdout || !stderr) {
@@ -66,7 +69,6 @@ function runNode(
   });
 }
 
-const SPAWNS_CLI = { timeout: 30_000 };
 const SOURCE_LAUNCHER = resolve('apps/cli/bin/gramgrab.mjs');
 
 const temporaryDirectories: string[] = [];
@@ -78,6 +80,7 @@ beforeAll(async () => {
   const packed = await runNode([
     resolve('node_modules/vite-plus/bin/vp'),
     'pack',
+    '--no-clean',
     '--out-dir',
     directory,
   ]);
