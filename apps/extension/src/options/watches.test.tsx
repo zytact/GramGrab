@@ -22,6 +22,7 @@ import { processingBrowser, silentBrowser } from '../test/processing-browser.ts'
 import type { MessageResponse, WatchAvatarsResponse } from '../messaging/contracts.ts';
 import { WATCH_AVATAR_NOTE } from './copy.ts';
 import { UNDO_MS } from './inbox-export.tsx';
+import { ROW_CHUNK } from './inbox-rows.tsx';
 import { STORAGE_SETTLE_MS, Watches } from './watches.tsx';
 
 /** The sidebar's Inbox view, named with its count. */
@@ -86,6 +87,30 @@ function stubRowsInView() {
       disconnect() {}
     }
   );
+}
+
+function stubListEnd() {
+  const reports = new Map<Element, () => void>();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      private readonly targets = new Set<Element>();
+      constructor(private readonly report: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.targets.add(target);
+        reports.set(target, () =>
+          this.report(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver
+          )
+        );
+      }
+      disconnect() {
+        for (const target of this.targets) reports.delete(target);
+      }
+    }
+  );
+  return () => act(() => reports.get(screen.getByText(/^Show more/))?.());
 }
 
 async function addWatch(user: ReturnType<typeof userEvent.setup>) {
@@ -209,6 +234,96 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     }
   );
 
+  describe('with more entries than one chunk of rows', () => {
+    const TOTAL = ROW_CHUNK * 3;
+
+    async function openLongInbox() {
+      seedWatchWithProblemAndEntry(
+        Array.from({ length: TOTAL - 1 }, (_, index) => ({
+          id: crypto.randomUUID(),
+          checkId: CHECK_ID,
+          ref: {
+            _tag: 'Post',
+            mediaId: String(1000 + index),
+            shortcode: `C${1000 + index}`,
+            mediaType: 'image',
+            takenAt: 2,
+          },
+          discoveredAt: Date.now() - 120_000 - index,
+          collect: { at: Date.now() - 120_000 },
+        }))
+      );
+      const scrollToEnd = stubListEnd();
+      const user = userEvent.setup();
+      const { container } = render(<Watches />);
+      await user.click(await findSidebarButton(INBOX_TAB));
+      await screen.findByText('Select all');
+      const rows = () => [...container.querySelectorAll<HTMLElement>('.opt-entries > li')];
+      return { user, scrollToEnd, rows };
+    }
+
+    it('adds rows at the end of the list and starts over when the filter changes', async () => {
+      const { user, scrollToEnd, rows } = await openLongInbox();
+      expect(rows()).toHaveLength(ROW_CHUNK);
+      expect(rows()[0]?.getAttribute('aria-setsize')).toBe(String(TOTAL));
+      const first = rows()[0];
+      scrollToEnd();
+      expect(rows()).toHaveLength(ROW_CHUNK * 2);
+      expect(rows()[0]).toBe(first);
+      expect(rows().at(-1)?.getAttribute('aria-posinset')).toBe(String(ROW_CHUNK * 2));
+      await user.click(screen.getByText('Photos'));
+      expect(rows()).toHaveLength(ROW_CHUNK);
+    });
+
+    it('selects and removes entries whose rows are not shown yet', async () => {
+      const { user, rows } = await openLongInbox();
+      await user.click(screen.getByText('Select all'));
+      expect(rows()).toHaveLength(ROW_CHUNK);
+      expect(bar().textContent).toContain(`${TOTAL} selected`);
+      await user.click(within(bar()).getByText('Remove'));
+      await waitFor(() => expect(removeCommands()).toHaveLength(1));
+      expect(removeCommands()).toMatchObject([{ command: { entryIds: { length: TOTAL } } }]);
+    });
+
+    it('keeps the shown rows through a store refresh, a removal and Undo', async () => {
+      const { user, scrollToEnd, rows } = await openLongInbox();
+      scrollToEnd();
+      const last = rows().at(-1);
+      const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+      const [watch] = store.watches;
+      const newer = {
+        ...watch!.discoveries[1]!,
+        id: crypto.randomUUID(),
+        discoveredAt: Date.now(),
+      };
+      await harness.local.set({
+        'watch-store': {
+          ...store,
+          watches: [{ ...watch, discoveries: [newer, ...watch!.discoveries] }],
+        },
+      });
+      await waitFor(() => expect(rows()).toHaveLength(ROW_CHUNK * 2 + 1));
+      expect(rows().at(-1)).toBe(last);
+
+      await user.click(within(rows()[0]!).getByText('Remove'));
+      expect(rows()).toHaveLength(ROW_CHUNK * 2);
+      expect(rows().at(-1)).toBe(last);
+      await user.click(screen.getByText('Undo'));
+      await waitFor(() => expect(rows()).toHaveLength(ROW_CHUNK * 2 + 1));
+      expect(rows().at(-1)).toBe(last);
+    });
+
+    it('reaches every row from the keyboard when the observer never reports', async () => {
+      const { user, rows } = await openLongInbox();
+      act(() => screen.getByText(/^Show more/).focus());
+      await user.keyboard('{Enter}');
+      expect(document.activeElement?.closest('li')).toBe(rows()[ROW_CHUNK]);
+      act(() => screen.getByText(/^Show more/).focus());
+      await user.keyboard('{Enter}');
+      expect(rows()).toHaveLength(TOTAL);
+      expect(screen.queryByText(/^Show more/)).toBeNull();
+    });
+  });
   it('brings removed entries back with Undo', async () => {
     seedWatchWithProblemAndEntry();
     const user = withUndoClock();

@@ -72,13 +72,15 @@ export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin)
   return thumbnails;
 }
 
+export type InboxThumbnails = ReturnType<typeof useInboxThumbnails>;
+
 /** A row's recorded thumbnail, loaded once the row scrolls near the viewport. */
 export function InboxThumbnail({
   entry,
   thumbnails,
 }: {
   entry: DiscoverySummary;
-  thumbnails: ReturnType<typeof useInboxThumbnails>;
+  thumbnails: InboxThumbnails;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);

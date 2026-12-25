@@ -1549,6 +1549,12 @@ function usePageModel({ main, linked, linkedFailure, linkedState }: Lists) {
   const linkedSchedule = useWatchSchedule(linked, 'linked');
   const ownerOf = (watchId: string | undefined) =>
     watches.find(item => item.watch.watchId === watchId);
+  const manyOwners = new Set(watches.map(item => item.owner)).size > 1;
+  const ownerTagOf = useCallback(
+    (watchId: string) =>
+      manyOwners ? watches.find(item => item.watch.watchId === watchId)?.owner : undefined,
+    [manyOwners, watches]
+  );
   return {
     main,
     lists,
@@ -1559,7 +1565,8 @@ function usePageModel({ main, linked, linkedFailure, linkedState }: Lists) {
       const item = ownerOf(watchId);
       return item && !item.held ? item.owner : 'main';
     },
-    manyOwners: new Set(watches.map(item => item.owner)).size > 1,
+    manyOwners,
+    ownerTagOf,
     logins: {
       state: linkedState,
       names: { main: main.viewer.username, ...(linked ? { linked: linked.viewer.username } : {}) },
@@ -1626,7 +1633,7 @@ function Console({
   verify: () => Promise<void>;
 }) {
   const page = usePageModel(lists);
-  const { main, ownerOf, manyOwners, attention } = page;
+  const { main, ownerOf, ownerTagOf, attention } = page;
   const exporter = useInboxExport(refresh, page.loginOf, watchId => !!ownerOf(watchId));
   const { images: avatars, loaded: avatarsLoaded } = useWatchAvatars(
     main.viewer.accountId,
@@ -1666,7 +1673,7 @@ function Console({
   };
 
   return (
-    <OwnerTagContext.Provider value={watchId => (manyOwners ? ownerOf(watchId)?.owner : undefined)}>
+    <OwnerTagContext.Provider value={ownerTagOf}>
       <InboxExportContext.Provider value={exporter}>
         <div className="opt-console">
           <Navigation

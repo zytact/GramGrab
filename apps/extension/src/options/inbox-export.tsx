@@ -10,6 +10,7 @@ import {
   type FailureCode,
   type ExportRecovery,
 } from '@gramgrab/protocol';
+import { useLatest } from '../lib/use-latest.ts';
 import { sendMessage } from '../messaging/send.ts';
 import type { WatchCommandResponse } from '../messaging/contracts.ts';
 import { FAILURE_PRESENTATION } from '../errors/presentation.ts';
@@ -76,7 +77,7 @@ function combined(responses: readonly WatchCommandResponse[]) {
 }
 
 /** A row's own command: running, or refused before any download started. */
-type RowState =
+export type RowState =
   | { readonly _tag: 'saving' }
   | { readonly _tag: 'failed'; readonly code: FailureCode };
 
@@ -339,6 +340,19 @@ export function useInboxExport(
 }
 
 type ExportState = ReturnType<typeof useInboxExport>;
+
+export function useRowActions(exporter: ExportState) {
+  const latest = useLatest(exporter);
+  const [actions] = useState(() => ({
+    toggle: (entry: DiscoverySummary) => latest.current.toggle(entry),
+    download: (entry: DiscoverySummary) => latest.current.downloadEntry(entry),
+    remove: (entry: DiscoverySummary) => latest.current.remove([entry]),
+    retry: (entry: DiscoverySummary, planId: string, recovery?: ExportRecovery) =>
+      latest.current.retryEntry(entry, planId, recovery),
+  }));
+  return actions;
+}
+export type RowActions = ReturnType<typeof useRowActions>;
 export const InboxExportContext = createContext<ExportState | undefined>(undefined);
 
 export function useInboxSelection() {
@@ -379,11 +393,14 @@ function ReencodeConsent({
 export function RowRecovery({
   entry,
   outcome,
+  disabled,
+  onRetry,
 }: {
   entry: DiscoverySummary;
   outcome: InboxExportOutcome;
+  disabled: boolean;
+  onRetry: RowActions['retry'];
 }) {
-  const value = useInboxSelection();
   const [consent, setConsent] = useState(false);
   const { planId } = outcome;
   if (
@@ -391,10 +408,9 @@ export function RowRecovery({
     !(outcome.failures.some(failure => canRecover(failure.code)) || outcome.skipped?.length)
   )
     return null;
-  const disabled = value.busy || value.rows.get(entry.entryId)?._tag === 'saving';
   const retry = (recovery?: ExportRecovery) => {
     setConsent(false);
-    value.retryEntry(entry, planId, recovery);
+    onRetry(entry, planId, recovery);
   };
   return (
     <span className="opt-row">
