@@ -1353,21 +1353,18 @@ describe('background dispatcher', () => {
   // ── Media transfer and history failures ───────────────────────────────────
 
   describe('typed failures on the media-transfer and history paths', () => {
-    it.each(['GET_PREVIEW_URL', 'FETCH_VIDEO_BLOB'] as const)(
-      'reports an expired media link from %s as a typed failure',
-      async type => {
-        globalThis.fetch = fetchMock(async () => new Response('', { status: 403 }));
+    it('reports an expired media link from GET_PREVIEW_URL as a typed failure', async () => {
+      globalThis.fetch = fetchMock(async () => new Response('', { status: 403 }));
 
-        const result = await invoke(await loadBackground(), {
-          type,
-          url: 'https://cdn.instagram.com/signed.mp4',
-        });
+      const result = await invoke(await loadBackground(), {
+        type: 'GET_PREVIEW_URL',
+        url: 'https://cdn.instagram.com/signed.mp4',
+      });
 
-        expect(result).toMatchObject({
-          failure: { code: 'MEDIA_URL_EXPIRED', phase: 'media-transfer', scope: 'item' },
-        });
-      }
-    );
+      expect(result).toMatchObject({
+        failure: { code: 'MEDIA_URL_EXPIRED', phase: 'media-transfer', scope: 'item' },
+      });
+    });
 
     it('reports a history store written by a newer build as a typed failure', async () => {
       fakeBrowserObj.fakeBrowser.storage.get.mockResolvedValue({

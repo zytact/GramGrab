@@ -4,10 +4,10 @@ import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { CommandFailure, DiscoverySummary, OperationFailure } from '@gramgrab/protocol';
 import { resetBrowserMocks, setMockMessageHandler } from '../test/setup.ts';
-import { loadVideoMetadata } from '../popup/video-metadata.ts';
+import { loadLocalVideo } from '../popup/video-metadata.ts';
 import { useInboxMedia } from './inbox-media.tsx';
 
-vi.mock('../popup/video-metadata.ts', () => ({ loadVideoMetadata: vi.fn() }));
+vi.mock('../popup/video-metadata.ts', () => ({ loadLocalVideo: vi.fn() }));
 
 const entryDetails = {
   watchId: 'watch',
@@ -30,15 +30,19 @@ const item = {
   filenameHint: 'instagram',
 };
 
+const revokeObjectURL = vi.fn();
+
 beforeEach(() => {
   resetBrowserMocks();
-  vi.mocked(loadVideoMetadata).mockReset();
+  revokeObjectURL.mockReset();
+  URL.revokeObjectURL = revokeObjectURL;
+  vi.mocked(loadLocalVideo).mockReset();
 });
 
 it('waits for measured Frame duration and freezes the clamped timestamp', async () => {
   setMockMessageHandler('WATCH_INBOX_PREVIEW', () => ({ media: [item] }));
-  let finish: ((value: Awaited<ReturnType<typeof loadVideoMetadata>>) => void) | undefined;
-  vi.mocked(loadVideoMetadata).mockReturnValue(
+  let finish: ((value: Awaited<ReturnType<typeof loadLocalVideo>>) => void) | undefined;
+  vi.mocked(loadLocalVideo).mockReturnValue(
     new Promise(resolve => {
       finish = resolve;
     })
@@ -49,13 +53,45 @@ it('waits for measured Frame duration and freezes the clamped timestamp', async 
   expect(result.current.runtimes[0]?.frame.status).toBe('loading');
   expect(result.current.canDownload).toBe(false);
   await act(async () => {
-    finish?.({ dataUrl: 'data:video/mp4;base64,AA==', durationSeconds: 2 });
+    finish?.({ objectUrl: 'blob:video', durationSeconds: 2 });
   });
   expect(result.current.canDownload).toBe(true);
   expect(result.current.selections[0]?.settings.mode).toMatchObject({
     _tag: 'FrameExport',
     timestampSeconds: 1,
   });
+});
+
+type InboxHook = ReturnType<typeof renderHook<ReturnType<typeof useInboxMedia>, unknown>>;
+
+const endings: [string, (hook: InboxHook) => unknown][] = [
+  ['its entry is deselected', ({ result }) => result.current.sync([])],
+  ['the preview is cleared', ({ result }) => result.current.clearPreview()],
+  ['the page closes', ({ unmount }) => unmount()],
+];
+
+it.each(endings)('plays the measured video locally until %s', async (_, end) => {
+  setMockMessageHandler('WATCH_INBOX_PREVIEW', () => ({ media: [item] }));
+  vi.mocked(loadLocalVideo).mockResolvedValue({ objectUrl: 'blob:video', durationSeconds: 2 });
+  const hook = renderHook(() => useInboxMedia(() => 'main'));
+  await act(() => hook.result.current.sync([entry]));
+  await act(async () => hook.result.current.actions.onToggleExportFrame(0));
+  expect(hook.result.current.items[0]?.url).toBe('blob:video');
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+  await act(async () => end(hook));
+  expect(revokeObjectURL.mock.calls).toEqual([['blob:video']]);
+});
+
+it.each(endings)('releases a video that finishes loading after %s', async (_, end) => {
+  setMockMessageHandler('WATCH_INBOX_PREVIEW', () => ({ media: [item] }));
+  const video = Promise.withResolvers<Awaited<ReturnType<typeof loadLocalVideo>>>();
+  vi.mocked(loadLocalVideo).mockReturnValue(video.promise);
+  const hook = renderHook(() => useInboxMedia(() => 'main'));
+  await act(() => hook.result.current.sync([entry]));
+  act(() => hook.result.current.actions.onToggleExportFrame(0));
+  await act(async () => end(hook));
+  await act(async () => video.resolve({ objectUrl: 'blob:video', durationSeconds: 2 }));
+  expect(revokeObjectURL.mock.calls).toEqual([['blob:video']]);
 });
 
 it('falls back for a failed remote Story-image preview without refetching a data URL', async () => {

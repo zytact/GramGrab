@@ -587,16 +587,6 @@ function waitForNonEmptyDownload(downloadId: number): Promise<boolean> {
   });
 }
 
-async function handleFetchVideoBlob(
-  msg: MessageOf<'FETCH_VIDEO_BLOB'>
-): Promise<MessageResponse<'FETCH_VIDEO_BLOB'>> {
-  return runOperationHandler(
-    fetchBlobAsDataUrl(msg.url).pipe(Effect.map(dataUrl => ({ dataUrl }))),
-    { dataUrl: undefined },
-    normalizeMediaTransferFailure
-  );
-}
-
 const CONTEXT_MENU_ROOT = 'gramgrab';
 const CONTEXT_MENU_OPEN = 'gramgrab-open';
 const CONTEXT_MENU_FETCH = 'gramgrab-fetch';
@@ -1237,7 +1227,6 @@ const messageHandlers: MessageHandlers = {
   DOWNLOAD_FRAME_EXPORT: handleDownloadFrameExport,
   RECORD_SILENT_EXPORT: message => recordDocumentExport(message, 'silent'),
   RECORD_DIRECT_EXPORT: message => recordDocumentExport(message, 'direct'),
-  FETCH_VIDEO_BLOB: handleFetchVideoBlob,
   WATCH_COMMAND: message =>
     runWatchCommand(message.command, runPreparedInDocument, undefined, message.login),
   WATCH_READ: message => runWatchRead(message.command, message.viewer, message.login),

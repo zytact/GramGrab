@@ -1,4 +1,3 @@
-import { sendMessage } from '../messaging/send';
 import { failureMessage } from '../errors/presentation';
 import { isOperationFailure } from '../errors/contracts';
 import { maximumFrameSecond } from '../frame-export/timestamp';
@@ -6,45 +5,28 @@ import { fetchMedia } from '../download/fetch-media';
 
 const VIDEO_METADATA_UNAVAILABLE = 'Could not load video metadata. Retry.';
 
-/**
- * Fetches one video through the background worker as a data URL, for a page that shows the video
- * from that URL, and measures it. A failure the worker classified is reported in its own words;
- * anything the page itself could not do stays generic.
- */
-export async function loadVideoMetadata(
+export async function loadLocalVideo(
   url: string
-): Promise<{ dataUrl: string; durationSeconds: number } | { error: string }> {
+): Promise<{ objectUrl: string; durationSeconds: number } | { error: string }> {
+  let objectUrl: string | undefined;
   try {
-    const response = await sendMessage({ type: 'FETCH_VIDEO_BLOB', url });
-    if (!response.dataUrl)
-      return {
-        error: response.failure ? failureMessage(response.failure) : VIDEO_METADATA_UNAVAILABLE,
-      };
-    return {
-      dataUrl: response.dataUrl,
-      durationSeconds: await measureDuration(response.dataUrl),
-    };
-  } catch {
-    return { error: VIDEO_METADATA_UNAVAILABLE };
-  }
-}
-
-/** Fetches one video and measures it straight from its bytes, keeping only the duration. */
-export async function loadVideoDuration(
-  url: string
-): Promise<{ durationSeconds: number } | { error: string }> {
-  try {
-    const objectUrl = URL.createObjectURL(await fetchMedia(url));
-    try {
-      return { durationSeconds: await measureDuration(objectUrl) };
-    } finally {
-      URL.revokeObjectURL(objectUrl);
-    }
+    objectUrl = URL.createObjectURL(await fetchMedia(url));
+    return { objectUrl, durationSeconds: await measureDuration(objectUrl) };
   } catch (cause) {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
     return {
       error: isOperationFailure(cause) ? failureMessage(cause) : VIDEO_METADATA_UNAVAILABLE,
     };
   }
+}
+
+export async function loadVideoDuration(
+  url: string
+): Promise<{ durationSeconds: number } | { error: string }> {
+  const video = await loadLocalVideo(url);
+  if ('error' in video) return video;
+  URL.revokeObjectURL(video.objectUrl);
+  return { durationSeconds: video.durationSeconds };
 }
 
 function createExportVideo(src: string) {

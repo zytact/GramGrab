@@ -18,7 +18,7 @@ import {
   type ItemRuntimes,
   type VideoElements,
 } from '../popup/media-item.ts';
-import { loadVideoMetadata } from '../popup/video-metadata.ts';
+import { loadLocalVideo } from '../popup/video-metadata.ts';
 import { useFrameSeekEffect } from '../popup/use-frame-seek.ts';
 import { withClampedFrameSecond, type FrameExportSetting } from '../frame-export/timestamp.ts';
 import { useMediaEdits } from '../popup/use-media-edits.ts';
@@ -139,12 +139,46 @@ function collectPreviews(
   return { found, reasons };
 }
 
+async function loadVideoWhile(wanted: () => boolean, url: string) {
+  const video = await loadLocalVideo(url);
+  if (wanted()) return video;
+  if ('objectUrl' in video) URL.revokeObjectURL(video.objectUrl);
+  return undefined;
+}
+
+function useInboxItems() {
+  const [items, setItems] = useState<InboxItem[]>([]);
+  const owned = useRef(new Set<string>());
+  useEffect(() => {
+    const displayed = new Set(items.map(item => item.url));
+    for (const url of owned.current) {
+      if (displayed.has(url)) continue;
+      URL.revokeObjectURL(url);
+      owned.current.delete(url);
+    }
+  }, [items]);
+  useEffect(() => {
+    const urls = owned.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+  const playLocalVideo = (index: number, objectUrl: string) => {
+    owned.current.add(objectUrl);
+    setItems(previous =>
+      previous.map(item => (item.index === index ? { ...item, url: objectUrl } : item))
+    );
+  };
+  return { items, setItems, playLocalVideo };
+}
+
 /** Previews selected inbox entries, each fetched as the login `loginOf` names for its Watch. */
 export function useInboxMedia(
   loginOf: (watchId: string) => InstagramLogin,
   onOwnerRefused: () => void = () => {}
 ) {
-  const [items, setItems] = useState<InboxItem[]>([]);
+  const { items, setItems, playLocalVideo } = useInboxItems();
   const [runtimes, setRuntimes] = useState<ItemRuntimes>({});
   const [frames, setFrames] = useState<Record<number, FrameExportSetting>>({});
   const [silent, setSilent] = useState<ReadonlySet<number>>(new Set());
@@ -248,17 +282,15 @@ export function useInboxMedia(
       return;
     }
     patchRuntime(index, runtime => ({ ...runtime, frame: { status: 'loading' } }));
-    const result = await loadVideoMetadata(item.url);
-    if (current !== generation.current) return;
+    const result = await loadVideoWhile(() => current === generation.current, item.url);
+    if (!result) return;
     if ('error' in result)
       patchRuntime(index, runtime => ({
         ...runtime,
         frame: { status: 'failed', error: result.error },
       }));
     else {
-      setItems(previous =>
-        previous.map(item => (item.index === index ? { ...item, url: result.dataUrl } : item))
-      );
+      playLocalVideo(index, result.objectUrl);
       duration(index, result.durationSeconds);
       patchRuntime(index, runtime => ({ ...runtime, preview: 'idle', previewFailure: undefined }));
     }

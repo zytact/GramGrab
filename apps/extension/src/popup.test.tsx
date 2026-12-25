@@ -249,11 +249,6 @@ describe('Popup', () => {
       url: 'blob:visible-status',
       frameTimestampSeconds: 9,
     });
-    expect(
-      mockBrowser.runtime.sendMessage.mock.calls.some(
-        ([message]) => (message as { type?: string }).type === 'FETCH_VIDEO_BLOB'
-      )
-    ).toBe(false);
 
     frameExport.mockRestore();
     capture.mockRestore();
@@ -1761,11 +1756,6 @@ describe('Popup', () => {
     expect(fetchVideo).toHaveBeenCalledWith('https://instagram.com/video.mp4', {
       credentials: 'omit',
     });
-    expect(
-      mockBrowser.runtime.sendMessage.mock.calls.some(
-        ([message]) => (message as { type?: string }).type === 'FETCH_VIDEO_BLOB'
-      )
-    ).toBe(false);
   });
 
   it('loads video previews in CORS mode so a CDN Cross-Origin-Resource-Policy cannot block them', async () => {
