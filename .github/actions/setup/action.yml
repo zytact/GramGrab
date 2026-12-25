@@ -1,0 +1,35 @@
+name: Set up Vite+ and dependencies
+description: Restore Vite+, Node.js, pnpm and node_modules from one cache entry, or install them on a miss. Linux only.
+
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      run: |
+        {
+          echo "vp=$(sed -n 's/^  vite-plus: //p' pnpm-workspace.yaml)"
+          echo "pnpm=$(jq -r .packageManager package.json)"
+          echo "node=$(cat .node-version)"
+        } >> "$GITHUB_OUTPUT"
+
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.vite-plus
+          node_modules
+          apps/*/node_modules
+          packages/*/node_modules
+        key: deps-${{ runner.os }}-${{ runner.arch }}-vp${{ steps.versions.outputs.vp }}-node${{ steps.versions.outputs.node }}-${{ steps.versions.outputs.pnpm }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml') }}
+
+    - if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "$HOME/.vite-plus/bin" >> "$GITHUB_PATH"
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: voidzero-dev/setup-vp@v1
+      with:
+        node-version-file: .node-version
+        run-install: |
+          args: ['--frozen-lockfile']

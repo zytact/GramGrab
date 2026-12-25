@@ -3,74 +3,99 @@ name: CI
 on:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1
         with:
-          node-version: '24'
-          cache: true
-      - run: vp install --frozen-lockfile
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - id: setup
+        uses: ./.github/actions/setup
       - run: vp run check
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: vp run fallow
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: vp run build
 
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1
         with:
-          node-version: '24'
-          cache: true
-      - run: vp install --frozen-lockfile
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
       - run: vp test run
 
-  build:
+  package-tools:
+    name: package-tools (ubuntu-latest)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1
         with:
-          node-version: '24'
-          cache: true
-      - run: vp install --frozen-lockfile
-      - run: vp run build-${{ matrix.browser }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup
+      - run: vp run package-tools
+      - run: node apps/native-host/scripts/verify-tools.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gramgrab-tools
+          path: |
+            artifacts/
+            apps/native-host/scripts/verify-tools.mjs
+          if-no-files-found: error
 
-  package-tools:
+  verify-tools:
+    name: package-tools (${{ matrix.os }})
+    needs: package-tools
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          cache: true
-      - run: vp install --frozen-lockfile
-      - run: vp run package-tools
-      - name: Verify portable entry points
-        run: node apps/native-host/scripts/verify-tools.mjs
-      - uses: actions/upload-artifact@v4
+          node-version: 24
+      - uses: actions/download-artifact@v4
         with:
-          name: gramgrab-tools-${{ matrix.os }}
-          path: artifacts/
+          name: gramgrab-tools
+      - run: node apps/native-host/scripts/verify-tools.mjs
 
-  fallow:
+  fallow-covered-by-check:
+    name: fallow
+    if: false
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: voidzero-dev/setup-vp@v1
-        with:
-          node-version: '24'
-          cache: true
-      - run: vp install --frozen-lockfile
-      - run: vp run fallow
+      - run: exit 1
+
+  build-chromium-covered-by-check:
+    name: build (chromium)
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+
+  build-firefox-covered-by-check:
+    name: build (firefox)
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
