@@ -20,6 +20,9 @@ three names from Settings → Rules → Rulesets → Protect main → Require st
 `test` works the same way for the four shards. It has to stay, because nothing else makes the shards
 required.
 
+Vitest splits shards by path hash, which put the slowest files together. `vitest.config.ts` sorts the
+files by size and deals them out in turn instead, so every file lands in exactly one shard.
+
 ## Cache
 
 `.github/actions/setup` keeps Vite+, Node.js, pnpm and every `node_modules` in one cache entry. Its
