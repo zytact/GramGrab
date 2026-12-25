@@ -46,7 +46,7 @@ jobs:
 
   test:
     needs: test-shard
-    if: ${{ failure() || cancelled() }}
+    if: ${{ always() && needs.test-shard.result != 'success' }}
     runs-on: ubuntu-latest
     steps:
       - run: exit 1
