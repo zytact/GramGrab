@@ -25,8 +25,13 @@ jobs:
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: vp run build
 
-  test:
+  test-shard:
+    name: test shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +40,14 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup
-      - run: vp test run
+      - run: vp test run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  test:
+    needs: test-shard
+    if: ${{ failure() || cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
 
   package-tools:
     name: package-tools (ubuntu-latest)
