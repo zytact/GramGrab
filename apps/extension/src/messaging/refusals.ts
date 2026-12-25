@@ -18,7 +18,6 @@ export const MESSAGE_REFUSALS: {
   FETCH_MEDIA: () => ({ failure: sourceRefusal() }),
   FETCH_INSTANTS: () => ({ failure: sourceRefusal() }),
   GET_PREVIEW_URL: () => ({ previewUrl: undefined, failure: mediaRefusal() }),
-  FETCH_VIDEO_BLOB: () => ({ dataUrl: undefined, failure: mediaRefusal() }),
   DOWNLOAD_MEDIA: () =>
     DownloadMediaResponse.make({
       results: [],

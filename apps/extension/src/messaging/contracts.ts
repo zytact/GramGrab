@@ -77,11 +77,6 @@ const GetPreviewUrl = Schema.Struct({
   url: Schema.String.pipe(Schema.nonEmptyString()),
 });
 
-const FetchVideoBlob = Schema.Struct({
-  type: Schema.Literal('FETCH_VIDEO_BLOB'),
-  url: Schema.String.pipe(Schema.nonEmptyString()),
-});
-
 const DownloadMedia = Schema.Struct({
   type: Schema.Literal('DOWNLOAD_MEDIA'),
   ...DownloadMediaRequest.fields,
@@ -206,7 +201,6 @@ const MessageSchema = Schema.Union(
   FetchMedia,
   FetchInstants,
   GetPreviewUrl,
-  FetchVideoBlob,
   DownloadMedia,
   GetDownloadHistory,
   ClearDownloadHistory,
@@ -355,7 +349,6 @@ interface MessageResponses extends Record<MessageType, unknown> {
   FETCH_MEDIA: SourceMediaResponse;
   FETCH_INSTANTS: InstantsMediaResponse;
   GET_PREVIEW_URL: { previewUrl: string | undefined; failure: OperationFailure | undefined };
-  FETCH_VIDEO_BLOB: { dataUrl: string | undefined; failure: OperationFailure | undefined };
   DOWNLOAD_MEDIA: DownloadMediaResponse;
   GET_DOWNLOAD_HISTORY: HistoryEntriesResponse;
   CLEAR_DOWNLOAD_HISTORY: FailureOnlyResponse;
