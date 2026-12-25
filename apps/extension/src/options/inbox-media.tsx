@@ -148,29 +148,19 @@ async function loadVideoWhile(wanted: () => boolean, url: string) {
 
 function useInboxItems() {
   const [items, setItems] = useState<InboxItem[]>([]);
-  const owned = useRef(new Set<string>());
+  const displayed = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    const displayed = new Set(items.map(item => item.url));
-    for (const url of owned.current) {
-      if (displayed.has(url)) continue;
-      URL.revokeObjectURL(url);
-      owned.current.delete(url);
-    }
+    const next = new Set(items.map(item => item.url).filter(url => url.startsWith('blob:')));
+    for (const url of displayed.current) if (!next.has(url)) URL.revokeObjectURL(url);
+    displayed.current = next;
   }, [items]);
-  useEffect(() => {
-    const urls = owned.current;
-    return () => {
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
-    };
-  }, []);
-  const playLocalVideo = (index: number, objectUrl: string) => {
-    owned.current.add(objectUrl);
-    setItems(previous =>
-      previous.map(item => (item.index === index ? { ...item, url: objectUrl } : item))
-    );
-  };
-  return { items, setItems, playLocalVideo };
+  useEffect(
+    () => () => {
+      for (const url of displayed.current) URL.revokeObjectURL(url);
+    },
+    []
+  );
+  return [items, setItems] as const;
 }
 
 /** Previews selected inbox entries, each fetched as the login `loginOf` names for its Watch. */
@@ -178,7 +168,7 @@ export function useInboxMedia(
   loginOf: (watchId: string) => InstagramLogin,
   onOwnerRefused: () => void = () => {}
 ) {
-  const { items, setItems, playLocalVideo } = useInboxItems();
+  const [items, setItems] = useInboxItems();
   const [runtimes, setRuntimes] = useState<ItemRuntimes>({});
   const [frames, setFrames] = useState<Record<number, FrameExportSetting>>({});
   const [silent, setSilent] = useState<ReadonlySet<number>>(new Set());
@@ -271,18 +261,23 @@ export function useInboxMedia(
     const resetToDefault = pendingFrameDefaults.current.delete(index);
     setFrames(previous => withClampedFrameSecond(previous, index, seconds, resetToDefault));
   };
+  const stillRequested = (entryId: string) => {
+    const current = generation.current;
+    const { requested } = loaderRef.current;
+    const token = requested.get(entryId);
+    return () => current === generation.current && requested.get(entryId) === token;
+  };
   const metadata = async (index: number) => {
     const item = items.find(item => item.index === index);
-    if (!item) return;
-    const current = generation.current;
-    const seconds =
-      videos.current[index]?.duration ?? itemRuntimeAt(runtimes, index).frame.durationSeconds;
+    const { frame } = itemRuntimeAt(runtimes, index);
+    if (!item || frame.status === 'loading') return;
+    const seconds = videos.current[index]?.duration ?? frame.durationSeconds;
     if (seconds && Number.isFinite(seconds)) {
       duration(index, seconds);
       return;
     }
     patchRuntime(index, runtime => ({ ...runtime, frame: { status: 'loading' } }));
-    const result = await loadVideoWhile(() => current === generation.current, item.url);
+    const result = await loadVideoWhile(stillRequested(item.entryId), item.url);
     if (!result) return;
     if ('error' in result)
       patchRuntime(index, runtime => ({
@@ -290,7 +285,9 @@ export function useInboxMedia(
         frame: { status: 'failed', error: result.error },
       }));
     else {
-      playLocalVideo(index, result.objectUrl);
+      setItems(previous =>
+        previous.map(item => (item.index === index ? { ...item, url: result.objectUrl } : item))
+      );
       duration(index, result.durationSeconds);
       patchRuntime(index, runtime => ({ ...runtime, preview: 'idle', previewFailure: undefined }));
     }

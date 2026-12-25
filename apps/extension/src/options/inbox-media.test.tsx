@@ -94,6 +94,16 @@ it.each(endings)('releases a video that finishes loading after %s', async (_, en
   expect(revokeObjectURL.mock.calls).toEqual([['blob:video']]);
 });
 
+it('loads a video once when Frame is toggled off and on while it loads', async () => {
+  setMockMessageHandler('WATCH_INBOX_PREVIEW', () => ({ media: [item] }));
+  vi.mocked(loadLocalVideo).mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => useInboxMedia(() => 'main'));
+  await act(() => result.current.sync([entry]));
+  for (let toggle = 0; toggle < 3; toggle++)
+    act(() => result.current.actions.onToggleExportFrame(0));
+  expect(loadLocalVideo).toHaveBeenCalledOnce();
+});
+
 it('falls back for a failed remote Story-image preview without refetching a data URL', async () => {
   setMockMessageHandler('WATCH_INBOX_PREVIEW', () => ({
     media: [{ ...item, type: 'image', previewUrl: 'https://media.test/thumbnail.jpg' }],
