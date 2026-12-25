@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.11.8](https://github.com/zytact/GramGrab/compare/v4.11.7...v4.11.8) (2026-12-25)
+
+
+### Performance Improvements
+
+* **watch:** load inbox videos for Frame 10x faster and stop failing above 48 MB ([#487](https://github.com/zytact/GramGrab/issues/487)) ([25b3900](https://github.com/zytact/GramGrab/commit/25b3900ad93c341328643f760e8cb0cc0e814258))
+
 ## [4.11.7](https://github.com/zytact/GramGrab/compare/v4.11.6...v4.11.7) (2026-12-19)
 
 
