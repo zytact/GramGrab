@@ -20,10 +20,10 @@ three names from Settings → Rules → Rulesets → Protect main → Require st
 ## Cache
 
 `.github/actions/setup` keeps Vite+, Node.js, pnpm and every `node_modules` in one cache entry. Its
-key holds their exact versions and the lockfile hash, with no fallback key. On a hit,
-`vp install --frozen-lockfile` only confirms that the lockfile matches every `package.json`. A pull
-request can only read its own entries and `main`'s, so `warm-cache.yml` saves one on each push to
-`main`.
+key holds their exact versions and the lockfile hash, with no fallback key, so a hit skips the
+install. `check` still runs `vp install --frozen-lockfile` to confirm that the lockfile matches every
+`package.json`. A pull request can only read its own entries and `main`'s, so `warm-cache.yml` saves
+one on each push to `main`.
 
 `check` clones the full history without a sparse checkout. A sparse checkout is also a blobless
 clone, and `fallow` then downloads old files one at a time for minutes.

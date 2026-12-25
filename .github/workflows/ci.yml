@@ -19,7 +19,9 @@ jobs:
           fetch-depth: 0
       - id: setup
         uses: ./.github/actions/setup
-      - run: vp run check
+      - run: vp install --frozen-lockfile
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: vp run check
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: vp run fallow
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

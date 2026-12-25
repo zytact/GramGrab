@@ -34,7 +34,8 @@ runs:
         node-version-file: .node-version
         run-install: false
 
-    - shell: bash
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
       run: vp install --frozen-lockfile
 
     - if: steps.cache.outputs.cache-hit != 'true'
