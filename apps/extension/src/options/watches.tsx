@@ -781,32 +781,19 @@ function WatchRow({
 interface LoginSchedule {
   readonly label: string | undefined;
   readonly schedule: WatchSchedule;
-  readonly firstChecks: number;
-}
-
-const firstChecksLeft = ({ watches }: WatchListResult) =>
-  watches.filter(
-    watch => watch.enabled && watch.kinds.some(kind => kind._tag === 'KindBaselinePending')
-  ).length;
-
-function checksLeft({ schedule, firstChecks }: LoginSchedule): string | undefined {
-  if (schedule.roundRemaining > 0) return `${schedule.roundRemaining} left this round`;
-  if (firstChecks > 0) return `${firstChecks} first ${firstChecks === 1 ? 'check' : 'checks'} left`;
-  return undefined;
 }
 
 /** Each login whose next round is known: when it starts, and where its checks stand now. */
 const nextChecks = (schedules: readonly LoginSchedule[], now: number) =>
-  schedules.flatMap(login => {
-    const { label, schedule } = login;
-    const { nextRoundAt, suspended, pausedUntil, cappedUntil } = schedule;
+  schedules.flatMap(({ label, schedule }) => {
+    const { nextRoundAt, roundRemaining, suspended, pausedUntil, cappedUntil } = schedule;
     if (nextRoundAt === undefined) return [];
     const held = suspended || pausedUntil !== undefined || cappedUntil !== undefined;
-    const left = checksLeft(login);
-    const text = left
-      ? `${held ? 'Waiting' : 'Checking'}, ${left}`
-      : `Next check ${relativeUntil(nextRoundAt, now)}`;
-    return [{ label, at: nextRoundAt, running: left !== undefined, text }];
+    const running = roundRemaining > 0;
+    const text = running
+      ? `${held ? 'Waiting' : 'Checking'}, ${roundRemaining} left this round`
+      : `Next round ${relativeUntil(nextRoundAt, now)}`;
+    return [{ label, at: nextRoundAt, running, text }];
   });
 
 const storageText = (storage: WatchListResult['storage']) =>
@@ -1578,20 +1565,8 @@ function usePageModel({ main, linked, linkedFailure, linkedState }: Lists) {
       names: { main: main.viewer.username, ...(linked ? { linked: linked.viewer.username } : {}) },
     } satisfies Logins,
     schedules: [
-      {
-        label: linked && OWNER_LABEL.main,
-        schedule: mainSchedule,
-        firstChecks: firstChecksLeft(main),
-      },
-      ...(linked && linkedSchedule
-        ? [
-            {
-              label: OWNER_LABEL.linked,
-              schedule: linkedSchedule,
-              firstChecks: firstChecksLeft(linked),
-            },
-          ]
-        : []),
+      { label: linked && OWNER_LABEL.main, schedule: mainSchedule },
+      ...(linkedSchedule ? [{ label: OWNER_LABEL.linked, schedule: linkedSchedule }] : []),
     ] satisfies LoginSchedule[],
     // Every list counts the shared store's problem, so the page counts it once, from the main list.
     attention: lists.reduce(

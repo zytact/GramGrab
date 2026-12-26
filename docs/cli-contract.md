@@ -109,8 +109,8 @@ login rejects every Watch command with `IG_NOT_AUTHENTICATED` and only the store
 without it the rejection carries the full disclosure. An identical repeated `add` returns the
 existing Watch with `created: false`, and a different configuration is `WATCH_CONFIG_CONFLICT`
 naming the existing Watch. `set` replaces the kinds or actions it is given, and each newly selected
-kind's first check only records a baseline. A first check runs at the login's next allowed turn
-instead of waiting for the next round. Lifecycle commands report unknown selectors in
+kind's first check only records a baseline. It runs at the login's next allowed turn
+instead of waiting for the next round, while the last hour has fewer than 30 requests. Lifecycle commands report unknown selectors in
 `unknownWatches` and still apply to the others. `check` runs the selected Watches now, or every
 enabled Watch of the login with `--all`, and also reports unknown selectors in `unknownWatches`.
 
@@ -155,7 +155,7 @@ page of older media, or an item missing beyond the stopping page, is an accepted
 guarantee of a complete snapshot.
 
 An Instants check reads the verified login's own active Instants feed, once per round and shared by
-every Watch in it, or once per clock hour for first checks outside a round, and keeps the items whose owner is the Watch's account, in any order. Coverage is
+every Watch in it, and keeps the items whose owner is the Watch's account, in any order. Coverage is
 that feed: an Instant that never appeared in it, or left it before a check, is not found, and
 nothing promises 30 days of Instants. One malformed or unknown item in the feed fails the Instants
 check of every Watch that read it.

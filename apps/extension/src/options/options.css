@@ -232,7 +232,7 @@ select {
   padding: 8px 10px;
   border-top: 1px solid var(--rule-strong);
 }
-/* 10px keeps "Next check in 41m · 14% storage" on one line. */
+/* 10px keeps "Next round in 41m · 14% storage" on one line. */
 .opt-foot-summary {
   cursor: pointer;
   color: var(--text-mid);

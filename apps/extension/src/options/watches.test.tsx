@@ -1223,9 +1223,6 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     const homePageReads = instagram.state.homePageReads;
 
     const nextRoundAt = now + 12 * 60 * 60_000;
-    await harness.local.set({ 'watch-scheduler': schedule(nextRoundAt, []) });
-    expect(await screen.findByText(/^Checking, 1 first check left · /)).toBeDefined();
-
     await harness.local.set({
       'watch-store': {
         version: 2,
@@ -1239,7 +1236,7 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     });
     await harness.local.set({ 'watch-scheduler': schedule(nextRoundAt, []) });
 
-    const next = await screen.findByText(/^Next check in 12h · \d+% storage$/);
+    const next = await screen.findByText(/^Next round in 12h · \d+% storage$/);
     expect(next.getAttribute('title')).toBe(new Date(nextRoundAt).toLocaleString());
     await waitFor(() => expect(screen.queryByText('First check pending')).toBeNull());
     expect(instagram.state.homePageReads).toBe(homePageReads);

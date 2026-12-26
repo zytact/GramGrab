@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect';
 import type { InstagramLogin } from '@gramgrab/protocol';
 
 export const HOUR_MS = 60 * 60_000;
-const HOURLY_REQUEST_CAP = 60;
+export const HOURLY_REQUEST_CAP = 60;
 
 const LEDGER_KEY = 'instagram-requests';
 

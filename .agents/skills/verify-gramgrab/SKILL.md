@@ -309,7 +309,7 @@ Prefer these handles, which the source owns and tests already depend on:
 | Needs you and Inbox  | `.opt-views button`                                |
 | Watch row (sidebar)  | `button.opt-item`, match `.opt-clamp` text `@name` (the row's text starts with the Avatar initial) |
 | Add Watch            | `.opt-list-head button` (`+ Add`)                  |
-| Next check, storage  | `.opt-list-foot summary`; click it to open         |
+| Next round, storage  | `.opt-list-foot summary`; click it to open         |
 | Hold banner          | `.opt-feed-body > .opt-banner`, its time `span[title]` |
 | Watch owner tag      | `.opt-owner`, filter `.opt-filter button`          |
 | Move a Watch         | `.opt-inspector button`, text `Move to Main (@name)` |

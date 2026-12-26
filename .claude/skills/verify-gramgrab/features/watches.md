@@ -43,14 +43,18 @@ filter while more than one login owns a Watch, the Watch rows filling the rest
 of the height, a one-line footer, and the `Export or import Watches` text link
 (`.opt-foot-link`).
 
-The footer's `<summary>` reads `Next check in 41m · 14% storage`, using the
+The footer's `<summary>` reads `Next round in 41m · 14% storage`, using the
 login whose checks run first: a login mid-round reads `Checking, N left this
-round` (`Waiting` while a hold applies), and one with Watches whose first check
-is pending reads `Checking, N first checks left`, else the earliest next round.
-Only the `Next check` text has a `title`, which holds the absolute time. Opening it shows each
+round` (`Waiting` while a hold applies), else the earliest next round. Unless
+a round is running, its `title` holds the absolute time. Opening it shows each
 login's line, only while both logins have one, then the `Watch storage` meter,
 then the Avatar note when it applies. The relative time re-renders every
 minute.
+
+A new Watch's first check is separate from the round. The footer does not
+count it, and the Watch itself reads `First check pending` until it is done.
+With no hold, it runs on a pump alarm within a few minutes, or later while the
+last hour already has 30 Instagram requests.
 
 1. Open `options.html`. Read the `.opt-views button` texts and the
    `.opt-list-foot summary` text, then click the summary. Require the meter to
@@ -482,9 +486,7 @@ Watch the worker or CLI writes while the page is open.
    then add it again: `+ Add`, type `instagram`, `Find account`, tick
    `.opt-disclosure input`, click `Add Watch`. Accept a notification prompt if one
    appears. Require the new Watch selected, `First check pending`, and
-   `WATCHES (N)` again. The first check does not wait for the round: once the
-   hold is released, it runs on a pump alarm within a few minutes and `First
-   check pending` clears. Find account and Add Watch each look the target up, a
+   `WATCHES (N)` again. Find account and Add Watch each look the target up, a
    few Instagram requests in all, and deleting drops that Watch's
    baselines and inbox on the copied profile. Stop on a 429 or request-cap
    deferral. Run `watch-problem.mjs release` afterward.
@@ -665,7 +667,7 @@ same login.
    from the worker, not the CLI, so waiting costs no request.
 3. While the round runs, the footer summary starts `Checking, N left this round`,
    and the row's `Checked` time moves without a reload. When `remaining` is
-   empty, it starts `Next check in` the time until the new `nextRoundAt`, and its
+   empty, it starts `Next round in` the time until the new `nextRoundAt`, and its
    `title` is that time. Screenshot both.
 4. Compare `attempts` with the Watch requests the round made. The page adds
    none. Pause and then resume the Watch from the page: each action adds at most

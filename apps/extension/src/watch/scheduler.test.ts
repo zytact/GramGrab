@@ -6,7 +6,10 @@ import {
   WatchCheck,
   WatchList,
   WatchLifecycle,
+  WatchIdSelector,
+  WatchMove,
   WatchSet,
+  WatchesImport,
   type WatchCommand,
   type WatchResult,
 } from '@gramgrab/protocol';
@@ -175,19 +178,265 @@ describe('Watch scheduling', () => {
       expect(otherChecks()).toBe(2);
     });
 
-    it('does not repeat a first check the store could not record, even after a restart', async () => {
-      await add(OTHER.username);
-      harness.local.failWrites = true;
-      await wake();
-      await wake();
+    function refuseWrites(area: 'local' | 'session', refused: (key: string) => boolean) {
+      const { set } = harness[area];
+      const accept = set.getMockImplementation()!;
+      set.mockImplementation(async items => {
+        if (Object.keys(items).some(refused)) throw new Error('refused');
+        return accept(items);
+      });
+      return () => void set.mockImplementation(accept);
+    }
+
+    async function stopAndRestartWorker() {
+      const now = Date.now();
+      vi.clearAllTimers();
+      vi.setSystemTime(now);
       await harness.loadWorker();
+    }
+
+    async function idle(hours: number) {
+      for (let quarter = 0; quarter < hours * 4; quarter++) {
+        if (quarter % 4 === 3) await stopAndRestartWorker();
+        for (let minute = 0; minute < 15; minute++) await wake(1);
+      }
+    }
+
+    const requests = () => vi.mocked(globalThis.fetch).mock.calls.length;
+
+    it.each([
+      ['session', ['session']],
+      ['local', ['local']],
+      ['both', ['local', 'session']],
+    ] as const)(
+      'sends nothing in 3 hours while %s storage refuses writes',
+      async (_name, areas) => {
+        await add(OTHER.username);
+        for (const area of areas) harness[area].failWrites = true;
+        const before = requests();
+        await idle(3);
+        expect(requests()).toBe(before);
+
+        for (const area of areas) harness[area].failWrites = false;
+        await wake();
+        expect(otherChecks()).toBe(1);
+      }
+    );
+
+    it.each(['ok', 'refused'])(
+      'tries an unrecorded first check twice, then waits for the round, with session writes %s',
+      async session => {
+        await add(OTHER.username);
+        const acceptStore = refuseWrites('local', key => key === 'watch-store');
+        if (session === 'refused') refuseWrites('session', key => key === 'watch-store-health');
+        await wake(5);
+        await wake(5);
+        expect(otherChecks()).toBe(1);
+        await idle(5);
+        expect(otherChecks()).toBe(2);
+
+        acceptStore();
+        await idle(1);
+        expect(otherChecks()).toBe(2);
+        await nextRoundFinds(OTHER.id);
+        expect(otherChecks()).toBe(3);
+        expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+      }
+    );
+
+    it('finishes a check that stopped between two kinds with one retry each', async () => {
+      await add(OTHER.username, ['stories', 'posts']);
+      instagram.state.postRequests.length = 0;
+      const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementation((url, init) =>
+        otherChecks() > 0 && storyRequest(init) === undefined
+          ? new Promise<never>(() => undefined)
+          : answer(url, init)
+      );
+      await wake(2);
+      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+      expect(watchOf(OTHER.id).tracking.posts).toBeUndefined();
+
+      vi.mocked(globalThis.fetch).mockImplementation(answer);
+      await stopAndRestartWorker();
+      await wake();
+      expect(instagram.state.postRequests).toHaveLength(0);
+      await idle(3);
+      expect(instagram.state.postRequests).toHaveLength(1);
+      expect(otherChecks()).toBe(2);
+      expect(watchOf(OTHER.id).tracking.posts?.baselineCutoff).toBeTypeOf('number');
+    });
+
+    it('retries both kinds a failed profile blocked once each', async () => {
+      await add(OTHER.username, ['posts', 'avatar']);
+      let lookups = 0;
+      harness.setFetch((url, init) => {
+        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
+        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
+        lookups++;
+        return json({}, 500);
+      });
+      await wake();
+      expect(lookups).toBe(1);
+      await idle(4);
+      expect(lookups).toBe(3);
+    });
+
+    it('checks a moved Watch and each imported one once', async () => {
+      const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+      const [own] = store.watches;
+      const moved = {
+        ...own!,
+        id: Schema.decodeUnknownSync(Schema.UUID)(crypto.randomUUID()),
+        viewerId: '4004',
+        targetId: '4005',
+        tracking: {},
+      };
+      harness.local.write('watch-store', { ...store, watches: [own, moved] });
+      await wake();
+      expect(storyRequests()).toEqual([TARGET.id]);
+
+      await run(
+        WatchMove.make({ watches: [WatchIdSelector.make({ watchId: moved.id })] }),
+        'WatchMoveResult'
+      );
+      await run(
+        WatchesImport.make({
+          acceptUnattended: true,
+          file: {
+            format: 'gramgrab-watches',
+            version: 1,
+            watches: [
+              {
+                accountId: OTHER.id,
+                username: OTHER.username,
+                enabled: true,
+                kinds: ['stories'],
+                actions: ['collect'],
+              },
+            ],
+          },
+        }),
+        'WatchesImportResult'
+      );
+      await wake(5);
+      await idle(2);
+      expect(storyRequests()).toEqual([TARGET.id, '4005', OTHER.id]);
+    });
+
+    it('does not check a kind again for being turned off and on', async () => {
+      const kinds = (selected: readonly [WatchKind, ...WatchKind[]]) =>
+        run(WatchSet.make({ watch: selector(TARGET.id), kinds: selected }), 'WatchSetResult');
+      instagram.state.postRequests.length = 0;
+      await kinds(['stories', 'posts']);
+      await wake();
+      await kinds(['stories']);
+      await wake();
+      await kinds(['stories', 'posts']);
+      await wake();
+      expect(instagram.state.postRequests).toHaveLength(1);
+    });
+
+    it('waits while the last hour holds half the cap', async () => {
+      await add(OTHER.username);
+      const attempts = Array.from({ length: 30 }, () => Date.now() - 50 * MINUTE);
+      harness.local.write('instagram-requests', { version: 1, attempts, nextWatchAt: 0 });
+      await harness.loadWorker();
+      const before = requests();
+      await wake(5);
+      expect(requests()).toBe(before);
+      await vi.advanceTimersByTimeAsync(6 * MINUTE);
       await wake();
       expect(otherChecks()).toBe(1);
+    });
 
-      harness.local.failWrites = false;
-      await nextRoundFinds(OTHER.id);
-      expect(otherChecks()).toBe(2);
-      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+    it('never answers a first Instants check with a failure another check read', async () => {
+      instagram.state.accounts['target.three'] = { id: '4005' };
+      await add(OTHER.username, ['instants']);
+      const feed = instagram.state.instants;
+      instagram.state.instants = { data: {} };
+      await wake();
+      expect(watchOf(OTHER.id).tracking.instants?.problem).toBeDefined();
+
+      instagram.state.instants = feed;
+      harness.setFetch((url, init) => {
+        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
+        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
+        return json({ data: { user: { id: '4005', username: 'target.three' } } });
+      });
+      await add('target.three', ['instants']);
+      await wake();
+      expect(watchOf('4005').tracking.instants?.baselineCutoff).toBeTypeOf('number');
+    });
+
+    describe('order', () => {
+      const JOBS = ['3101', '3102', '3103', '3104', '3105'] as const;
+      const [MANUAL, RETRY, ROUND, FIRST, CATCH_UP] = JOBS;
+
+      async function seed(nextRoundAt: number, targets: readonly string[] = JOBS) {
+        const checked = {
+          baselineCutoff: Math.floor(Date.now() / 1000) - 60,
+          lastSuccessAt: Date.now(),
+          lastCheckAt: Date.now(),
+        };
+        const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+        const watches = targets.map(targetId => ({
+          ...store.watches[0]!,
+          id: Schema.decodeUnknownSync(Schema.UUID)(crypto.randomUUID()),
+          targetId,
+          avatarLookupAt: Date.now(),
+          kinds: [targetId === CATCH_UP ? 'posts' : 'stories'] as const,
+          tracking:
+            targetId === FIRST ? {} : { [targetId === CATCH_UP ? 'posts' : 'stories']: checked },
+        }));
+        const watchId = (target: string) => watches.find(watch => watch.targetId === target)!.id;
+        harness.local.write('watch-store', { ...store, watches });
+        const queued = targets === JOBS;
+        harness.local.write('watch-scheduler', {
+          version: 1,
+          logins: {
+            [VIEWER.id]: {
+              nextRoundAt,
+              remaining: queued ? [watchId(ROUND)] : [],
+              catchUp: queued ? [watchId(CATCH_UP)] : [],
+              earlyRetries: queued
+                ? [{ watchId: watchId(RETRY), kind: 'stories', at: Date.now() - 1 }]
+                : [],
+              manual: queued
+                ? [
+                    {
+                      watchId: watchId(MANUAL),
+                      checkId: crypto.randomUUID(),
+                      remainingKinds: ['stories'],
+                    },
+                  ]
+                : [],
+            },
+          },
+        });
+      }
+
+      it('runs manual, retry, round, first check, then catch-up', async () => {
+        await seed(Date.now() + 6 * HOUR);
+        const before = acquisitions().length;
+        await wake(5);
+        await wake(5);
+        expect(acquisitions().slice(before)).toEqual([
+          `stories:${MANUAL}`,
+          `stories:${RETRY}`,
+          `stories:${ROUND}`,
+          `stories:${FIRST}`,
+          'posts:',
+        ]);
+      });
+
+      it('lets a round that is due cover the first check', async () => {
+        await seed(Date.now() - 1, [ROUND, FIRST]);
+        const before = acquisitions().length;
+        await wake(5);
+        await wake(5);
+        expect(acquisitions().slice(before)).toEqual([`stories:${FIRST}`, `stories:${ROUND}`]);
+      });
     });
 
     it('leaves a paused Watch alone until it is resumed', async () => {
@@ -208,26 +457,6 @@ describe('Watch scheduling', () => {
       for (let minute = 0; minute < 10; minute++) await wake(1);
       expect(otherChecks()).toBe(0);
       expect(instagram.state.homePageReads).toBe(reads + 1);
-    });
-
-    it('shares one Instants feed and lets a manual check go before the first checks left', async () => {
-      instagram.state.accounts['target.three'] = { id: '4005' };
-      harness.setFetch((url, init) => {
-        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
-        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
-        const id = JSON.parse(body.get('variables') ?? '{}').id as string;
-        return json({ data: { user: { id, username: `target.${id}` } } });
-      });
-      await add(OTHER.username, ['stories', 'instants']);
-      await add('target.three', ['stories', 'instants']);
-      harness.fireAlarm('watch-pump');
-      while (otherChecks() === 0) await vi.advanceTimersByTimeAsync(1_000);
-      await run(WatchCheck.make({ watches: [selector(TARGET.id)] }), 'WatchCheckResult');
-      expect(storyRequests()).toEqual([OTHER.id, TARGET.id]);
-
-      await wake();
-      expect(storyRequests()).toEqual([OTHER.id, TARGET.id, '4005']);
-      expect(instagram.state.instantsRequests).toBe(1);
     });
   });
 
