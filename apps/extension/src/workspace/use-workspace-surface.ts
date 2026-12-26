@@ -46,6 +46,7 @@ interface WorkspaceSurfaceOptions {
   setFrameExportSettings: Dispatch<SetStateAction<Record<number, FrameExportSetting>>>;
   removeAudioIndexes: Set<number>;
   setRemoveAudioIndexes: Dispatch<SetStateAction<Set<number>>>;
+  setCropIndex: Dispatch<SetStateAction<number | undefined>>;
   setAutoDetected: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -111,21 +112,19 @@ function workspaceSnapshot({
 }
 
 /** The workspace crops in place; the popup's thumbnails are too small, so it hands off. */
-function useCropSelection(
+function useCropAction(
   workspaceMode: boolean,
   busy: boolean,
   snapshot: () => WorkspaceSnapshot,
-  setMessage: (message: string) => void
+  { setCropIndex, setMessage }: Pick<WorkspaceSurfaceOptions, 'setCropIndex' | 'setMessage'>
 ) {
-  const [cropIndex, setCropIndex] = useState<number>();
-  const handleCrop = useCallback(
+  return useCallback(
     (index: number) => {
       if (workspaceMode) setCropIndex(current => (current === index ? undefined : index));
       else if (!busy) void handOffCrop(snapshot(), index, setMessage);
     },
-    [busy, setMessage, snapshot, workspaceMode]
+    [busy, setCropIndex, setMessage, snapshot, workspaceMode]
   );
-  return { cropIndex, setCropIndex, handleCrop };
 }
 
 async function handOffCrop(
@@ -150,12 +149,7 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
   const optionsRef = useLatest(options);
   const snapshot = useCallback(() => workspaceSnapshot(options), [options]);
   const busy = isBusy(options.status);
-  const { cropIndex, setCropIndex, handleCrop } = useCropSelection(
-    workspaceMode,
-    busy,
-    snapshot,
-    options.setMessage
-  );
+  const handleCrop = useCropAction(workspaceMode, busy, snapshot, options);
   const requestFetch = useCallback((target: FetchTarget) => {
     setFetchIntent(current => ({ id: (current?.id ?? 0) + 1, target }));
   }, []);
@@ -175,7 +169,7 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
           session.setFrameExportSettings(snapshot.frameExportSettings);
           session.setRemoveAudioIndexes(new Set(snapshot.removeAudioIndexes));
           if (snapshot.autoStartDownload) setDownloadIntent(intent => intent + 1);
-          setCropIndex(snapshot.cropIndex);
+          session.setCropIndex(snapshot.cropIndex);
           if (snapshot.intent === 'fetch') requestFetch(snapshot.acquisition.kind);
           return;
         }
@@ -199,7 +193,7 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
         }
       })
       .catch(() => {});
-  }, [optionsRef, requestFetch, setCropIndex, workspaceMode]);
+  }, [optionsRef, requestFetch, workspaceMode]);
 
   useEffect(() => {
     if (!workspaceMode)
@@ -257,7 +251,6 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
 
   return {
     workspaceMode,
-    cropIndex,
     handleCrop,
     workspaceExists,
     confirmReplace,

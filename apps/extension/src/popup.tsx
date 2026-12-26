@@ -241,6 +241,7 @@ export default function Popup() {
   >({});
   const [itemRuntimes, setItemRuntimes] = useState<ItemRuntimes>({});
   const [removeAudioIndexes, setRemoveAudioIndexes] = useState<Set<number>>(new Set());
+  const [cropIndex, setCropIndex] = useState<number>();
   const [autoDetected, setAutoDetected] = useState(false);
   const [platform, setPlatform] = useState<'instagram' | 'whatsapp'>('instagram');
   const [whatsappActive, setWhatsappActive] = useState(false);
@@ -313,6 +314,9 @@ export default function Popup() {
     resultsGeneration.current++;
     pendingFrameDefaults.current.clear();
     setItemRuntimes({});
+    setFrameExportSettings({});
+    setRemoveAudioIndexes(new Set());
+    setCropIndex(undefined);
     setMediaItems(action);
   }, []);
 
@@ -322,7 +326,6 @@ export default function Popup() {
     login,
     setFetchedUrl,
     setMediaItems: replaceMediaItems,
-    setFrameExportSettings,
     setStatus,
     setMessage,
     onSuccess: () => {
@@ -737,8 +740,6 @@ export default function Popup() {
       setAcquisition(next);
       setFetchedUrl('');
       replaceMediaItems([]);
-      setFrameExportSettings({});
-      setRemoveAudioIndexes(new Set());
       setSourceFailure(undefined);
       clearAttemptRef.current();
       setStatus('idle');
@@ -865,7 +866,6 @@ export default function Popup() {
 
   const {
     workspaceMode,
-    cropIndex,
     handleCrop,
     workspaceExists,
     confirmReplace,
@@ -895,6 +895,7 @@ export default function Popup() {
     setFrameExportSettings,
     removeAudioIndexes,
     setRemoveAudioIndexes,
+    setCropIndex,
     setAutoDetected,
   });
 
