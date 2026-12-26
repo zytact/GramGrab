@@ -89,12 +89,30 @@ export async function cacheInput(
       controller.enqueue(chunk);
     },
   });
+  // Track errors raised by the response body separately from writable errors,
+  // so a dropped connection is not reported as a storage failure.
+  const reader = response.body.getReader();
+  let bodyFailed = false;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (cause) {
+        bodyFailed = true;
+        controller.error(cause);
+      }
+    },
+    cancel: reason => reader.cancel(reason),
+  });
   try {
-    await response.body.pipeThrough(progress).pipeTo(writable);
+    await body.pipeThrough(progress).pipeTo(writable);
     onProgress(1);
     return handle.getFile();
   } catch (error) {
     await removeOutput(outputName(operationId)).catch(() => undefined);
+    if (bodyFailed) throw instagramFailure('MEDIA_NETWORK_FAILED', 'media-transfer', error);
     if (error instanceof DOMException && error.name === 'QuotaExceededError')
       throw instagramFailure('SILENT_STORAGE_CAPACITY_EXCEEDED', 'silent-storage', error);
     if (isOperationFailure(error)) throw error;

@@ -99,7 +99,7 @@ describe('silent video OPFS cleanup', () => {
 
     await expect(
       cacheInput(requestId, 'https://example.com/video.mp4', () => {})
-    ).rejects.toMatchObject({ code: 'SILENT_STORAGE_WRITE_FAILED' });
+    ).rejects.toMatchObject({ code: 'MEDIA_NETWORK_FAILED' });
     expect(directory.files.has(`${requestId}.source.mp4`)).toBe(true);
     expect(directory.files.has(`${requestId}.json`)).toBe(true);
 
@@ -109,6 +109,23 @@ describe('silent video OPFS cleanup', () => {
     await expect(sweepOutputs()).resolves.toBeUndefined();
     expect(directory.files.has(`${requestId}.source.mp4`)).toBe(false);
     expect(directory.files.has(`${requestId}.json`)).toBe(false);
+  });
+
+  it('reports a dropped download body as MEDIA_NETWORK_FAILED', async () => {
+    const requestId = '20000000-0000-4000-8000-000000000001';
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]));
+        controller.error(new TypeError('network connection lost'));
+      },
+    });
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(new Response(body, { headers: { 'Content-Length': '6' } }))
+    );
+
+    await expect(
+      cacheInput(requestId, 'https://example.com/video.mp4', () => {})
+    ).rejects.toMatchObject({ code: 'MEDIA_NETWORK_FAILED' });
   });
 
   it('removes a failed generated output while retaining cached input for re-encoding', async () => {
