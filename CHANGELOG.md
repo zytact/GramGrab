@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.11.9](https://github.com/zytact/GramGrab/compare/v4.11.8...v4.11.9) (2026-12-26)
+
+
+### Performance Improvements
+
+* **history:** re-download many items from one post 10x+ faster with a single lookup ([#507](https://github.com/zytact/GramGrab/issues/507)) ([03f7b58](https://github.com/zytact/GramGrab/commit/03f7b5825f39e147f44dbbc3bd579ff34625a7d1))
+* **instagram:** stop a post lookup after two unanswered requests ([#509](https://github.com/zytact/GramGrab/issues/509)) ([4b437a3](https://github.com/zytact/GramGrab/commit/4b437a3de4a62d8aa3331cde8fb2048f77f32ac6))
+* **silent:** stop CLI and Watches video exports leaving gigabytes of temp files ([#505](https://github.com/zytact/GramGrab/issues/505)) ([757fc45](https://github.com/zytact/GramGrab/commit/757fc45426f88450b287bd7869e4c24fe80552a1))
+* **watch:** cut background wake work 5x+ for 50 Watches by skipping idle ones ([#498](https://github.com/zytact/GramGrab/issues/498)) ([5b89a33](https://github.com/zytact/GramGrab/commit/5b89a33a26a16e5bdf6153866a5bf20c93198c8b))
+* **watch:** reuse the account confirmed by Find account ([#508](https://github.com/zytact/GramGrab/issues/508)) ([1415a08](https://github.com/zytact/GramGrab/commit/1415a08590a1910fb1b39d373312b84376f77700))
+* **watch:** save new Watch media up to 15x faster by skipping a page read per item ([#496](https://github.com/zytact/GramGrab/issues/496)) ([2351a82](https://github.com/zytact/GramGrab/commit/2351a82f01c0347526d766257431b56389edc71b))
+* **watch:** stop big Watches inboxes freezing on every click, 14x+ faster on slow devices ([#497](https://github.com/zytact/GramGrab/issues/497)) ([2280654](https://github.com/zytact/GramGrab/commit/2280654f62a376c6c3938a7ea0c32ddca48a3893))
+
 ## [4.11.8](https://github.com/zytact/GramGrab/compare/v4.11.7...v4.11.8) (2026-12-25)
 
 
