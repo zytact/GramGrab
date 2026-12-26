@@ -300,6 +300,30 @@ async function runFirstCheck(first: FirstCheck): Promise<boolean> {
 
 const lastViewers: Partial<Record<InstagramLogin, string>> = {};
 
+async function admitForLogin(login: InstagramLogin, linkedId: string | undefined) {
+  const lastViewer = (await verifiedViewerId(login)) ?? lastViewers[login];
+  return admitFirstCheck(
+    login,
+    viewerId => runsAs(login, viewerId, linkedId) && (lastViewer ?? viewerId) === viewerId
+  );
+}
+
+async function readViewer(
+  login: InstagramLogin,
+  linkedId: string | undefined,
+  first: FirstCheck | undefined
+): Promise<string | undefined> {
+  const viewer = await verifyViewer(login);
+  if (viewer._tag === 'Right') {
+    lastViewers[login] = viewer.right.accountId;
+    return viewer.right.accountId;
+  }
+  if (first && isPacing(viewer.left._tag))
+    await settleFirstCheck(first, schedule => releaseFirstCheck(schedule, first, Date.now()));
+  await viewerRefused(login, viewer.left._tag, linkedId);
+  return undefined;
+}
+
 /**
  * The verified account of `login` when its Watch work may run now. The linked login runs only
  * while it is linked and its session has not ended, and only as the linked account.
@@ -312,26 +336,13 @@ async function readyViewer(
 ): Promise<string | undefined> {
   if (state[SUSPENDED_KEYS[login]]) return undefined;
   const owned = watches.filter(watch => runsAs(login, watch.viewerId, linkedId));
-  const lastViewer = (await verifiedViewerId(login)) ?? lastViewers[login];
   const hasOrdinaryWork = hasDueWork(state, owned);
-  const first = hasOrdinaryWork
-    ? undefined
-    : await admitFirstCheck(
-        login,
-        viewerId => runsAs(login, viewerId, linkedId) && (lastViewer ?? viewerId) === viewerId
-      );
-  if (!first && !hasOrdinaryWork) return undefined;
-  const viewer = await verifyViewer(login);
-  if (viewer._tag === 'Left') {
-    if (first && isPacing(viewer.left._tag))
-      await settleFirstCheck(first, schedule => releaseFirstCheck(schedule, first, Date.now()));
-    await viewerRefused(login, viewer.left._tag, linkedId);
-    return undefined;
-  }
-  const { accountId } = viewer.right;
-  lastViewers[login] = accountId;
-  if (first?.viewerId === accountId && !(await runFirstCheck(first))) return undefined;
-  return runsAs(login, accountId, linkedId) ? accountId : undefined;
+  const first = hasOrdinaryWork ? undefined : await admitForLogin(login, linkedId);
+  if (!hasOrdinaryWork && !first) return undefined;
+  const viewerId = await readViewer(login, linkedId, first);
+  if (viewerId === undefined || !runsAs(login, viewerId, linkedId)) return undefined;
+  if (first?.viewerId === viewerId && !(await runFirstCheck(first))) return undefined;
+  return viewerId;
 }
 
 const isPacing = (reason: string) => reason === 'WatchRequestDeferred' || reason === 'RateLimited';
