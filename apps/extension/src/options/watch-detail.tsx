@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import {
   AccountIdSelector,
   InstagramLogin,
@@ -27,8 +27,15 @@ import type {
 import { failureMessage, FAILURE_PRESENTATION } from '../errors/presentation.ts';
 import { StoryExpiry } from '../popup/story-expiry.tsx';
 import { KIND_LABEL, relativeTime, WATCH_AVATAR_NOTE } from './copy.ts';
-import { RowRecovery, useInboxSelection } from './inbox-export.tsx';
-import { InboxThumbnail } from './inbox-thumbnails.tsx';
+import {
+  RowRecovery,
+  useInboxSelection,
+  useRowActions,
+  type RowActions,
+  type RowState,
+} from './inbox-export.tsx';
+import { ShowMoreRows, useLoadedRows } from './inbox-rows.tsx';
+import { InboxThumbnail, type InboxThumbnails } from './inbox-thumbnails.tsx';
 import { Avatar } from './avatar.tsx';
 import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { OWNER_LABEL, OwnerTag, type LoginList } from './owners.tsx';
@@ -209,35 +216,51 @@ function ExportResult({
 }
 
 /** An inbox row's running download, then its result and recovery. */
-function InboxRowStatus({ entry }: { entry: DiscoverySummary }) {
-  const exporter = useInboxSelection();
-  const row = exporter.rows.get(entry.entryId);
-  const outcome = exporter.outcomes.get(entry.entryId) ?? entry.manualExport;
+function InboxRowStatus({
+  entry,
+  row,
+  outcome,
+  disabled,
+  onRetry,
+}: {
+  entry: DiscoverySummary;
+  row: RowState | undefined;
+  outcome: InboxExportOutcome | undefined;
+  disabled: boolean;
+  onRetry: RowActions['retry'];
+}) {
   if (row?._tag === 'saving') return <span className="opt-meta">Saving…</span>;
   return (
     <>
       {outcome && <ExportResult entry={entry} outcome={outcome} />}
       {row && <span className="opt-meta opt-error">{FAILURE_PRESENTATION[row.code].title}</span>}
-      {outcome && <RowRecovery entry={entry} outcome={outcome} />}
+      {outcome && (
+        <RowRecovery entry={entry} outcome={outcome} disabled={disabled} onRetry={onRetry} />
+      )}
     </>
   );
 }
 
 type Avatars = WatchAvatarsResponse['watches'];
 
-/** The entry's media link, after its account and Avatar when `avatars` is given. */
-function EntryHeading({ entry, avatars }: { entry: DiscoverySummary; avatars?: Avatars }) {
+interface EntryAccount {
+  readonly showAccount: boolean;
+  readonly avatar: string | undefined;
+}
+
+/** The entry's media link, after its account and Avatar when `showAccount` is set. */
+function EntryHeading({ entry, showAccount, avatar }: { entry: DiscoverySummary } & EntryAccount) {
   const link = (
     <a className="opt-entry-link" href={entry.instagramUrl} target="_blank" rel="noreferrer">
       {MEDIA_LABEL[entry.mediaType]}
       {entry.childCount ? ` of ${entry.childCount}` : ''}
     </a>
   );
-  if (!avatars) return <div>{link}</div>;
+  if (!showAccount) return <div>{link}</div>;
   return (
     <div className="opt-row opt-entry-head">
       <Avatar
-        src={avatars[entry.watchId]}
+        src={avatar}
         username={entry.username}
         size="sm"
         placeholderHint={WATCH_AVATAR_NOTE}
@@ -250,10 +273,10 @@ function EntryHeading({ entry, avatars }: { entry: DiscoverySummary; avatars?: A
 }
 
 /** What every discovery row shows about its entry. */
-function EntrySummary({ entry, avatars }: { entry: DiscoverySummary; avatars?: Avatars }) {
+function EntrySummary({ entry, ...account }: { entry: DiscoverySummary } & EntryAccount) {
   return (
     <>
-      <EntryHeading entry={entry} avatars={avatars} />
+      <EntryHeading entry={entry} {...account} />
       <EntryMeta entry={entry} />
       <StoryExpiry expiresAt={entry.expiresAt} />
       <OutcomeChips entry={entry} />
@@ -262,42 +285,68 @@ function EntrySummary({ entry, avatars }: { entry: DiscoverySummary; avatars?: A
 }
 
 /** One collected entry with its thumbnail, selection, download and removal. */
-function InboxRow({ entry, avatars }: { entry: DiscoverySummary; avatars?: Avatars }) {
-  const exporter = useInboxSelection();
-  const saving = exporter.rows.get(entry.entryId)?._tag === 'saving';
+const InboxRow = memo(function InboxRow({
+  entry,
+  position,
+  total,
+  selected,
+  busy,
+  row,
+  outcome,
+  thumbnails,
+  actions,
+  ...account
+}: {
+  entry: DiscoverySummary;
+  position: number;
+  total: number;
+  selected: boolean;
+  busy: boolean;
+  row: RowState | undefined;
+  outcome: InboxExportOutcome | undefined;
+  thumbnails: InboxThumbnails;
+  actions: RowActions;
+} & EntryAccount) {
+  const disabled = busy || row?._tag === 'saving';
   return (
-    <div className="opt-line opt-row opt-top">
+    <li className="opt-line opt-row opt-top" aria-setsize={total} aria-posinset={position}>
       <input
         type="checkbox"
         aria-label="Select inbox item"
-        checked={exporter.selected.has(entry.entryId)}
-        disabled={exporter.busy || saving}
-        onChange={() => exporter.toggle(entry)}
+        checked={selected}
+        disabled={disabled}
+        onChange={() => actions.toggle(entry)}
       />
-      <InboxThumbnail entry={entry} thumbnails={exporter.thumbnails} />
+      <InboxThumbnail entry={entry} thumbnails={thumbnails} />
       <div className="opt-grow">
-        <EntrySummary entry={entry} avatars={avatars} />
-        <InboxRowStatus entry={entry} />
+        <EntrySummary entry={entry} {...account} />
+        <InboxRowStatus
+          entry={entry}
+          row={row}
+          outcome={outcome}
+          disabled={disabled}
+          onRetry={actions.retry}
+        />
       </div>
       <button
         className="opt-btn"
-        disabled={exporter.busy || saving || entry.unavailable !== undefined}
-        onClick={() => exporter.downloadEntry(entry)}
+        disabled={disabled || entry.unavailable !== undefined}
+        onClick={() => actions.download(entry)}
       >
         Download
       </button>
       {entry.inboxUntil !== undefined && (
         <button
           className="opt-btn opt-ghost"
-          disabled={exporter.busy || saving}
-          onClick={() => exporter.remove([entry])}
+          disabled={disabled}
+          onClick={() => actions.remove(entry)}
         >
           Remove
         </button>
       )}
-    </div>
+    </li>
   );
-}
+});
 
 /**
  * Inbox entries a person can select, download or remove. Exporting keeps entries in the inbox.
@@ -305,12 +354,16 @@ function InboxRow({ entry, avatars }: { entry: DiscoverySummary; avatars?: Avata
 function InboxList({
   entries,
   avatars,
+  view = '',
 }: {
   entries: readonly DiscoverySummary[];
   avatars?: Avatars;
+  view?: string;
 }) {
   const exporter = useInboxSelection();
   const shown = entries.filter(entry => !exporter.removing.has(entry.entryId));
+  const actions = useRowActions(exporter);
+  const { list, loaded, showMore } = useLoadedRows(shown, view);
   if (shown.length === 0) return <p className="opt-meta">Nothing here yet.</p>;
   return (
     <>
@@ -323,9 +376,32 @@ function InboxList({
           Select all
         </button>
       </div>
-      {shown.map(entry => (
-        <InboxRow key={entry.entryId} entry={entry} avatars={avatars} />
-      ))}
+      <ul ref={list} className="opt-entries">
+        {loaded.map((entry, index) => (
+          <InboxRow
+            key={entry.entryId}
+            entry={entry}
+            position={index + 1}
+            total={shown.length}
+            showAccount={avatars !== undefined}
+            avatar={avatars?.[entry.watchId]}
+            selected={exporter.selected.has(entry.entryId)}
+            busy={exporter.busy}
+            row={exporter.rows.get(entry.entryId)}
+            outcome={exporter.outcomes.get(entry.entryId) ?? entry.manualExport}
+            thumbnails={exporter.thumbnails}
+            actions={actions}
+          />
+        ))}
+      </ul>
+      {loaded.length < shown.length && (
+        <ShowMoreRows
+          loaded={loaded.length}
+          remaining={shown.length - loaded.length}
+          onReach={showMore}
+          list={list}
+        />
+      )}
     </>
   );
 }
@@ -466,7 +542,11 @@ function FilteredInbox({
       <FilterChips label="Account" disabled={exporter.busy} filter={account} />
       <FilterChips label="Media type" disabled={exporter.busy} filter={media} />
       {shown.length > 0 ? (
-        <InboxList entries={shown} avatars={avatars} />
+        <InboxList
+          entries={shown}
+          avatars={avatars}
+          view={`${account.picked.key} ${media.picked.key}`}
+        />
       ) : (
         <p className="opt-meta" role="status">
           Nothing matches these filters.

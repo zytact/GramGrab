@@ -24,6 +24,7 @@ export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin)
   const login = useLatest(loginOf);
   const [thumbnails] = useState(() => {
     const cache = new Map<string, Promise<string | undefined>>();
+    const viewers = new Map<string, number>();
     const limit = concurrencyLimit(PARALLEL_LOADS);
     const halted = new Set<InstagramLogin>();
     const fresh = async (entry: DiscoverySummary) => {
@@ -53,9 +54,30 @@ export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin)
       cache.set(entryId, promise);
       return promise;
     };
+    const loadWhileViewed = (entry: DiscoverySummary) =>
+      cache.get(entry.entryId) ??
+      remember(entry.entryId, async () => {
+        if (viewers.has(entry.entryId)) return stored(entry);
+        cache.delete(entry.entryId);
+        return undefined;
+      });
+    const addViewers = (entryId: string, change: number) => {
+      const count = (viewers.get(entryId) ?? 0) + change;
+      if (count > 0) viewers.set(entryId, count);
+      else viewers.delete(entryId);
+    };
     return {
-      load: (entry: DiscoverySummary) =>
-        cache.get(entry.entryId) ?? remember(entry.entryId, () => stored(entry)),
+      view: (entry: DiscoverySummary, show: (url: string | undefined) => void) => {
+        let viewing = true;
+        addViewers(entry.entryId, 1);
+        void loadWhileViewed(entry).then(url => {
+          if (viewing) show(url);
+        });
+        return () => {
+          viewing = false;
+          addViewers(entry.entryId, -1);
+        };
+      },
       /**
        * Replaces a thumbnail the page could not show: inline data through the worker, or else a
        * fresh preview, since a URL kept from earlier in the session may have expired.
@@ -72,41 +94,35 @@ export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin)
   return thumbnails;
 }
 
+export type InboxThumbnails = ReturnType<typeof useInboxThumbnails>;
+
 /** A row's recorded thumbnail, loaded once the row scrolls near the viewport. */
 export function InboxThumbnail({
   entry,
   thumbnails,
 }: {
   entry: DiscoverySummary;
-  thumbnails: ReturnType<typeof useInboxThumbnails>;
+  thumbnails: InboxThumbnails;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   /** `null` once no thumbnail can be shown. */
   const [src, setSrc] = useState<string | null>();
+  const settled = src !== undefined;
   /** A kept URL may have expired and its fresh one may still need inline data. */
   const repairs = useRef(0);
   useEffect(() => {
+    if (settled) return;
     const observer = new IntersectionObserver(
-      ([row]) => {
-        if (!row?.isIntersecting) return;
-        setVisible(true);
-        observer.disconnect();
-      },
+      changes => setVisible(changes.at(-1)?.isIntersecting ?? false),
       { rootMargin: '200px' }
     );
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();
-  }, []);
+  }, [settled]);
   useEffect(() => {
     if (!visible) return;
-    let current = true;
-    void thumbnails.load(entry).then(url => {
-      if (current) setSrc(url ?? null);
-    });
-    return () => {
-      current = false;
-    };
+    return thumbnails.view(entry, url => setSrc(url ?? null));
   }, [visible, entry, thumbnails]);
   const shape = entry.mediaType === 'avatar' ? ' opt-thumb-round' : '';
   return (
