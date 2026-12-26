@@ -1766,6 +1766,23 @@ describe('Popup', () => {
       expect(retry).toHaveProperty('disabled', false);
     });
 
+    it('leaves focus in an open diagnostics preview when another item fails', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      await user.click(await screen.findByRole('button', { name: 'Skip affected videos' }));
+      await act(async () => photo.resolve());
+      const trigger = await screen.findByRole('button', { name: 'Copy diagnostics' });
+      await user.click(trigger);
+      const preview = screen.getByRole('dialog', { name: 'Diagnostics preview' });
+
+      await act(async () => processing.reject(new Error('The media worker stopped.')));
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 2 failed, 0 skipped/));
+      expect(preview.contains(document.activeElement)).toBe(true);
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
     it('is announced once, so a later result leaves focus where the person moved it', async () => {
       const { user, summary, photo, inspection, processing } = await startMixedBatch();
       await act(async () => inspection.resolve());

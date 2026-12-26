@@ -52,9 +52,10 @@ describe('an export whose runner dies', () => {
     harness = createExtensionHarness();
     await harness.loadWorker();
     await harness.loadRunner();
+    let tabId = 1;
     harness.browser.windows.create.mockImplementation(async () => {
-      await harness.loadRunner();
-      return { id: 2, tabs: [{ id: 1 }] };
+      await harness.loadRunner(++tabId);
+      return { id: tabId, tabs: [] };
     });
   });
 
@@ -123,11 +124,11 @@ describe('an export whose runner dies', () => {
         { tab: { id: tab } }
       );
     const [first, second] = command.operations;
-    harness.browser.tabs.sendMessage.mockImplementationOnce(async () => {
-      await report(1, first?.operationId, 1);
-      await report(1, first?.operationId, 1);
-      await report(1, '00000000-0000-4000-8000-000000000009', 9);
-      await report(9, second?.operationId, 2);
+    harness.browser.tabs.sendMessage.mockImplementationOnce(async tabId => {
+      await report(tabId, first?.operationId, 1);
+      await report(tabId, first?.operationId, 1);
+      await report(tabId, '00000000-0000-4000-8000-000000000009', 9);
+      await report(tabId + 7, second?.operationId, 2);
       throw new Error('The message channel closed.');
     });
 
@@ -175,7 +176,7 @@ describe('an export whose runner dies', () => {
     });
     expect(harness.browser.tabs.sendMessage).toHaveBeenCalledTimes(2);
     expect(harness.browser.tabs.sendMessage).toHaveBeenLastCalledWith(
-      1,
+      3,
       expect.objectContaining({
         command: expect.objectContaining({
           operations: command.operations.map(({ operationId }) =>

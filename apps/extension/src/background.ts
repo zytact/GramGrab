@@ -713,7 +713,7 @@ async function getRunner(): Promise<number> {
       throw new Error('The extension runner was discarded while it opened.');
     }
     runnerWindowId = runnerWindow.id;
-    runnerTabId = runnerWindow.tabs?.[0]?.id;
+    runnerTabId ??= runnerWindow.tabs?.[0]?.id;
   }
   return Promise.race([
     ready,
