@@ -1,7 +1,7 @@
 import { vi } from 'vite-plus/test';
 import type { ExtensionHarness } from './extension-harness.ts';
 import type { createWatchInstagram } from './watch-instagram.ts';
-import { createMemoryDirectory, workerAdapter } from './silent-browser.ts';
+import { createMemoryDirectory, createMemoryLocks, workerAdapter } from './silent-browser.ts';
 import { decodeSilentWorkerRequest } from '../silent-video/contracts.ts';
 export async function processingBrowser(
   harness: ExtensionHarness,
@@ -76,8 +76,12 @@ export async function processingBrowser(
 
 export function silentBrowser() {
   const directory = createMemoryDirectory();
+  const locks = createMemoryLocks();
   vi.stubGlobal('Worker', workerAdapter.Worker);
-  vi.stubGlobal('navigator', { storage: { getDirectory: () => Promise.resolve(directory) } });
+  vi.stubGlobal('navigator', {
+    storage: { getDirectory: () => Promise.resolve(directory) },
+    locks,
+  });
   workerAdapter.onCreate = worker => {
     worker.onRequest = raw => {
       void decodeSilentWorkerRequest(raw).then(request => {
@@ -108,4 +112,5 @@ export function silentBrowser() {
       });
     };
   };
+  return { locks };
 }

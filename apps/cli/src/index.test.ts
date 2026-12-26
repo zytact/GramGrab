@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Effect, Schema } from 'effect';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import {
   Accepted,
   CommandFailure,
@@ -39,25 +39,25 @@ import { versionSkewHint } from './update.ts';
 import { createProgressPrinter, HELP, parseCliArguments, request } from './index.ts';
 import { WATCH_SUBCOMMANDS } from './watch.ts';
 
-interface CliProcessResult {
+const PROCESS_TIMEOUT_MS = 25_000;
+const SPAWNS_CLI = { timeout: 30_000 };
+
+interface NodeProcessResult {
   readonly code: number | null;
   readonly stdout: string;
   readonly stderr: string;
 }
 
-function runCliProcess(
+function runNode(
   arguments_: readonly string[],
-  endpoint?: string
-): Promise<CliProcessResult> {
+  env: NodeJS.ProcessEnv = process.env
+): Promise<NodeProcessResult> {
   return new Promise((resolveResult, reject) => {
-    const child = spawn(process.execPath, [resolve('apps/cli/bin/gramgrab.mjs'), ...arguments_], {
-      cwd: process.cwd(),
-      env: endpoint ? { ...process.env, GRAMGRAB_IPC_PATH: endpoint } : process.env,
-    });
+    const child = spawn(process.execPath, arguments_, { env, timeout: PROCESS_TIMEOUT_MS });
     const stdout = child.stdout;
     const stderr = child.stderr;
     if (!stdout || !stderr) {
-      reject(new Error('CLI process did not expose output streams.'));
+      reject(new Error('Node process did not expose output streams.'));
       return;
     }
     let stdoutText = '';
@@ -69,15 +69,40 @@ function runCliProcess(
   });
 }
 
-const SPAWNS_CLI = { timeout: 30_000 };
+const SOURCE_LAUNCHER = resolve('apps/cli/bin/gramgrab.mjs');
 
 const temporaryDirectories: string[] = [];
+let bundledCli: string;
 
-afterEach(async () => {
+beforeAll(async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'gramgrab-bundle-'));
+  temporaryDirectories.push(directory);
+  const packed = await runNode([
+    resolve('node_modules/vite-plus/bin/vp'),
+    'pack',
+    '--no-clean',
+    '--out-dir',
+    directory,
+  ]);
+  if (packed.code !== 0) throw new Error(`vp pack failed: ${packed.stdout}${packed.stderr}`);
+  bundledCli = join(directory, 'gramgrab.mjs');
+}, SPAWNS_CLI.timeout);
+
+afterAll(async () => {
   await Promise.all(
-    temporaryDirectories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))
+    temporaryDirectories.map(directory => rm(directory, { recursive: true, force: true }))
   );
 });
+
+function runCliProcess(
+  arguments_: readonly string[],
+  endpoint?: string
+): Promise<NodeProcessResult> {
+  return runNode(
+    [bundledCli, ...arguments_],
+    endpoint ? { ...process.env, GRAMGRAB_IPC_PATH: endpoint } : process.env
+  );
+}
 
 async function testEndpoint(): Promise<string> {
   if (process.platform === 'win32') return String.raw`\\.\pipe\gramgrab-cli-${crypto.randomUUID()}`;
@@ -481,7 +506,7 @@ describe('CLI watch grammar', () => {
   });
 });
 
-describe('CLI login choice', SPAWNS_CLI, () => {
+describe.concurrent('CLI login choice', SPAWNS_CLI, () => {
   it('sends --login linked on the request and parses the command as it would without', async () => {
     const endpoint = await testEndpoint();
     const server = await answeringServer(endpoint, () =>
@@ -509,7 +534,7 @@ describe('CLI login choice', SPAWNS_CLI, () => {
   });
 });
 
-describe('CLI export plan', SPAWNS_CLI, () => {
+describe.concurrent('CLI export plan', SPAWNS_CLI, () => {
   it('sends a plan file as an Export with each operation, crop included', async () => {
     const endpoint = await testEndpoint();
     const server = await answeringServer(endpoint, () =>
@@ -541,7 +566,7 @@ describe('CLI export plan', SPAWNS_CLI, () => {
   });
 });
 
-describe('CLI watch process', SPAWNS_CLI, () => {
+describe.concurrent('CLI watch process', SPAWNS_CLI, () => {
   it('prints every kind progress on stderr and a single unsuccessful terminal result on stdout', async () => {
     const endpoint = await testEndpoint();
     const watchId = 'ad7a60ff-5e9f-470f-b036-f116e32fda41';
@@ -711,9 +736,16 @@ describe('CLI watch process', SPAWNS_CLI, () => {
   });
 });
 
-describe('CLI output', () => {
+describe.concurrent('CLI output', () => {
   it('prints help and exits 0', SPAWNS_CLI, async () => {
     await expect(runCliProcess(['--help'])).resolves.toMatchObject({ code: 0, stdout: HELP });
+  });
+
+  it('starts from TypeScript source through the development launcher', SPAWNS_CLI, async () => {
+    await expect(runNode([SOURCE_LAUNCHER, '--help'])).resolves.toMatchObject({
+      code: 0,
+      stdout: HELP,
+    });
   });
 
   it.each([false, true])(
@@ -963,7 +995,7 @@ describe('CLI Watch attention and inbox grammar', () => {
   ])('rejects invalid grammar %j', (...args) => expect(() => command(...args)).toThrow());
 });
 
-describe('CLI partial terminal results', SPAWNS_CLI, () => {
+describe.concurrent('CLI partial terminal results', SPAWNS_CLI, () => {
   it.each([
     {
       args: ['watch', 'needs'],

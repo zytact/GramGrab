@@ -21,6 +21,13 @@ type Listener = (
   sendResponse: (r: unknown) => void
 ) => boolean | void;
 
+const isRunnerNotice = (message: unknown) =>
+  typeof message === 'object' &&
+  message !== null &&
+  'type' in message &&
+  typeof message.type === 'string' &&
+  message.type.startsWith('RUNNER_');
+
 /** In-memory `storage.local`/`storage.session` that round-trips values like the browser does. */
 class FakeStorageArea {
   readonly data = new Map<string, string>();
@@ -145,11 +152,14 @@ export function createExtensionHarness() {
   const incognito = { allowed: true, cookies: undefined as Record<string, string> | undefined };
   let sessionRules: NonNullable<SessionRuleUpdate['addRules']> = [];
 
+  let runnerTabId = 1;
   const fakeBrowser = {
     runtime: {
       getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
       getManifest: vi.fn(() => ({ version: 'test' })),
-      sendMessage: vi.fn((message: unknown) => send(message)),
+      sendMessage: vi.fn((message: unknown) =>
+        send(message, isRunnerNotice(message) ? { tab: { id: runnerTabId } } : {})
+      ),
       openOptionsPage: vi.fn(async () => undefined),
       onMessage: {
         addListener: vi.fn((listener: Listener) => {
@@ -322,7 +332,8 @@ export function createExtensionHarness() {
     await import('../background.ts');
   }
 
-  async function loadRunner() {
+  async function loadRunner(tabId = 1) {
+    runnerTabId = tabId;
     if (!runnerListener) {
       loadingRunner = true;
       try {
@@ -331,7 +342,7 @@ export function createExtensionHarness() {
         loadingRunner = false;
       }
     }
-    await send({ type: 'RUNNER_READY' }, { tab: { id: 1 } });
+    await send({ type: 'RUNNER_READY' }, { tab: { id: tabId } });
   }
 
   function send<T = unknown>(message: unknown, sender: { tab?: { id: number } } = {}): Promise<T> {

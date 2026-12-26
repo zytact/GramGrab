@@ -1,8 +1,13 @@
 import { browser } from '../lib/browser.ts';
-import type { BackgroundMessageType, MessageOf, MessageResponse } from './contracts.ts';
+import type {
+  BackgroundMessageType,
+  MessageOf,
+  MessageResponse,
+  NotificationType,
+} from './contracts.ts';
 
 type Answerable = MessageOf<BackgroundMessageType>;
-type Notification = MessageOf<'RUNNER_READY' | 'RUNNER_PROGRESS'>;
+type Notification = MessageOf<NotificationType>;
 
 interface MessageSender {
   sendMessage: (message: unknown) => Promise<unknown>;

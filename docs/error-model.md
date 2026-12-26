@@ -29,7 +29,7 @@ causes are never ordinary UI copy or serialized report data.
 | `IG_LINKED_LOGIN_MISSING`              | batch | never                                   | none                                                    | none                     | linked login             |
 | `IG_LINKED_LOGIN_ENDED`                | batch | after user action                       | none                                                    | none                     | linked login             |
 | `SOURCE_NETWORK_FAILED`                | batch | once automatically, then manual refetch | `refetch-source`                                        | cause                    | network                  |
-| `SOURCE_SERVER_FAILED`                 | batch | once automatically, then manual refetch | `refetch-source`                                        | cause                    | upstream server          |
+| `SOURCE_SERVER_FAILED`                 | batch | manual refetch                          | `refetch-source`                                        | cause                    | upstream server          |
 | `SOURCE_UNEXPECTED_FAILURE`            | batch | once automatically                      | `refetch-source`, `copy-diagnostics`                    | cause, copy offered      | extension boundary       |
 | `MEDIA_URL_EXPIRED`                    | item  | after refetch                           | `refetch-source`                                        | cause                    | upstream signed URL      |
 | `MEDIA_NOT_FOUND`                      | item  | after refetch                           | `refetch-source`, `open-in-instagram`                   | cause                    | upstream media           |
@@ -126,6 +126,11 @@ WhatsApp failures retain structural diagnostics only;
 they never serialize mediabunny exceptions or arbitrary error text.
 Because WhatsApp capture bytes are released on terminal-operation failure, its `SILENT_*`
 presentations offer re-capture rather than the Instagram path's cached-original recovery.
+
+A Post or Shortcode Reel lookup that loses its connection is `SOURCE_NETWORK_FAILED`, even when an
+earlier request in the same lookup got a 5xx. It never continues to another Instagram endpoint, whose
+answer would replace the real cause. `docs/instagram-protocol.md` lists which failures the lookup
+repeats.
 
 `IG_LINKED_LOGIN_MISSING` and `IG_LINKED_LOGIN_ENDED` refuse an operation that asks for the linked
 second login before any request goes out: no login is linked, or Instagram ended its session. Both

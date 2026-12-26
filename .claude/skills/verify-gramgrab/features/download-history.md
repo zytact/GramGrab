@@ -60,14 +60,16 @@ confirm it gained one entry for the same item. Click its
 From the CLI, an entry saved as a frame, silent, rotated, or cropped export
 re-downloads through the runner document, and a direct entry never opens it.
 The popup does those exports itself. Frames and edited images run in the
-popup, and silent or edited videos move to the workspace. One CLI `history redownload` resolves each entry's source once,
+popup, and silent or edited videos move to the workspace. One CLI `history redownload` resolves each distinct source once,
 hands that media to the runner, and keeps a single runner window for every
-entry in the command. To count resolves for Posts, Reels, Stories, or a
+entry in the command. It resolves a source again when its answer is five minutes
+old, or when the last try failed for anything but a rate limit or refused
+sign-in. To count resolves for Posts, Reels, Stories, or a
 profile, run `throttle.mjs` as a pass-through counter in the background before
 the command. After its `attached` line it prints one `passed <path>` line per
 worker request to `www.instagram.com`. Count the `/api/graphql` and
-`/api/v1/media/` lines per entry, and ignore `/`, the home page reads the
-worker makes for its tokens. A Story entry costs two `/api/graphql` lines,
+`/api/v1/media/` lines per source, and ignore `/`, the home page reads the
+worker makes for its tokens. A Story source costs two `/api/graphql` lines,
 so a second resolve shows up as double that:
 
 ```bash

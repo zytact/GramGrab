@@ -51,6 +51,7 @@ export interface DownloadQuery {
 
 export interface BrowserDownload {
   id: number;
+  url?: string;
   state?: string;
   fileSize?: number;
   filename?: string;

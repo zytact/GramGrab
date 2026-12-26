@@ -22,21 +22,20 @@ import {
 import type { HighlightsTrayItem } from './schemas.ts';
 import type { InstantItem } from './schemas.ts';
 
-const GRAPHQL_RETRY_SCHEDULE = Schedule.exponential('200 millis').pipe(
-  Schedule.compose(Schedule.recurs(3))
-);
+type GraphqlError =
+  | NetworkError
+  | GraphQLRequestFailed
+  | RateLimited
+  | ResponseShapeUnknown
+  | WatchRequestDeferred;
 
-const shouldRetryGraphqlError = (
-  err:
-    | NetworkError
-    | GraphQLRequestFailed
-    | RateLimited
-    | ResponseShapeUnknown
-    | WatchRequestDeferred
-): boolean =>
-  err._tag === 'NetworkError' ||
-  err._tag === 'RateLimited' ||
-  (err._tag === 'GraphQLRequestFailed' && err.status >= 500);
+export const repeatWhenDropped = <A, E extends { readonly _tag: string }, R>(
+  request: Effect.Effect<A, E, R>
+) =>
+  Effect.retry(request, {
+    schedule: Schedule.addDelay(Schedule.recurs(1), () => '200 millis'),
+    while: error => error._tag === 'NetworkError',
+  });
 
 const requireSuccessfulResponse = <E>(
   response: Response,
@@ -75,17 +74,12 @@ const parseInstagramLsdToken = (html: string): string | undefined =>
   html.match(/"lsd":"([^"]+)"/)?.[1] ??
   html.match(/name="lsd"\s+value="([^"]+)"/)?.[1];
 
-/** The home page's LSD token, or none when the page names none or cannot be read. */
 const readLsdToken = readHomePage(page => parseInstagramLsdToken(page) !== undefined).pipe(
   Effect.map(({ page }) => parseInstagramLsdToken(page)),
-  Effect.catchAll(() => Effect.succeed(undefined))
+  Effect.catchTag('GraphQLRequestFailed', 'NetworkError', () => Effect.succeed(undefined))
 );
 
-type GraphqlResult = Effect.Effect<
-  Record<string, unknown>,
-  NetworkError | GraphQLRequestFailed | RateLimited | ResponseShapeUnknown | WatchRequestDeferred,
-  InstagramRequests
->;
+type GraphqlResult = Effect.Effect<Record<string, unknown>, GraphqlError, InstagramRequests>;
 
 const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult =>
   Effect.gen(function* () {
@@ -96,7 +90,7 @@ const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult
       response => new GraphQLRequestFailed({ status: response.status })
     );
     return yield* parseGraphqlJson(res);
-  }).pipe(Effect.retry({ schedule: GRAPHQL_RETRY_SCHEDULE, while: shouldRetryGraphqlError }));
+  }).pipe(repeatWhenDropped);
 
 const graphqlParams = (
   operationKey: 'doc_id' | 'query_hash',

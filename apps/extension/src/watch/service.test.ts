@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
-import { WatchStore } from './contracts.ts';
-import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { STORE_BUDGET_BYTES, WatchStore } from './contracts.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
   AccountIdSelector,
   UNATTENDED_DISCLOSURE,
@@ -19,7 +19,7 @@ import {
   type WatchCommand,
 } from '@gramgrab/protocol';
 import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
-import { TARGET, VIEWER, createWatchInstagram } from '../test/watch-instagram.ts';
+import { TARGET, VIEWER, avatarProfile, createWatchInstagram } from '../test/watch-instagram.ts';
 import type { WatchCommandResponse, WatchPreviewResponse } from '../messaging/contracts.ts';
 
 let harness: ExtensionHarness;
@@ -59,6 +59,28 @@ const addTarget = (overrides: Partial<ConstructorParameters<typeof WatchAdd>[0]>
 const storedWatches = () =>
   (harness.local.read('watch-store') as { watches: { username: string; viewerId: string }[] })
     .watches;
+
+const storeAtBudget = () => {
+  const watch = {
+    id: '00000000-0000-4000-8000-000000000001',
+    viewerId: VIEWER.id,
+    targetId: '5005',
+    username: 'creators',
+    createdAt: Date.now(),
+    enabled: true,
+    kinds: ['posts'],
+    actions: ['collect'],
+    discoveries: [],
+  };
+  const seen = { mediaId: '1'.repeat(30), takenAt: Math.floor(Date.now() / 1000) };
+  const count = Math.floor((STORE_BUDGET_BYTES - 400) / (JSON.stringify(seen).length + 1));
+  return {
+    version: 2,
+    watches: [
+      { ...watch, tracking: { posts: { seen: Array.from({ length: count }, () => seen) } } },
+    ],
+  };
+};
 
 describe('adding a Watch', () => {
   it('requires the disclosure acknowledgement on every add, before any request', async () => {
@@ -134,6 +156,159 @@ describe('adding a Watch', () => {
       target: TARGET.username,
     });
     expect(after.account && after.existing?.accountId).toBe(TARGET.id);
+  });
+});
+
+describe('adding the account a preview confirmed', () => {
+  const OTHER = { id: '4004', username: 'creators' };
+  const LINKED = { id: '3003', username: 'creators' };
+  let session: string;
+
+  beforeEach(() => {
+    session = 'session-a';
+    harness.browser.cookies.get.mockImplementation(async ({ name }) => ({
+      value: name === 'sessionid' ? session : 'csrf-token',
+    }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const preview = (target: string = TARGET.username) =>
+    harness.send<WatchPreviewResponse>({ type: 'WATCH_PREVIEW', target });
+
+  const lookupsDuring = async (work: () => Promise<unknown>) => {
+    const before = instagram.state.profileRequests.length;
+    await work();
+    return instagram.state.profileRequests.slice(before);
+  };
+
+  it('asks Instagram nothing and stores the confirmed account', async () => {
+    await preview(` @${TARGET.username} `);
+    vi.mocked(globalThis.fetch).mockClear();
+
+    const added = await addTarget({ target: `https://www.instagram.com/${TARGET.username}/` });
+
+    expect(added.result?._tag === 'WatchAddResult' && added.result.created).toBe(true);
+    expect(storedWatches()).toMatchObject([
+      { viewerId: VIEWER.id, targetId: TARGET.id, username: TARGET.username },
+    ]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('stores the current username when the typed one has been renamed', async () => {
+    instagram.state.profile = avatarProfile(OTHER);
+    instagram.state.accounts = { [TARGET.username]: { id: OTHER.id } };
+    const found = await preview();
+    expect(found.account?.username).toBe(OTHER.username);
+
+    expect(await lookupsDuring(() => addTarget({ target: OTHER.username }))).toEqual([]);
+    expect(storedWatches()).toMatchObject([{ targetId: OTHER.id, username: OTHER.username }]);
+
+    instagram.state.accounts = { [TARGET.username]: { id: TARGET.id } };
+    instagram.state.profile = avatarProfile(TARGET);
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('looks up any other name', async () => {
+    await preview();
+    instagram.state.accounts[OTHER.username] = { id: OTHER.id };
+    instagram.state.profile = avatarProfile(OTHER);
+
+    expect(await lookupsDuring(() => addTarget({ target: OTHER.username }))).toEqual([OTHER.id]);
+    expect(storedWatches()).toMatchObject([{ targetId: OTHER.id, username: OTHER.username }]);
+  });
+
+  it('looks the account up again as another login', async () => {
+    harness.local.write('linked-instagram-login', {
+      version: 1,
+      accountId: LINKED.id,
+      cookies: { sessionid: session, ds_user_id: LINKED.id, csrftoken: 'linked-csrf' },
+    });
+    await preview();
+    const command = WatchAdd.make({
+      target: TARGET.username,
+      kinds: ['stories'],
+      actions: ['collect'],
+      acceptUnattended: true,
+    });
+
+    expect(
+      await lookupsDuring(() => harness.send({ type: 'WATCH_COMMAND', command, login: 'linked' }))
+    ).toEqual([TARGET.id]);
+  });
+
+  it('looks up the account again without a readable session cookie', async () => {
+    harness.browser.cookies.get.mockImplementation(async ({ name }) =>
+      name === 'sessionid' ? null : { value: 'csrf-token' }
+    );
+    expect((await preview()).account?.accountId).toBe(TARGET.id);
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('discards a preview if the session changes during the lookup', async () => {
+    harness.setFetch((url, init) => {
+      const response = instagram.handle(url, init);
+      if (instagram.state.profileRequests.length) session = 'session-b';
+      return response;
+    });
+    expect((await preview()).account?.accountId).toBe(TARGET.id);
+    session = 'session-a';
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('looks the account up again once the session changes', async () => {
+    await preview();
+    session = 'session-b';
+
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('looks the account up again after five minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await preview();
+    vi.setSystemTime(Date.now() + 5 * 60_000 - 1);
+    expect(await lookupsDuring(() => addTarget())).toEqual([]);
+
+    vi.setSystemTime(Date.now() + 1);
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('looks the account up again in a restarted worker', async () => {
+    await preview();
+    await harness.loadWorker();
+
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('forgets the account when a later preview fails', async () => {
+    await preview();
+    instagram.state.profile = { data: { user: null } };
+    expect(failureOf(await preview())?.failure.code).toBe('WATCH_USERNAME_UNCONFIRMED');
+
+    expect(failureOf(await addTarget())?.failure.code).toBe('WATCH_USERNAME_UNCONFIRMED');
+    expect(harness.local.read('watch-store')).toBeUndefined();
+  });
+
+  it('still applies the disclosure, duplicate, conflict, and storage limit checks', async () => {
+    await preview();
+    vi.mocked(globalThis.fetch).mockClear();
+
+    const undisclosed = await addTarget({ acceptUnattended: false });
+    expect(failureOf(undisclosed)?.failure.code).toBe('WATCH_UNATTENDED_NOT_ACCEPTED');
+    harness.local.write('watch-store', storeAtBudget());
+    expect(failureOf(await addTarget())?.failure.code).toBe('WATCH_STORE_CAPACITY_EXCEEDED');
+    await harness.local.remove('watch-store');
+    await addTarget();
+    const again = await addTarget();
+    expect(again.result?._tag === 'WatchAddResult' && again.result.created).toBe(false);
+    expect(failureOf(await addTarget({ actions: ['notify'] }))?.failure.code).toBe(
+      'WATCH_CONFIG_CONFLICT'
+    );
+
+    expect(storedWatches()).toHaveLength(1);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });
 

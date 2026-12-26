@@ -12,6 +12,7 @@ import {
   fetchReelsMedia,
   graphqlFetch as graphqlFetchEffect,
   graphqlPost as graphqlPostEffect,
+  repeatWhenDropped,
 } from '../effect/instagram.ts';
 import { ShortcodeMediaResponseSchema, type InstantItem } from '../effect/schemas.ts';
 import {
@@ -166,11 +167,11 @@ type ShortcodeFetchAttempt =
   | { readonly _tag: 'Missing'; readonly raw: Record<string, unknown> }
   | {
       readonly _tag: 'Failed';
-      readonly error: GraphQLRequestFailed | NetworkError | ResponseShapeUnknown;
+      readonly error: GraphQLRequestFailed | ResponseShapeUnknown;
     };
 
 interface ShortcodeAttemptState {
-  lastError?: GraphQLRequestFailed | NetworkError | ResponseShapeUnknown;
+  lastError?: GraphQLRequestFailed | ResponseShapeUnknown;
   lastRawWithoutNode?: Record<string, unknown>;
 }
 
@@ -201,7 +202,9 @@ const attemptShortcodeRequest = <R>(
   request.pipe(
     Effect.flatMap(classifyShortcodeRaw),
     Effect.catchAll(err =>
-      err._tag === 'RateLimited' || err._tag === 'WatchRequestDeferred'
+      err._tag === 'RateLimited' ||
+      err._tag === 'WatchRequestDeferred' ||
+      err._tag === 'NetworkError'
         ? Effect.fail(err)
         : Effect.succeed({ _tag: 'Failed', error: err } as const)
     )
@@ -229,6 +232,7 @@ const fetchShortcodeMediaRaw = (shortcode: string) =>
 
 const fetchRestResolution = (shortcode: string) =>
   fetchRestShortcodeRaw(shortcode).pipe(
+    repeatWhenDropped,
     Effect.flatMap(raw =>
       decodeRestShortcodeMedia(raw, shortcode).pipe(
         Effect.map((items): Resolution => ({ items, fetched: fetchedPost(raw, shortcode) }))
@@ -242,6 +246,7 @@ const fetchShortcodeMedia = (shortcode: string) =>
     if (rest._tag === 'Right') return rest.right;
     const error = rest.left;
     if (
+      error._tag === 'NetworkError' ||
       error._tag === 'RateLimited' ||
       error._tag === 'MediaNotFound' ||
       error._tag === 'ResponseShapeUnknown' ||

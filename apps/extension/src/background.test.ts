@@ -921,7 +921,7 @@ describe('background dispatcher', () => {
         return request;
       }
 
-      it('resolves each entry once and keeps one runner for the whole command', async () => {
+      it('resolves a shared source once and keeps one runner for the whole command', async () => {
         const fixture = instantFixture('instants-photo.json') as {
           data: { xdt_get_quick_snaps: { items_ordered_by_time: Record<string, unknown>[] } };
         };
@@ -974,7 +974,7 @@ describe('background dispatcher', () => {
             type: 'RUN_EXPORT',
             preparedMedia: [expect.objectContaining({ mediaId })],
           });
-        expect(apiCalls()).toHaveLength(2);
+        expect(apiCalls()).toHaveLength(1);
         expect(fakeBrowserObj.fakeBrowser.windows.create).toHaveBeenCalledTimes(1);
         expect(fakeBrowserObj.fakeBrowser.windows.remove).toHaveBeenCalledTimes(1);
       });
