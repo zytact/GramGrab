@@ -46,7 +46,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "tsrs": "catalog:",
-    "tsx": "^4.23.1",
+    "tsx": "^4.23.15",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
