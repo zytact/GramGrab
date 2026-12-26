@@ -122,6 +122,7 @@ import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
+import { FAILURE_PRESENTATION } from './errors/presentation.ts';
 import {
   historyFailure,
   normalizeBrowserDownloadFailure,
@@ -424,9 +425,10 @@ async function findHistoryEntry(
 /** Finds the item an entry's source returns for it now. */
 async function resolveHistoryItem(
   entry: DownloadHistoryEntry,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  resolve = resolveItems
 ): Promise<{ item: MediaItem; failure?: never } | { failure: OperationFailure }> {
-  const resolved = await resolveItems(entry.origin, login);
+  const resolved = await resolve(entry.origin, login);
   if (resolved.failure) return { failure: resolved.failure };
   const match = reconcileHistoryEntry(entry, resolved.items);
   if (match.kind === 'missing') return { failure: missingFailure(entry) };
@@ -967,14 +969,55 @@ function historyExport(entry: DownloadHistoryEntry, item: MediaItem): ProtocolEx
     : ProtocolExport.make({ sourceUrl: entry.origin.sourceUrl, operations });
 }
 
-/** Re-downloads one entry from a single resolve, answering the failure code if it did not start. */
+const SOURCE_ANSWER_REUSE_MS = 5 * 60_000;
+
+type SourceAnswers = Map<
+  string,
+  { readonly at: number; readonly resolved: Awaited<ReturnType<typeof resolveItems>> }
+>;
+
+const originKey = (origin: HistoryOrigin) =>
+  origin.kind === 'instants' ? origin.kind : origin.sourceUrl;
+
+function resolveSharing(answers: SourceAnswers): typeof resolveItems {
+  return async (origin, login) => {
+    const key = originKey(origin);
+    const at = Date.now();
+    const known = answers.get(key);
+    if (known && at - known.at < SOURCE_ANSWER_REUSE_MS) return known.resolved;
+    answers.delete(key);
+    const resolved = await resolveItems(origin, login);
+    const holdsForSource =
+      !resolved.failure ||
+      FAILURE_PRESENTATION[resolved.failure.code].retry === 'after-user-action';
+    if (holdsForSource) answers.set(key, { at, resolved });
+    return resolved;
+  };
+}
+
+const mayHaveExpiredLink = (result: CommandResult) =>
+  result._tag === 'ExportResult' &&
+  result.outcomes.some(
+    outcome =>
+      outcome._tag === 'ItemFailed' &&
+      (outcome.failure.code === 'MEDIA_URL_EXPIRED' ||
+        outcome.failure.code === 'FRAME_UNEXPECTED_FAILURE')
+  );
+
+/** Re-downloads one entry, answering the failure code if it did not start. */
 async function redownloadEntry(
   entry: DownloadHistoryEntry,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  answers: SourceAnswers
 ): Promise<ProtocolOperationFailure['code'] | undefined> {
-  const resolved = await abortable(resolveHistoryItem(entry, login), signal);
+  const key = originKey(entry.origin);
+  const earlier = answers.get(key);
+  const resolved = await abortable(
+    resolveHistoryItem(entry, login, resolveSharing(answers)),
+    signal
+  );
   if (resolved.failure) return resolved.failure.code;
   const { item } = resolved;
   if (!needsRunner(entry)) {
@@ -985,6 +1028,10 @@ async function redownloadEntry(
       : 'MEDIA_NOT_FOUND';
   }
   const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
+  if (earlier && answers.get(key) === earlier && mayHaveExpiredLink(result)) {
+    answers.delete(key);
+    return redownloadEntry(entry, emit, signal, login, answers);
+  }
   return result._tag === 'ExportResult' &&
     result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
     ? 'DOWNLOAD_UNEXPECTED_FAILURE'
@@ -1014,11 +1061,12 @@ async function redownloadHistory(
   const before = await readHistory(signal);
   const known = new Map(instagramEntries(before.entries).map(entry => [entry.id, entry]));
   const entries = command.entryIds.flatMap(id => known.get(id) ?? []);
+  const answers: SourceAnswers = new Map();
   const redownloadAll = async () => {
     const outcomes = [];
     for (const entry of entries) {
       signal.throwIfAborted();
-      const code = await redownloadEntry(entry, emit, signal, login);
+      const code = await redownloadEntry(entry, emit, signal, login, answers);
       outcomes.push(
         code
           ? HistoryRedownloadFailed.make({

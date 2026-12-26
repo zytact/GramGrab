@@ -89,6 +89,13 @@ re-encode, while a silent crop follows `--reencode` and `forbid` skips it. Histo
 reproduces a recorded rotation and crop. `WatchInboxExport` settings carry the same `rotation` and
 `crop`, which an Avatar accepts with direct mode only. `gramgrab watch inbox export` sets rotation
 with `--rotate` and no crop.
+
+One `HistoryRedownload` looks each distinct source up once and matches every entry of that source
+against that answer. Nothing is kept for the next command. A failure only the person can clear, such
+as a rate limit or a missing sign-in, is shared by the later entries of that source. After any other
+failed lookup the next entry tries again. A source is also looked up again when its answer is five
+minutes old, or once for an entry whose reused media link may have expired.
+
 The `instants` commands never accept a Source. They inspect the authenticated active feed afresh
 and apply the same item numbering and export-mode rules. Instagram returns the feed in a different
 order on each request, so the extension numbers Instants newest first, and an item number names the
