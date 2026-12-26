@@ -16,11 +16,12 @@ import {
   type InstagramFailureCode,
 } from '../errors/contracts.ts';
 import type { AttemptOperation } from '../download/attempt.ts';
+import { revokeWhenSettled } from '../rotation/executor.ts';
 import { SilentVideoClient } from './client.ts';
 import {
+  claimTemporaryFiles,
   readInput,
   readOutput,
-  sweepOutputs,
   transferInputToDownload,
   transferOutputToDownload,
 } from './opfs.ts';
@@ -40,11 +41,6 @@ export interface ReencodeCandidate {
 interface UndecidedCandidate {
   readonly candidate: ReencodeCandidate;
   readonly index: number;
-}
-
-interface OwnershipState {
-  activeDownloads: number;
-  batchComplete: boolean;
 }
 
 /** Which temporary file the browser download reads, and therefore which one it now owns. */
@@ -240,7 +236,6 @@ async function processCandidate(
   client: SilentVideoClient,
   sourceUrl: string,
   onProgress: (requestId: string, phase: string, progress: number) => void,
-  ownership: OwnershipState,
   approvedOperationIds: ReadonlySet<string>,
   originKind: 'source' | 'instants'
 ): Promise<DownloadOperationResult> {
@@ -261,19 +256,22 @@ async function processCandidate(
     const source = await resolveDownloadSource(processed, operation, client);
     const downloadId = await startDownload(source, operation.filename);
     onProgress(operation.requestId, 'downloading', 1);
-    const warning =
-      source.artifact === 'remote'
-        ? undefined
-        : await trackOwnedDownload(operation, downloadId, source, client, ownership);
+    let ownershipRecorded = true;
+    if (source.artifact !== 'remote') {
+      revokeWhenSettled(downloadId, source.url);
+      ownershipRecorded = await transferOwnership(operation, downloadId, source.artifact);
+    }
     const historyWarning = (await recordProcessedHistory(sourceUrl, operation, originKind)).warning;
     return DownloadAcceptedResult.make({
       operationId: operation.operationId,
       requestId: operation.requestId,
       status: 'started',
-      ...(warning || historyWarning
+      ...(!ownershipRecorded || historyWarning
         ? {
             warning: OperationWarning.make({
-              code: warning ? 'SILENT_TEMPORARY_FILE_CLEANUP_UNCONFIRMED' : 'HISTORY_SAVE_FAILED',
+              code: ownershipRecorded
+                ? 'HISTORY_SAVE_FAILED'
+                : 'SILENT_TEMPORARY_FILE_CLEANUP_UNCONFIRMED',
             }),
           }
         : {}),
@@ -288,27 +286,18 @@ async function processCandidate(
   }
 }
 
-async function trackOwnedDownload(
+async function transferOwnership(
   operation: AttemptOperation,
   downloadId: number,
-  source: DownloadSource,
-  client: SilentVideoClient,
-  ownership: OwnershipState
-): Promise<string | undefined> {
-  ownership.activeDownloads++;
-  const ownershipReady =
-    source.artifact === 'output'
-      ? transferOutputToDownload(operation.operationId, downloadId)
-      : transferInputToDownload(operation.operationId, downloadId);
-  releaseWhenComplete(downloadId, source.url, client, operation, ownershipReady, () => {
-    ownership.activeDownloads--;
-    if (ownership.batchComplete && ownership.activeDownloads === 0) client.close();
-  });
+  artifact: Exclude<DownloadArtifact, 'remote'>
+): Promise<boolean> {
   try {
-    await ownershipReady;
-    return undefined;
+    await (artifact === 'output'
+      ? transferOutputToDownload(operation.operationId, downloadId)
+      : transferInputToDownload(operation.operationId, downloadId));
+    return true;
   } catch {
-    return 'Download started, but temporary-file ownership could not be recorded.';
+    return false;
   }
 }
 
@@ -322,10 +311,11 @@ export async function runSilentVideoBatch(
   originKind: 'source' | 'instants' = 'source'
 ): Promise<OperationBatchOutcome> {
   const client = new SilentVideoClient();
-  const ownership: OwnershipState = { activeDownloads: 0, batchComplete: false };
+  let files: Awaited<ReturnType<typeof claimTemporaryFiles>> | undefined;
   for (const operation of operations) onProgress(operation.requestId, 'queued', 0);
   try {
-    await sweepOnce();
+    const claimed = await claimTemporaryFiles(operations.map(operation => operation.operationId));
+    files = claimed;
     const results = operations.map<DownloadOperationResult | undefined>(() => undefined);
     const queue = serialQueue();
     const budget = inputBudget(INPUT_BUFFER_LIMIT);
@@ -338,11 +328,11 @@ export async function runSilentVideoBatch(
             client,
             sourceUrl,
             onProgress,
-            ownership,
             approvedRequestIds,
             originKind
           );
         } finally {
+          claimed.release(candidate.operation.operationId);
           if (heldInputs.delete(index)) budget.release();
         }
       });
@@ -410,43 +400,7 @@ export async function runSilentVideoBatch(
     });
   } finally {
     onPreflightComplete();
-    ownership.batchComplete = true;
-    if (ownership.activeDownloads === 0) client.close();
+    client.close();
+    files?.releaseAll();
   }
-}
-
-let sweepPromise: Promise<void> | undefined;
-
-function sweepOnce(): Promise<void> {
-  return (sweepPromise ??= sweepOutputs());
-}
-
-function releaseWhenComplete(
-  downloadId: number,
-  url: string,
-  client: SilentVideoClient,
-  operation: AttemptOperation,
-  ownershipReady: Promise<void>,
-  onReleased: () => void
-): void {
-  const listener = (delta: { id: number; state?: { current?: string } }) => {
-    if (
-      delta.id !== downloadId ||
-      !['complete', 'interrupted'].includes(delta.state?.current ?? '')
-    )
-      return;
-    browser.downloads.onChanged.removeListener(listener);
-    void ownershipReady
-      .catch(() => undefined)
-      .then(() => {
-        URL.revokeObjectURL(url);
-        return client.release(operation.operationId, operation.requestId).finally(onReleased);
-      });
-  };
-  browser.downloads.onChanged.addListener(listener);
-  void browser.downloads.search({ id: downloadId }).then(items => {
-    const state = items[0]?.state;
-    if (state === 'complete' || state === 'interrupted')
-      listener({ id: downloadId, state: { current: state } });
-  });
 }

@@ -121,6 +121,7 @@ import {
 import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
+import { cleanTemporaryFiles } from './silent-video/cleanup.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
 import { FAILURE_PRESENTATION } from './errors/presentation.ts';
 import {
@@ -667,6 +668,7 @@ let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
+const runnerOperationIds = new Set<string>();
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -682,13 +684,21 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function closeRunner(windowId: number | undefined, tabId: number | undefined): void {
-  if (windowId !== undefined) void browser.windows.remove(windowId).catch(() => undefined);
-  else if (tabId !== undefined) void browser.tabs.remove(tabId).catch(() => undefined);
+function closeRunner(windowId: number | undefined, tabId: number | undefined): Promise<void> {
+  const closed =
+    windowId !== undefined
+      ? browser.windows.remove(windowId)
+      : tabId !== undefined
+        ? browser.tabs.remove(tabId)
+        : Promise.resolve();
+  return closed.catch(() => undefined);
 }
 
 function discardRunner(): void {
-  closeRunner(runnerWindowId, runnerTabId);
+  if (runnerReady)
+    void closeRunner(runnerWindowId, runnerTabId).then(() =>
+      cleanTemporaryFiles(runnerOperationIds)
+    );
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -709,7 +719,7 @@ async function getRunner(): Promise<number> {
       type: 'popup',
     });
     if (runnerReady !== ready) {
-      closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
+      void closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
       throw new Error('The extension runner was discarded while it opened.');
     }
     runnerWindowId = runnerWindow.id;
@@ -724,6 +734,10 @@ async function getRunner(): Promise<number> {
 }
 
 type ProtocolExportCommand = ProtocolExport | ProtocolInstantsExport;
+
+function recordRunnerOperations({ operations }: ProtocolExportCommand): void {
+  for (const { operationId } of operations) runnerOperationIds.add(operationId);
+}
 
 /**
  * Gives `use` the runner document to itself for one whole operation, however many exports it sends,
@@ -758,11 +772,12 @@ const decodeCommandResult = Schema.decodeUnknownSync(CommandResult);
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
-  return withRunner(new AbortController().signal, async () =>
-    decodeProtocolExportResult(
+  return withRunner(new AbortController().signal, async () => {
+    recordRunnerOperations(request.command);
+    return decodeProtocolExportResult(
       await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
-    )
-  );
+    );
+  });
 }
 
 /** Sends one export to the runner, retrying once in a fresh runner. Call it inside `withRunner`. */
@@ -790,6 +805,7 @@ async function exportInRunner(
       )
     );
   runnerProgress = emit;
+  recordRunnerOperations(command);
   try {
     return await send().catch(() => {
       if (signal.aborted) throw cancellationError();
@@ -1208,6 +1224,7 @@ browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== ALARM_NAME) return;
   void ensureAlarm();
   void pump();
+  void cleanTemporaryFiles(runnerOperationIds);
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
 browser.runtime.onInstalled.addListener(details => {
