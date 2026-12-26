@@ -797,8 +797,7 @@ async function exportInRunner(
   command: ProtocolExportCommand,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
-  login: InstagramLogin | undefined,
-  preparedMedia?: readonly MediaItem[]
+  preparedMedia: readonly MediaItem[]
 ): Promise<ProtocolExportResult> {
   const requestedIds = new Set(command.operations.map(({ operationId }) => operationId));
   const handedOver = new Map<ItemOutcome['operationId'], ItemOutcome>();
@@ -810,9 +809,8 @@ async function exportInRunner(
             type: 'RUN_EXPORT',
             sourceUrl: command._tag === 'Export' ? command.sourceUrl : '',
             originKind: command._tag === 'InstantsExport' ? 'instants' : 'source',
-            ...(login ? { login } : {}),
             command: pending,
-            ...(preparedMedia ? { preparedMedia } : {}),
+            preparedMedia,
           })
         ),
         signal
@@ -845,14 +843,18 @@ function protocolFailure(failure: OperationFailure): ProtocolOperationFailure {
   return ProtocolOperationFailure.make({ code: failure.code, scope: failure.scope });
 }
 
+async function requireMedia(origin: HistoryOrigin, login: InstagramLogin | undefined) {
+  const result = await mediaWithHistory(origin, login);
+  if (result.failure) throw protocolFailure(result.failure);
+  return result.media;
+}
+
 /** Resolves an origin for the CLI, numbering its items from 1. */
 async function inspectedMedia(
   origin: HistoryOrigin,
   login: InstagramLogin | undefined
 ): Promise<InspectedMedia[]> {
-  const result = await mediaWithHistory(origin, login);
-  if (result.failure) throw protocolFailure(result.failure);
-  return result.media.map((item, index) =>
+  return (await requireMedia(origin, login)).map((item, index) =>
     InspectedMedia.make({
       itemNumber: HumanItemNumber.make(index + 1),
       mediaIdentity: MediaIdentity.make({
@@ -872,19 +874,26 @@ async function inspectedMedia(
   );
 }
 
-/** Resolves what a command addresses: the Source it names, or else the Instants feed. */
-async function inspect(
-  command: Inspect | InstantsInspect | ProtocolExportCommand,
-  login: InstagramLogin | undefined
-): Promise<InspectResult | InstantsInspectResult> {
+type AddressingCommand = Inspect | InstantsInspect | ProtocolExportCommand;
+
+/** What a command addresses: the Source it names, or else the Instants feed. */
+function commandOrigin(command: AddressingCommand): HistoryOrigin {
   if (command._tag === 'InstantsInspect' || command._tag === 'InstantsExport')
-    return InstantsInspectResult.make({ items: await inspectedMedia({ kind: 'instants' }, login) });
+    return { kind: 'instants' };
   const origin = sourceOrigin(command.sourceUrl);
   if (!origin) throw protocolFailure(invalidSourceUrl());
-  return InspectResult.make({
-    sourceUrl: origin.sourceUrl,
-    items: await inspectedMedia(origin, login),
-  });
+  return origin;
+}
+
+async function inspect(
+  command: AddressingCommand,
+  login: InstagramLogin | undefined
+): Promise<InspectResult | InstantsInspectResult> {
+  const origin = commandOrigin(command);
+  const items = await inspectedMedia(origin, login);
+  return origin.kind === 'instants'
+    ? InstantsInspectResult.make({ items })
+    : InspectResult.make({ sourceUrl: origin.sourceUrl, items });
 }
 
 async function runExport(
@@ -895,7 +904,10 @@ async function runExport(
 ) {
   if (command.operations.every(deliversOriginal))
     return runDirectExport(command, emit, signal, login);
-  return withRunner(signal, () => exportInRunner(command, emit, signal, login));
+  return withRunner(signal, async () => {
+    const media = await abortable(requireMedia(commandOrigin(command), login), signal);
+    return exportInRunner(command, emit, signal, media);
+  });
 }
 
 // fallow-ignore-next-line complexity
@@ -1056,7 +1068,7 @@ async function redownloadEntry(
       ? undefined
       : 'MEDIA_NOT_FOUND';
   }
-  const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
+  const result = await exportInRunner(historyExport(entry, item), emit, signal, [item]);
   return result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
     ? 'DOWNLOAD_UNEXPECTED_FAILURE'
     : undefined;

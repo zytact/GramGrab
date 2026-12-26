@@ -192,3 +192,27 @@ describe('an export whose runner dies', () => {
     expect(await historyItems()).toEqual([0, 1]);
   });
 });
+
+describe('an export whose media lookup fails', () => {
+  it.each([
+    [401, 'IG_NOT_AUTHENTICATED'],
+    [429, 'IG_RATE_LIMITED'],
+  ])('rejects a frame export with what Instagram answered: %i as %s', async (status, code) => {
+    vi.unstubAllGlobals();
+    const harness = createExtensionHarness();
+    await harness.loadWorker();
+    harness.browser.windows.create.mockImplementation(async () => {
+      await harness.loadRunner();
+      return { id: 2, tabs: [{ id: 1 }] };
+    });
+    harness.setFetch(() => json({}, status));
+
+    const event = await harness.command(exportOf(FrameExport.make({ timestampSeconds: 1 })));
+
+    expect(event).toMatchObject({
+      _tag: 'Rejected',
+      failure: { _tag: 'CommandFailure', failure: { code, scope: 'batch' } },
+    });
+    expect(harness.browser.windows.create).not.toHaveBeenCalled();
+  });
+});

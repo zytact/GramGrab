@@ -146,20 +146,14 @@ async function run({
   preparedMedia,
   requestedExport,
   recovery,
-  login,
 }: RunnerRequest): Promise<ExportResult> {
-  const inspected = preparedMedia
-    ? { media: preparedMedia }
-    : await (originKind === 'instants'
-        ? sendMessage({ type: 'FETCH_INSTANTS', login })
-        : sendMessage({ type: 'FETCH_MEDIA', url: sourceUrl, login }));
   const operations: AttemptOperation[] = [];
   const operationsByRequestId = new Map<string, AttemptOperation>();
   const outcomes: ItemOutcome[] = [];
   const requestedById = new Map<string, ExportOperation>();
   const approved = new Set<string>();
   const required = new Set<string>();
-  const resolveMedia = requestedRunnerMedia(inspected.media ?? []);
+  const resolveMedia = requestedRunnerMedia(preparedMedia);
   for (const requested of command.operations) {
     const item = resolveMedia(requested);
     if (!item) {
