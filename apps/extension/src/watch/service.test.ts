@@ -239,6 +239,25 @@ describe('adding the account a preview confirmed', () => {
     ).toEqual([TARGET.id]);
   });
 
+  it('looks up the account again without a readable session cookie', async () => {
+    harness.browser.cookies.get.mockImplementation(async ({ name }) =>
+      name === 'sessionid' ? null : { value: 'csrf-token' }
+    );
+    expect((await preview()).account?.accountId).toBe(TARGET.id);
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
+  it('discards a preview if the session changes during the lookup', async () => {
+    harness.setFetch((url, init) => {
+      const response = instagram.handle(url, init);
+      if (instagram.state.profileRequests.length) session = 'session-b';
+      return response;
+    });
+    expect((await preview()).account?.accountId).toBe(TARGET.id);
+    session = 'session-a';
+    expect(await lookupsDuring(() => addTarget())).toEqual([TARGET.id]);
+  });
+
   it('looks the account up again once the session changes', async () => {
     await preview();
     session = 'session-b';

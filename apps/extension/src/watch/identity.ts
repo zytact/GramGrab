@@ -105,7 +105,6 @@ export async function cachedViewer(login: InstagramLogin): Promise<Account | und
 export const verifiedViewerId = async (login: InstagramLogin) =>
   (await cachedViewer(login))?.accountId;
 
-/** How long one read answers person-initiated work while the session cookie is unchanged. */
 const REUSE_MS = 5 * 60_000;
 
 type RecentReads<T> = Partial<
@@ -185,7 +184,9 @@ export const rememberPreviewed = <E, R>(lookup: Effect.Effect<Account, E, R>) =>
     delete previewedAccounts[login];
     const session = yield* Effect.promise(() => sessionCookie(login));
     const account = yield* lookup;
-    if (session) previewedAccounts[login] = { value: account, session, at: Date.now() };
+    if (session && (yield* Effect.promise(() => sessionCookie(login))) === session) {
+      previewedAccounts[login] = { value: account, session, at: Date.now() };
+    }
     return account;
   });
 
