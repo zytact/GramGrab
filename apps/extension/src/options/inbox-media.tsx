@@ -408,10 +408,7 @@ export function useInboxMedia(
       onToggleRemoveAudio: toggleSilent,
       onChangeFrameTimestamp: (index: number, timestampSeconds: number) =>
         setFrames(previous => ({ ...previous, [index]: { enabled: true, timestampSeconds } })),
-      onRetryFrameMetadata: (index: number) => {
-        void metadata(index);
-      },
-      onRetryFrameExport: (index: number) => {
+      onRetryFrame: (index: number) => {
         void metadata(index);
       },
       onPreviewError: (item: MediaItem) => {
