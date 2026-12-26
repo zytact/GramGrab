@@ -98,7 +98,7 @@ describe('graphqlFetch', () => {
       expect(result.left).toBeInstanceOf(GraphQLRequestFailed);
       expect((result.left as GraphQLRequestFailed).status).toBe(500);
     }
-    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('reports a 429 without repeating the request', async () => {
@@ -113,13 +113,13 @@ describe('graphqlFetch', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('retries and succeeds after a 500 transient failure', async () => {
+  it('repeats a dropped request once and succeeds', async () => {
     vi.useFakeTimers();
     let count = 0;
     const mockData = { data: { xdt_shortcode_media: { id: '2' } } };
     globalThis.fetch = vi.fn().mockImplementation(() => {
       count++;
-      if (count === 1) return Promise.resolve({ ok: false, status: 500 });
+      if (count === 1) return Promise.reject(new TypeError('Failed to fetch'));
       return Promise.resolve({ ok: true, status: 200, json: async () => mockData });
     }) as unknown as typeof fetch;
 
@@ -310,7 +310,7 @@ describe('graphqlPost', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(lsdHomePage())
-      .mockResolvedValue({ ok: false, status: 500 });
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const pending = run(graphqlPost(TEST_URL, '12345', vars, {}).pipe(Effect.either));

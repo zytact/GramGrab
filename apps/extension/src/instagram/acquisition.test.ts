@@ -8,9 +8,8 @@ import { configuredRequests, resolveMediaEffect } from './acquisition.ts';
 import { PersonRequests } from './requests.ts';
 
 const POST = `https://www.instagram.com/p/${restVideo.items[0]!.code}/`;
-const [firstFallback, secondFallback] = configuredRequests(
-  protocolConfig.operations.mediaByShortcode
-);
+const fallbacks = configuredRequests(protocolConfig.operations.mediaByShortcode);
+const [firstFallback, secondFallback] = fallbacks;
 
 const graphqlPhoto = {
   data: {
@@ -113,17 +112,18 @@ describe('a Post lookup Instagram refuses', () => {
     expect(requested).toHaveLength(3);
   });
 
-  it('stops after three server errors in a row', async () => {
+  it('asks each endpoint once when all of them answer with a server error', async () => {
     const requested = answerInOrder(status(503));
 
     expect(await outcome()).toMatchObject({ left: { _tag: 'GraphQLRequestFailed', status: 503 } });
-    expect(requested.filter(url => !isHomePage(url))).toHaveLength(3);
+    expect(requested.filter(url => !isHomePage(url))).toHaveLength(1 + fallbacks.length);
   });
 
-  it('succeeds when a fallback recovers from one server error', async () => {
-    answerInOrder(status(503), status(503), () => json(graphqlPhoto));
+  it('asks the next fallback after a server error', async () => {
+    const requested = answerInOrder(status(503), status(503), () => json(graphqlPhoto));
 
     expect(await outcome()).toMatchObject({ right: ['image'] });
+    expect(requested.at(-1)).toContain(secondFallback?.request.endpoint);
   });
 
   it('asks the next fallback when Instagram rejects the endpoints before it', async () => {

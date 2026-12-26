@@ -29,10 +29,14 @@ type GraphqlError =
   | ResponseShapeUnknown
   | WatchRequestDeferred;
 
-export const RETRY_ONCE = Schedule.addDelay(Schedule.recurs(1), () => '200 millis');
-
-export const isServiceUnavailable = (error: GraphqlError): boolean =>
-  error._tag === 'NetworkError' || (error._tag === 'GraphQLRequestFailed' && error.status >= 500);
+/** Repeats a request that got no answer once. Any answer, even a refusal, is final here. */
+export const repeatWhenDropped = <A, E extends { readonly _tag: string }, R>(
+  request: Effect.Effect<A, E, R>
+) =>
+  Effect.retry(request, {
+    schedule: Schedule.addDelay(Schedule.recurs(1), () => '200 millis'),
+    while: error => error._tag === 'NetworkError',
+  });
 
 const requireSuccessfulResponse = <E>(
   response: Response,
@@ -88,7 +92,7 @@ const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult
       response => new GraphQLRequestFailed({ status: response.status })
     );
     return yield* parseGraphqlJson(res);
-  }).pipe(Effect.retry({ schedule: RETRY_ONCE, while: isServiceUnavailable }));
+  }).pipe(repeatWhenDropped);
 
 const graphqlParams = (
   operationKey: 'doc_id' | 'query_hash',

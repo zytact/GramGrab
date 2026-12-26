@@ -7,14 +7,13 @@ successful REST response surface directly. Refresh these GraphQL candidates when
 needed and a relevant GraphQL request can be observed; a changed REST response instead needs a
 schema and sanitized fixture update.
 
-A Post or Shortcode Reel lookup repeats a request only when the same request may still succeed:
+A Post or Shortcode Reel lookup repeats a request only when it got no answer at all:
 
 | Failure                                           | What the lookup does                                                          |
 | ------------------------------------------------- | ----------------------------------------------------------------------------- |
 | No answer from the network                        | Repeats that request once after 200 ms, then reports it and skips the rest    |
 | 429                                               | Reports it at once                                                            |
-| 5xx from REST                                     | Moves to the first GraphQL candidate                                          |
-| 5xx from a GraphQL candidate                      | Repeats that request once after 200 ms, then reports it and skips the rest    |
+| 5xx                                               | Moves to the next request, and never repeats this one                         |
 | Another refusal, HTML, or an answer without media | Moves to the next GraphQL candidate, which may use an ID Instagram still runs |
 
 GramGrab keeps public Instagram request metadata in

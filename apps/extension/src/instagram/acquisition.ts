@@ -12,8 +12,7 @@ import {
   fetchReelsMedia,
   graphqlFetch as graphqlFetchEffect,
   graphqlPost as graphqlPostEffect,
-  isServiceUnavailable,
-  RETRY_ONCE,
+  repeatWhenDropped,
 } from '../effect/instagram.ts';
 import { ShortcodeMediaResponseSchema, type InstantItem } from '../effect/schemas.ts';
 import {
@@ -203,7 +202,9 @@ const attemptShortcodeRequest = <R>(
   request.pipe(
     Effect.flatMap(classifyShortcodeRaw),
     Effect.catchAll(err =>
-      err._tag === 'RateLimited' || err._tag === 'WatchRequestDeferred' || isServiceUnavailable(err)
+      err._tag === 'RateLimited' ||
+      err._tag === 'WatchRequestDeferred' ||
+      err._tag === 'NetworkError'
         ? Effect.fail(err)
         : Effect.succeed({ _tag: 'Failed', error: err } as const)
     )
@@ -231,7 +232,7 @@ const fetchShortcodeMediaRaw = (shortcode: string) =>
 
 const fetchRestResolution = (shortcode: string) =>
   fetchRestShortcodeRaw(shortcode).pipe(
-    Effect.retry({ schedule: RETRY_ONCE, while: error => error._tag === 'NetworkError' }),
+    repeatWhenDropped,
     Effect.flatMap(raw =>
       decodeRestShortcodeMedia(raw, shortcode).pipe(
         Effect.map((items): Resolution => ({ items, fetched: fetchedPost(raw, shortcode) }))

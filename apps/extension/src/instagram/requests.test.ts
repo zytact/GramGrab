@@ -1,6 +1,8 @@
 import { Effect, Either, FastCheck as fc, Fiber, Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
+import { protocolConfig } from '../instagram-protocol/config.ts';
+import { configuredRequests } from './acquisition.ts';
 
 let harness: ExtensionHarness;
 const savedBrowser = globalThis.browser;
@@ -59,7 +61,7 @@ describe('Instagram request accounting', () => {
     const calls = instagramCalls();
     expect(
       calls.filter(([url]) => typeof url === 'string' && url.includes('graphql'))
-    ).toHaveLength(2);
+    ).toHaveLength(configuredRequests(protocolConfig.operations.mediaByShortcode).length);
     expect((await ledger()).attempts).toHaveLength(calls.length);
   });
 
