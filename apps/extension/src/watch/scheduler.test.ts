@@ -198,44 +198,56 @@ describe('Watch scheduling', () => {
     async function idle(hours: number) {
       for (let quarter = 0; quarter < hours * 4; quarter++) {
         if (quarter % 4 === 3) await stopAndRestartWorker();
-        for (let minute = 0; minute < 15; minute++) await wake(1);
+        for (let turn = 0; turn < 3; turn++) await wake(5);
       }
     }
 
     const requests = () => vi.mocked(globalThis.fetch).mock.calls.length;
 
+    const isStore = (key: string) => key === 'watch-store';
+    const always = () => true;
+
     it.each([
-      ['session', ['session']],
-      ['local', ['local']],
-      ['both', ['local', 'session']],
-    ] as const)(
-      'sends nothing in 3 hours while %s storage refuses writes',
-      async (_name, areas) => {
-        await add(OTHER.username);
-        for (const area of areas) harness[area].failWrites = true;
-        const before = requests();
-        await idle(3);
-        expect(requests()).toBe(before);
+      ['local storage fails', () => [refuseWrites('local', always)]],
+      ['both fail', () => [refuseWrites('local', always), refuseWrites('session', always)]],
+      ['only the schedule fails', () => [refuseWrites('local', key => key === 'watch-scheduler')]],
+      [
+        'local storage is full',
+        () => {
+          const used = [...harness.local.data.values()].join('').length;
+          harness.local.quotaBytes = used + 20;
+          return [() => void (harness.local.quotaBytes = Number.POSITIVE_INFINITY)];
+        },
+      ],
+    ])('sends nothing in 3 hours while %s', async (_name, fail) => {
+      await add(OTHER.username);
+      const repairs = fail();
+      const before = requests();
+      await idle(3);
+      expect(requests()).toBe(before);
 
-        for (const area of areas) harness[area].failWrites = false;
-        await wake();
-        expect(otherChecks()).toBe(1);
-      }
-    );
+      for (const repair of repairs) repair();
+      await wake();
+      expect(otherChecks()).toBe(1);
+    });
 
-    it.each(['ok', 'refused'])(
-      'tries an unrecorded first check twice, then waits for the round, with session writes %s',
+    it.each(['works', 'fails'])(
+      'tries an unrecorded first check twice, then waits for the round, while session storage %s',
       async session => {
         await add(OTHER.username);
-        const acceptStore = refuseWrites('local', key => key === 'watch-store');
-        if (session === 'refused') refuseWrites('session', key => key === 'watch-store-health');
+        const acceptStore = refuseWrites('local', isStore);
+        const acceptSession =
+          session === 'fails' ? refuseWrites('session', always) : () => undefined;
         await wake(5);
         await wake(5);
         expect(otherChecks()).toBe(1);
+        const afterOne = requests();
         await idle(5);
         expect(otherChecks()).toBe(2);
+        expect(requests() - afterOne).toBeLessThanOrEqual(4);
 
         acceptStore();
+        acceptSession();
         await idle(1);
         expect(otherChecks()).toBe(2);
         await nextRoundFinds(OTHER.id);
@@ -243,6 +255,47 @@ describe('Watch scheduling', () => {
         expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
       }
     );
+
+    it('runs a deferred first check, and its deferred retry, once the pause ends', async () => {
+      await add(OTHER.username);
+      instagram.state.storyStatus = 429;
+      await wake();
+      instagram.state.storyStatus = 200;
+      const acceptStore = refuseWrites('local', isStore);
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      await wake();
+      expect(otherChecks()).toBe(2);
+
+      instagram.state.storyStatus = 429;
+      await vi.advanceTimersByTimeAsync(HOUR);
+      await wake();
+      expect(otherChecks()).toBe(3);
+      instagram.state.storyStatus = 200;
+      acceptStore();
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      await wake();
+      expect(otherChecks()).toBe(4);
+      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+    });
+
+    it('does not spend the retry of a kind that is off when it comes due', async () => {
+      const kinds = (selected: readonly [WatchKind, ...WatchKind[]]) =>
+        run(WatchSet.make({ watch: selector(OTHER.id), kinds: selected }), 'WatchSetResult');
+      await add(OTHER.username, ['avatar']);
+      await wake();
+      await kinds(['avatar', 'stories']);
+      const acceptStore = refuseWrites('local', isStore);
+      await wake();
+      acceptStore();
+      await kinds(['avatar']);
+      await idle(2);
+      expect(otherChecks()).toBe(1);
+
+      await kinds(['avatar', 'stories']);
+      await wake();
+      expect(otherChecks()).toBe(2);
+      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+    });
 
     it('finishes a check that stopped between two kinds with one retry each', async () => {
       await add(OTHER.username, ['stories', 'posts']);
@@ -280,6 +333,21 @@ describe('Watch scheduling', () => {
       expect(lookups).toBe(1);
       await idle(4);
       expect(lookups).toBe(3);
+    });
+
+    it('leaves a first check that failed for good to the round', async () => {
+      await add(OTHER.username, ['avatar']);
+      let lookups = 0;
+      harness.setFetch((url, init) => {
+        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
+        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
+        lookups++;
+        return json({ data: { user: { id: '9999', username: OTHER.username } } });
+      });
+      await wake(5);
+      await idle(3);
+      expect(lookups).toBe(1);
+      expect(watchOf(OTHER.id).tracking.avatar?.problem?.code).toBe('WATCH_USERNAME_UNCONFIRMED');
     });
 
     it('checks a moved Watch and each imported one once', async () => {
@@ -337,36 +405,49 @@ describe('Watch scheduling', () => {
       expect(instagram.state.postRequests).toHaveLength(1);
     });
 
-    it('waits while the last hour holds half the cap', async () => {
+    it('spends every request on checks as the last hour drops below half the cap', async () => {
       await add(OTHER.username);
-      const attempts = Array.from({ length: 30 }, () => Date.now() - 50 * MINUTE);
+      const now = Date.now();
+      const attempts = Array.from({ length: 34 }, (_, index) => now - 58 * MINUTE + index * MINUTE);
       harness.local.write('instagram-requests', { version: 1, attempts, nextWatchAt: 0 });
-      await harness.loadWorker();
+      await stopAndRestartWorker();
       const before = requests();
-      await wake(5);
+      for (let minute = 0; minute < 5; minute++) await wake(1);
       expect(requests()).toBe(before);
-      await vi.advanceTimersByTimeAsync(6 * MINUTE);
-      await wake();
+
+      for (let minute = 0; minute < 5; minute++) await wake(1);
       expect(otherChecks()).toBe(1);
+      const checked = requests();
+      await idle(1);
+      expect(requests()).toBe(checked);
+    });
+
+    it('leaves a Watch the due round could not record to its retry', async () => {
+      await add(OTHER.username);
+      await vi.advanceTimersByTimeAsync((await schedule()).nextRoundAt! - Date.now());
+      const acceptStore = refuseWrites('local', isStore);
+      await wake(5);
+      await wake(5);
+      expect(otherChecks()).toBe(1);
+      acceptStore();
+      await idle(2);
+      expect(otherChecks()).toBe(2);
     });
 
     it('never answers a first Instants check with a failure another check read', async () => {
-      instagram.state.accounts['target.three'] = { id: '4005' };
-      await add(OTHER.username, ['instants']);
       const feed = instagram.state.instants;
       instagram.state.instants = { data: {} };
+      await run(
+        WatchSet.make({ watch: selector(TARGET.id), kinds: ['stories', 'instants'] }),
+        'WatchSetResult'
+      );
       await wake();
-      expect(watchOf(OTHER.id).tracking.instants?.problem).toBeDefined();
+      expect(watchOf(TARGET.id).tracking.instants?.problem).toBeDefined();
 
       instagram.state.instants = feed;
-      harness.setFetch((url, init) => {
-        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
-        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
-        return json({ data: { user: { id: '4005', username: 'target.three' } } });
-      });
-      await add('target.three', ['instants']);
+      await add(OTHER.username, ['instants']);
       await wake();
-      expect(watchOf('4005').tracking.instants?.baselineCutoff).toBeTypeOf('number');
+      expect(watchOf(OTHER.id).tracking.instants?.baselineCutoff).toBeTypeOf('number');
     });
 
     describe('order', () => {
@@ -416,7 +497,7 @@ describe('Watch scheduling', () => {
         });
       }
 
-      it('runs manual, retry, round, first check, then catch-up', async () => {
+      it('runs manual, retry, round, catch-up, then the first check', async () => {
         await seed(Date.now() + 6 * HOUR);
         const before = acquisitions().length;
         await wake(5);
@@ -425,8 +506,8 @@ describe('Watch scheduling', () => {
           `stories:${MANUAL}`,
           `stories:${RETRY}`,
           `stories:${ROUND}`,
-          `stories:${FIRST}`,
           'posts:',
+          `stories:${FIRST}`,
         ]);
       });
 
@@ -450,14 +531,20 @@ describe('Watch scheduling', () => {
       expect(otherChecks()).toBe(1);
     });
 
-    it('reads the viewer once, not every wake, while another login is signed in', async () => {
-      await add(OTHER.username);
-      instagram.state.viewer = { id: '4004', username: 'instagram' };
-      const reads = instagram.state.homePageReads;
-      for (let minute = 0; minute < 10; minute++) await wake(1);
-      expect(otherChecks()).toBe(0);
-      expect(instagram.state.homePageReads).toBe(reads + 1);
-    });
+    it.each([
+      ['works', 1],
+      ['fails', 2],
+    ] as const)(
+      'stops reading the viewer while another login is signed in and session storage %s',
+      async (session, reads) => {
+        await add(OTHER.username);
+        instagram.state.viewer = { id: '4004', username: 'instagram' };
+        if (session === 'fails') refuseWrites('session', always);
+        const before = requests();
+        await idle(5);
+        expect(requests()).toBe(before + reads);
+      }
+    );
   });
 
   it('makes no idle requests between rounds or while all Watches are paused', async () => {

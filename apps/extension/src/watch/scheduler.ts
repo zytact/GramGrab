@@ -8,7 +8,7 @@ import {
 } from '@gramgrab/protocol';
 import { browser } from '../lib/browser.ts';
 import { WatchRequests, ledgerOf, loginOf } from '../instagram/requests.ts';
-import { HOURLY_REQUEST_CAP } from '../instagram/request-state.ts';
+import { HOURLY_REQUEST_CAP, HOUR_MS } from '../instagram/request-state.ts';
 import { linkedLoginSupported, readLinkedLogin } from '../instagram/linked-login.ts';
 import type { Watch } from './contracts.ts';
 import {
@@ -26,21 +26,25 @@ import { notifyCheck, resumeNotifications, notificationsNeedWork } from './notif
 import { runActions, actionsNeedWork } from './auto-download.ts';
 import { refreshAvatarImage } from './avatar-image.ts';
 import { fetchViewer, verifiedViewerId } from './identity.ts';
+import {
+  EARLY_RETRY_MS,
+  bookFirstCheck,
+  clearFirstCheck,
+  nextFirstCheck,
+  releaseFirstCheck,
+  retriesFirstCheck,
+  settleNeverChecked,
+  type FirstCheck,
+} from './first-check.ts';
 import { readStore } from './store.ts';
-import { initialized } from './summary.ts';
 
 const liveManual = new Set<string>();
 
 export const ALARM_NAME = 'watch-pump';
 const SESSION_KEY = 'watch-browser-session';
-const PROBE_KEY = 'watch-storage-probe';
-const PROBE = 'x'.repeat(1024);
-const HOUR_MS = 60 * 60_000;
 const ROUND_MS = 12 * HOUR_MS;
 const ROUND_JITTER = 0.1;
 const STARTUP_HOLD_MS = 2 * 60_000;
-const EARLY_RETRY_MS = HOUR_MS;
-const RETRY_SPENT = Number.MAX_SAFE_INTEGER;
 const FIRST_CHECK_REQUEST_LIMIT = HOURLY_REQUEST_CAP / 2;
 /** One alarm wakes the worker; it then works this long at most before the next wake. */
 const PUMP_BUDGET_MS = 4 * 60_000;
@@ -159,115 +163,35 @@ type Job =
       readonly outcomes?: readonly KindCheckOutcome[];
     }
   | { readonly _tag: 'round'; readonly watchId: string }
-  | { readonly _tag: 'first'; readonly watchId: string; readonly kinds: readonly WatchKind[] }
   | { readonly _tag: 'catchUp'; readonly watchId: string }
-  | {
-      readonly _tag: 'retry';
-      readonly watchId: string;
-      readonly kind: WatchKind;
-      readonly at: number;
-    };
-
-type EarlyRetry = LoginSchedule['earlyRetries'][number];
-
-const neverChecked = (watch: Watch, kind: WatchKind) =>
-  !initialized(watch, kind) && watch.tracking[kind]?.lastCheckAt === undefined;
-
-const retriesOf =
-  (watchId: string, kinds: readonly WatchKind[]) =>
-  (retry: EarlyRetry): boolean =>
-    retry.watchId === watchId && kinds.includes(retry.kind);
-
-function withoutRetries(
-  schedule: LoginSchedule,
-  watchId: string,
-  kinds: readonly WatchKind[]
-): LoginSchedule {
-  const removed = retriesOf(watchId, kinds);
-  return { ...schedule, earlyRetries: schedule.earlyRetries.filter(retry => !removed(retry)) };
-}
-
-function withRetries(
-  schedule: LoginSchedule,
-  watchId: string,
-  kinds: readonly WatchKind[],
-  at: number
-): LoginSchedule {
-  const { earlyRetries } = withoutRetries(schedule, watchId, kinds);
-  return {
-    ...schedule,
-    earlyRetries: [...earlyRetries, ...kinds.map(kind => ({ watchId, kind, at }))],
-  };
-}
-
-const stillNeeded =
-  (watches: readonly Watch[]) =>
-  (retry: EarlyRetry): boolean => {
-    const watch = watches.find(candidate => candidate.id === retry.watchId);
-    return (
-      watch !== undefined &&
-      watch.kinds.includes(retry.kind) &&
-      (retry.at !== RETRY_SPENT || neverChecked(watch, retry.kind))
-    );
-  };
-
-function firstCheck(schedule: LoginSchedule, watches: readonly Watch[]): Job | undefined {
-  for (const watch of watches) {
-    if (!watch.enabled) continue;
-    const kinds = watch.kinds.filter(
-      kind => neverChecked(watch, kind) && !schedule.earlyRetries.some(retriesOf(watch.id, [kind]))
-    );
-    if (kinds.length > 0) return { _tag: 'first', watchId: watch.id, kinds };
-  }
-  return undefined;
-}
-
-async function hasRoomForFirstCheck(login: InstagramLogin): Promise<boolean> {
-  const ledger = ledgerOf(login);
-  await ledger.ready();
-  return ledger.recentAttempts(Date.now()) < FIRST_CHECK_REQUEST_LIMIT;
-}
-
-function waitingJob(
-  schedule: LoginSchedule,
-  watches: readonly Watch[],
-  now: number,
-  firstChecksAllowed: boolean
-): Job | undefined {
-  const enabled = new Set(watches.filter(watch => watch.enabled).map(watch => watch.id));
-  const manual = schedule.manual?.[0];
-  if (manual) return { _tag: 'manual', ...manual };
-  const retry = schedule.earlyRetries.find(item => item.at <= now && enabled.has(item.watchId));
-  if (retry) return { _tag: 'retry', ...retry };
-  const remaining = schedule.remaining.find(id => enabled.has(id));
-  if (remaining) return { _tag: 'round', watchId: remaining };
-  const first =
-    firstChecksAllowed && schedule.nextRoundAt > now ? firstCheck(schedule, watches) : undefined;
-  if (first) return first;
-  const catchUp = schedule.catchUp?.find(id => enabled.has(id));
-  return catchUp ? { _tag: 'catchUp', watchId: catchUp } : undefined;
-}
+  | { readonly _tag: 'retry'; readonly watchId: string; readonly kind: WatchKind };
 
 /** The login's next job, starting a new round when the last one is over and the next is due. */
 function nextJob(
   schedule: LoginSchedule | undefined,
   watches: readonly Watch[],
-  now: number,
-  firstChecksAllowed: boolean
+  now: number
 ): { readonly job?: Job; readonly schedule: LoginSchedule } {
+  const enabled = new Set(watches.filter(watch => watch.enabled).map(watch => watch.id));
   const allWatchIds = new Set(watches.map(watch => watch.id));
   const exists = (job: { readonly watchId: string }) => allWatchIds.has(job.watchId);
-  const stored = schedule ?? { nextRoundAt: now, remaining: [], earlyRetries: [] };
   const current: LoginSchedule = {
-    ...stored,
-    earlyRetries: stored.earlyRetries.filter(stillNeeded(watches)),
+    ...(schedule ?? { nextRoundAt: now, remaining: [], earlyRetries: [] }),
     manual: schedule?.manual?.filter(exists),
     lastManual: schedule?.lastManual?.filter(exists),
   };
-  const job = waitingJob(current, watches, now, firstChecksAllowed);
-  if (job) return { job, schedule: current };
+  const manual = current.manual?.[0];
+  if (manual) return { job: { _tag: 'manual', ...manual }, schedule: current };
+  const retry = current.earlyRetries.find(
+    item => item.at <= now && enabled.has(item.watchId) && !retriesFirstCheck(watches, item)
+  );
+  if (retry) return { job: { _tag: 'retry', ...retry }, schedule: current };
+  const remaining = current.remaining.filter(id => enabled.has(id));
+  if (remaining[0]) return { job: { _tag: 'round', watchId: remaining[0] }, schedule: current };
+  const catchUp = current.catchUp?.find(id => enabled.has(id));
+  if (catchUp) return { job: { _tag: 'catchUp', watchId: catchUp }, schedule: current };
   if (current.nextRoundAt > now) return { schedule: current };
-  const order = roundOrder(watches.filter(watch => watch.enabled));
+  const order = roundOrder(watches.filter(watch => enabled.has(watch.id)));
   const [watchId] = order;
   if (watchId === undefined) return { schedule: current };
   const started: LoginSchedule = {
@@ -279,103 +203,102 @@ function nextJob(
   return { job: { _tag: 'round', watchId }, schedule: started };
 }
 
-function bookedBeforeStart(
-  schedule: LoginSchedule,
-  job: Job,
-  watches: readonly Watch[],
+const retriesFor = (
+  watchId: string,
+  failures: readonly { readonly kind: WatchKind; readonly code: FailureCode }[],
   now: number
-): LoginSchedule {
-  if (job._tag === 'first')
-    return withRetries(schedule, job.watchId, job.kinds, now + EARLY_RETRY_MS);
-  const retriesFirstCheck =
-    job._tag === 'retry' &&
-    watches.some(watch => watch.id === job.watchId && neverChecked(watch, job.kind));
-  return retriesFirstCheck ? withRetries(schedule, job.watchId, [job.kind], RETRY_SPENT) : schedule;
-}
-
-type JobRun = Pick<Awaited<ReturnType<typeof runCheck>>, 'kinds' | 'deferredUntil'>;
-
-function settleRetry(
-  schedule: LoginSchedule,
-  job: Extract<Job, { _tag: 'retry' }>,
-  deferred: boolean
-): LoginSchedule {
-  const own = retriesOf(job.watchId, [job.kind]);
-  const spent = schedule.earlyRetries.some(retry => own(retry) && retry.at === RETRY_SPENT);
-  if (deferred) return spent ? withRetries(schedule, job.watchId, [job.kind], job.at) : schedule;
-  return spent ? schedule : withoutRetries(schedule, job.watchId, [job.kind]);
-}
+): LoginSchedule['earlyRetries'] =>
+  failures
+    .filter(failure => RETRYABLE.has(failure.code))
+    .map(failure => ({ watchId, kind: failure.kind, at: now + EARLY_RETRY_MS }));
 
 /** Records a finished job: drops it, and books one early retry for a kind that broke. */
-function settleJob(schedule: LoginSchedule, job: Job, run: JobRun, now: number): LoginSchedule {
-  const deferred = run.deferredUntil !== undefined;
-  if (job._tag === 'retry') return settleRetry(schedule, job, deferred);
-  if (deferred && job._tag !== 'first') return schedule;
-  const recorded = run.kinds.flatMap(outcome =>
-    outcome._tag === 'KindCheckSkipped' ? [] : [outcome.kind]
+function finishJob(
+  schedule: LoginSchedule,
+  job: Job,
+  failures: readonly { readonly kind: WatchKind; readonly code: FailureCode }[],
+  now: number
+): LoginSchedule {
+  const earlyRetries = schedule.earlyRetries.filter(
+    item => !(job._tag === 'retry' && item.watchId === job.watchId && item.kind === job.kind)
   );
-  const settled =
-    job._tag === 'first'
-      ? withoutRetries(schedule, job.watchId, deferred ? job.kinds : recorded)
-      : { ...schedule, remaining: schedule.remaining.filter(id => id !== job.watchId) };
-  const booked = run.kinds.flatMap(outcome =>
-    outcome._tag === 'KindCheckFailed' && RETRYABLE.has(outcome.code)
-      ? [{ watchId: job.watchId, kind: outcome.kind, at: now + EARLY_RETRY_MS }]
-      : []
-  );
-  return { ...settled, earlyRetries: [...settled.earlyRetries, ...booked] };
+  if (job._tag === 'retry') return { ...schedule, earlyRetries };
+  return {
+    ...schedule,
+    remaining: schedule.remaining.filter(id => id !== job.watchId),
+    earlyRetries: [...earlyRetries, ...retriesFor(job.watchId, failures, now)],
+  };
 }
 
 const verifyViewer = (login: InstagramLogin) =>
   Effect.runPromise(fetchViewer.pipe(Effect.either, Effect.provide(WatchRequests(login))));
 
-const canSaveMore = (area: 'storage' | 'sessionStorage') =>
-  browser[area]
-    .set({ [PROBE_KEY]: PROBE })
-    .then(() => browser[area].remove(PROBE_KEY))
-    .then(
-      () => true,
-      () => false
-    );
-
-const isDue = (
-  watch: Watch,
-  schedule: LoginSchedule | undefined,
-  firstChecksAllowed: boolean
-): boolean => nextJob(schedule, [watch], Date.now(), firstChecksAllowed).job !== undefined;
-
-function hasOrdinaryWork(state: SchedulerState, watch: Watch): boolean {
-  const schedule = state.logins[watch.viewerId];
-  const kinds = watch.kinds.filter(kind => neverChecked(watch, kind));
-  return (
-    isDue(watch, schedule && withoutRetries(schedule, watch.id, kinds), false) ||
-    actionsNeedWork(watch) ||
-    notificationsNeedWork(watch)
-  );
-}
-
-async function hasFirstCheckWork(
-  login: InstagramLogin,
-  state: SchedulerState,
-  watches: readonly Watch[]
-): Promise<boolean> {
-  const lastViewerId = await verifiedViewerId(login);
-  const hasRoom = await hasRoomForFirstCheck(login);
-  const due = watches.some(
+const hasDueWork = (state: SchedulerState, watches: readonly Watch[]) =>
+  watches.some(
     watch =>
-      (lastViewerId === undefined || lastViewerId === watch.viewerId) &&
-      isDue(watch, state.logins[watch.viewerId], hasRoom)
+      nextJob(state.logins[watch.viewerId], [watch], Date.now()).job !== undefined ||
+      actionsNeedWork(watch) ||
+      notificationsNeedWork(watch)
   );
-  return due && (await canSaveMore('sessionStorage'));
+
+const recordedKinds = (outcomes: readonly KindCheckOutcome[]) =>
+  outcomes.flatMap(outcome => (outcome._tag === 'KindCheckSkipped' ? [] : [outcome.kind]));
+
+const kindFailures = (outcomes: readonly KindCheckOutcome[]) =>
+  outcomes.flatMap(outcome =>
+    outcome._tag === 'KindCheckFailed' ? [{ kind: outcome.kind, code: outcome.code }] : []
+  );
+
+async function admitFirstCheck(
+  login: InstagramLogin,
+  isOwner: (viewerId: string) => boolean
+): Promise<FirstCheck | undefined> {
+  const ledger = ledgerOf(login);
+  await ledger.ready();
+  const now = Date.now();
+  if (ledger.recentAttempts(now) >= FIRST_CHECK_REQUEST_LIMIT) return undefined;
+  if (ledger.pausedUntil(now) !== undefined) return undefined;
+  const read = await readStore();
+  if (read.kind === 'failed') return undefined;
+  const watches = read.store.watches.filter(watch => isOwner(watch.viewerId));
+  const first = nextFirstCheck(await loadState(), watches, now);
+  if (!first) return undefined;
+  return setSchedule(
+    first.viewerId,
+    current => bookFirstCheck(current ?? emptySchedule(), first, now),
+    true
+  ).then(
+    () => first,
+    () => undefined
+  );
 }
 
-const hasDueWork = async (
-  login: InstagramLogin,
-  state: SchedulerState,
-  watches: readonly Watch[]
-) =>
-  watches.some(watch => hasOrdinaryWork(state, watch)) ||
-  (await hasFirstCheckWork(login, state, watches));
+const settleFirstCheck = (first: FirstCheck, settle: (schedule: LoginSchedule) => LoginSchedule) =>
+  setSchedule(first.viewerId, current => settle(current ?? emptySchedule()));
+
+/** Runs an admitted first check. False when nothing more should run in this wake. */
+async function runFirstCheck(first: FirstCheck): Promise<boolean> {
+  const checkId = crypto.randomUUID();
+  const run = await runCheck(
+    first.watchId,
+    first.viewerId,
+    { checkId, feedScope: checkId },
+    first.kinds
+  );
+  await refreshBadge();
+  const deferred = run.deferredUntil !== undefined;
+  await settleFirstCheck(first, schedule => {
+    const now = Date.now();
+    const settled = deferred
+      ? releaseFirstCheck(schedule, first, now)
+      : clearFirstCheck(schedule, first, recordedKinds(run.kinds));
+    const retries = retriesFor(first.watchId, kindFailures(run.kinds), now);
+    return { ...settled, earlyRetries: [...settled.earlyRetries, ...retries] };
+  });
+  return run.loginVerified && !deferred;
+}
+
+const lastViewers: Partial<Record<InstagramLogin, string>> = {};
 
 /**
  * The verified account of `login` when its Watch work may run now. The linked login runs only
@@ -389,22 +312,36 @@ async function readyViewer(
 ): Promise<string | undefined> {
   if (state[SUSPENDED_KEYS[login]]) return undefined;
   const owned = watches.filter(watch => runsAs(login, watch.viewerId, linkedId));
-  if (!(await hasDueWork(login, state, owned)) || !(await canSaveMore('storage'))) return undefined;
+  const lastViewer = (await verifiedViewerId(login)) ?? lastViewers[login];
+  const hasOrdinaryWork = hasDueWork(state, owned);
+  const first = hasOrdinaryWork
+    ? undefined
+    : await admitFirstCheck(
+        login,
+        viewerId => runsAs(login, viewerId, linkedId) && (lastViewer ?? viewerId) === viewerId
+      );
+  if (!first && !hasOrdinaryWork) return undefined;
   const viewer = await verifyViewer(login);
   if (viewer._tag === 'Left') {
+    if (first && isPacing(viewer.left._tag))
+      await settleFirstCheck(first, schedule => releaseFirstCheck(schedule, first, Date.now()));
     await viewerRefused(login, viewer.left._tag, linkedId);
     return undefined;
   }
-  return runsAs(login, viewer.right.accountId, linkedId) ? viewer.right.accountId : undefined;
+  const { accountId } = viewer.right;
+  lastViewers[login] = accountId;
+  if (first?.viewerId === accountId && !(await runFirstCheck(first))) return undefined;
+  return runsAs(login, accountId, linkedId) ? accountId : undefined;
 }
+
+const isPacing = (reason: string) => reason === 'WatchRequestDeferred' || reason === 'RateLimited';
 
 /**
  * Pacing defers `login`'s pending manual checks. Any other refusal suspends its Watches, except a
  * linked session Instagram ended, which the viewer read already recorded.
  */
 async function viewerRefused(login: InstagramLogin, reason: string, linkedId: string | undefined) {
-  if (reason === 'WatchRequestDeferred' || reason === 'RateLimited')
-    await holdPendingManual(login, linkedId, Date.now());
+  if (isPacing(reason)) await holdPendingManual(login, linkedId, Date.now());
   else if (reason !== 'ViewerMissing' || login === 'main') await suspend(login);
 }
 
@@ -478,6 +415,12 @@ const setSchedule = (
     required
   );
 
+const emptySchedule = (): LoginSchedule => ({
+  nextRoundAt: Date.now(),
+  remaining: [],
+  earlyRetries: [],
+});
+
 async function recoverManualJob(viewerId: string, job: Extract<Job, { _tag: 'manual' }>) {
   if (liveManual.has(job.checkId)) return false;
   const run = await runCheck(
@@ -503,36 +446,27 @@ async function recoverManualJob(viewerId: string, job: Extract<Job, { _tag: 'man
 function jobKinds(job: Exclude<Job, { _tag: 'manual' }>): readonly WatchKind[] | undefined {
   if (job._tag === 'retry') return [job.kind];
   if (job._tag === 'catchUp') return ['posts'];
-  if (job._tag === 'first') return job.kinds;
   return undefined;
 }
 
-async function startNextJob(viewerId: string) {
+async function nextDueJob(viewerId: string) {
   const read = await readStore();
   if (read.kind === 'failed') return undefined;
   const watches = read.store.watches.filter(watch => watch.viewerId === viewerId);
-  const hasRoom = await hasRoomForFirstCheck(await loginOf(viewerId));
-  const chosen: { job?: Job } = {};
-  const saved = await setSchedule(
-    viewerId,
-    current => {
-      const now = Date.now();
-      const { job, schedule } = nextJob(current, watches, now, hasRoom);
-      if (!job) return schedule;
-      chosen.job = job;
-      return bookedBeforeStart(schedule, job, watches, now);
-    },
-    true
-  ).catch(() => undefined);
-  const schedule = saved?.logins[viewerId];
-  return schedule && chosen.job ? { job: chosen.job, schedule } : undefined;
+  const { job, schedule } = nextJob((await loadState()).logins[viewerId], watches, Date.now());
+  await setSchedule(viewerId, () => schedule);
+  if (!job) return undefined;
+  return { job, schedule, watch: watches.find(watch => watch.id === job.watchId) };
 }
 
 /** Runs the login's next due job. False when nothing more should run in this wake. */
 async function runNextJob(viewerId: string): Promise<boolean> {
-  const next = await startNextJob(viewerId);
-  if (!next) return false;
-  const { job, schedule } = next;
+  const next = await nextDueJob(viewerId);
+  if (!next) {
+    const first = await admitFirstCheck(await loginOf(viewerId), owner => owner === viewerId);
+    return first !== undefined && (await runFirstCheck(first));
+  }
+  const { job, schedule, watch } = next;
   if (job._tag === 'manual') return await recoverManualJob(viewerId, job);
   const only = jobKinds(job);
   const checkId = crypto.randomUUID();
@@ -540,10 +474,14 @@ async function runNextJob(viewerId: string): Promise<boolean> {
   const run = await runCheck(job.watchId, viewerId, { checkId, feedScope }, only);
 
   await refreshBadge();
-  const deferred = run.deferredUntil !== undefined;
-  if (deferred || run.loginVerified || job._tag === 'first')
-    await setSchedule(viewerId, current => settleJob(current ?? schedule, job, run, Date.now()));
-  return run.loginVerified && !deferred;
+  if (run.deferredUntil !== undefined) return false;
+  if (!run.loginVerified) return false;
+  await setSchedule(viewerId, current => {
+    const now = Date.now();
+    const settled = settleNeverChecked(current ?? schedule, watch, recordedKinds(run.kinds), now);
+    return finishJob(settled, job, kindFailures(run.kinds), now);
+  });
+  return true;
 }
 
 /**
@@ -621,7 +559,11 @@ export async function retryAfterUpdate(): Promise<void> {
     if (kinds.length === 0) continue;
     await setSchedule(watch.viewerId, current => {
       const schedule = current ?? { nextRoundAt: now, remaining: [], earlyRetries: [] };
-      return withRetries(schedule, watch.id, kinds, now);
+      const others = schedule.earlyRetries.filter(
+        retry => retry.watchId !== watch.id || !kinds.includes(retry.kind)
+      );
+      const booked = kinds.map(kind => ({ watchId: watch.id, kind, at: now }));
+      return { ...schedule, earlyRetries: [...others, ...booked] };
     });
   }
 }
