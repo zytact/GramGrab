@@ -29,7 +29,6 @@ interface UseDownloadAttemptOptions {
   executeVideo?: (
     operations: readonly AttemptOperation[],
     onProgress: (requestId: string, phase: string, progress: number) => void,
-    onPreflightComplete: () => void,
     approvedRequestIds: Set<string>
   ) => Promise<OperationBatchOutcome>;
   onAccepted?: (operations: readonly AttemptOperation[]) => void;
@@ -74,7 +73,8 @@ export function useDownloadAttempt({
       );
       onAccepted?.(accepted);
       onSettled?.(next);
-      if (next.batchFailure || summarizeAttempt(next).failed > 0)
+      const { pending, failed } = summarizeAttempt(next);
+      if (pending === 0 && (next.batchFailure || failed > 0))
         queueMicrotask(() => summaryRef.current?.focus());
     },
     [commit, onAccepted, onSettled]

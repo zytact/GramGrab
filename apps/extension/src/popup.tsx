@@ -536,13 +536,13 @@ export default function Popup() {
     executeFrame: executeFrameAttempt,
     executeDirect,
     executeModified: operation => executeModifiedExport(operation, fetchedUrl || url, acquisition),
-    executeVideo: (operations, onProgress, onPreflightComplete, approvedRequestIds) =>
+    executeVideo: (operations, onProgress, approvedRequestIds) =>
       runSilentVideoBatch(
         operations,
         requestReencodeApproval,
         onProgress,
         fetchedUrl || url,
-        onPreflightComplete,
+        () => undefined,
         approvedRequestIds,
         acquisition
       ),

@@ -109,7 +109,6 @@ export class ExportExecution extends Context.Tag('gramgrab/ExportExecution')<
     readonly video?: (
       operations: readonly AttemptOperation[],
       onProgress: (requestId: string, phase: string, progress: number) => void,
-      onPreflightComplete: () => void,
       approvedOperationIds: Set<string>
     ) => Promise<OperationBatchOutcome>;
   }
@@ -154,13 +153,9 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
     const tasks: Promise<void>[] = [];
     const videos = operations.filter(operation => executorFor(operation) === 'video');
     if (videos.length > 0 && execution.video) {
-      let completePreflight = () => {};
-      const preflight = new Promise<void>(resolve => {
-        completePreflight = resolve;
-      });
       tasks.push(
         execution
-          .video(videos, events.progress, completePreflight, approvedOperationIds)
+          .video(videos, events.progress, approvedOperationIds)
           .then(outcome => events.settle(outcome.outcomes, outcome.failure))
           .catch(cause =>
             events.settle(
@@ -170,9 +165,7 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
               )
             )
           )
-          .finally(completePreflight)
       );
-      await preflight;
     }
 
     const frames = operations.filter(operation => executorFor(operation) === 'frame');

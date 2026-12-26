@@ -208,7 +208,7 @@ async function run({
       });
     },
     modified: operation => executeModifiedExport(operation, sourceUrl, originKind),
-    video: (videos, progress, preflight, approvedIds) =>
+    video: (videos, progress, approvedIds) =>
       runSilentVideoBatch(
         videos,
         candidates => Promise.resolve(approvedReencodeOperationIds(candidates, requestedById)),
@@ -216,7 +216,6 @@ async function run({
         sourceUrl,
         () => {
           for (const operationId of required) approvedIds.add(operationId);
-          preflight();
         },
         approvedIds,
         originKind
