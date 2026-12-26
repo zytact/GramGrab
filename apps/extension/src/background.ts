@@ -1004,6 +1004,18 @@ const mayHaveExpiredLink = (result: CommandResult) =>
         outcome.failure.code === 'FRAME_UNEXPECTED_FAILURE')
   );
 
+async function redownloadOriginal(
+  entry: DownloadHistoryEntry,
+  item: MediaItem,
+  signal: AbortSignal
+): Promise<ProtocolOperationFailure['code'] | undefined> {
+  const response = await abortable(downloadHistoryOriginal(entry, item), signal);
+  if (response.failure) return response.failure.code;
+  return response.results.every(result => result.status === 'started')
+    ? undefined
+    : 'MEDIA_NOT_FOUND';
+}
+
 /** Re-downloads one entry, answering the failure code if it did not start. */
 async function redownloadEntry(
   entry: DownloadHistoryEntry,
@@ -1020,13 +1032,7 @@ async function redownloadEntry(
   );
   if (resolved.failure) return resolved.failure.code;
   const { item } = resolved;
-  if (!needsRunner(entry)) {
-    const response = await abortable(downloadHistoryOriginal(entry, item), signal);
-    if (response.failure) return response.failure.code;
-    return response.results.every(result => result.status === 'started')
-      ? undefined
-      : 'MEDIA_NOT_FOUND';
-  }
+  if (!needsRunner(entry)) return redownloadOriginal(entry, item, signal);
   const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
   if (earlier && answers.get(key) === earlier && mayHaveExpiredLink(result)) {
     answers.delete(key);
