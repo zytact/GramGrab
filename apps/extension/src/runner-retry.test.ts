@@ -59,14 +59,17 @@ describe('an export whose runner dies', () => {
     });
   });
 
-  function killFirstRunner() {
+  function killFirstRunner(releaseLocks = () => {}) {
     const death = Promise.withResolvers<never>();
     const deliver = harness.browser.tabs.sendMessage.getMockImplementation();
     if (!deliver) throw new Error('Expected the harness runner.');
     harness.browser.tabs.sendMessage.mockImplementationOnce((tabId, message) =>
       Promise.race([deliver(tabId, message), death.promise])
     );
-    return () => death.reject(new Error('The message channel closed.'));
+    return () => {
+      releaseLocks();
+      death.reject(new Error('The message channel closed.'));
+    };
   }
 
   async function historyItems() {
@@ -92,12 +95,12 @@ describe('an export whose runner dies', () => {
     harness.setFetch(() =>
       json(feedOf('instants-video.json', 'instants-photo.json', 'instants-photo.json'))
     );
-    silentBrowser();
+    const { locks } = silentBrowser();
     const answering = workerAdapter.onCreate;
     workerAdapter.onCreate = () => {
       workerAdapter.onCreate = answering;
     };
-    const kill = killFirstRunner();
+    const kill = killFirstRunner(locks.closeHolders);
 
     const finished = runExport(exportOf(silent, direct, direct));
     await vi.waitFor(async () => expect(await historyItems()).toEqual([1, 2]));
