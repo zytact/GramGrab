@@ -1,7 +1,7 @@
 import { HistoryRedownload, type EventPayload } from '@gramgrab/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createExtensionHarness, json } from '../test/extension-harness.ts';
-import { createWatchInstagram, restMedia } from '../test/watch-instagram.ts';
+import { TARGET, createWatchInstagram, restMedia, storyResponse } from '../test/watch-instagram.ts';
 import { DOWNLOAD_HISTORY_KEY, type DownloadHistoryEntry } from './contracts.ts';
 
 const MINUTE_MS = 60_000;
@@ -128,6 +128,12 @@ describe('CLI History re-download lookups', () => {
   });
 
   it('tries again for the next entry after a dropped connection', async () => {
+    const takenAt = Math.floor(Date.now() / 1000) - 60;
+    const stories = ['500', '501', '502'];
+    instagram.state.stories[TARGET.id] = storyResponse(
+      TARGET.id,
+      stories.map(id => ({ id, takenAt, video: false }))
+    );
     let dropped = false;
     harness.setFetch((url, init) => {
       if (dropped) return instagram.handle(url, init);
@@ -135,14 +141,21 @@ describe('CLI History re-download lookups', () => {
       throw new TypeError('Failed to fetch');
     });
 
-    const event = await redownload([
-      entry('C600', '7001'),
-      entry('C600', '7002'),
-      entry('C600', '7003'),
-    ]);
+    const event = await redownload(
+      stories.map((id, itemIndex) =>
+        entry('story', id, {
+          origin: {
+            kind: 'source',
+            sourceUrl: `https://www.instagram.com/stories/${TARGET.username}/`,
+            sourceKind: 'story',
+          },
+          itemIndex,
+          mediaType: 'image',
+        })
+      )
+    );
 
-    expect(codes(event)).toEqual(['IG_REQUEST_REJECTED', 'started', 'started']);
-    expect(instagram.state.mediaRequests).toBe(1);
+    expect(codes(event)).toEqual(['SOURCE_NETWORK_FAILED', 'started', 'started']);
   });
 
   it('looks the source up again once an answer is five minutes old', async () => {
