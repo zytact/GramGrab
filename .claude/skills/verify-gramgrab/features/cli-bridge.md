@@ -15,7 +15,8 @@ inside the extension; the CLI only asks.
 - `inspect SOURCE`, `export SOURCE`, `instants inspect | export`: acquisition,
   covered in the Instagram and export-mode entries.
 - Refusals that never reach the browser: `web.whatsapp.com` and `wa.me` sources,
-  bare hosts, and usernames outside `[A-Za-z0-9._]{1,30}`.
+  bare hosts, usernames outside `[A-Za-z0-9._]{1,30}`, and a missing or empty
+  `--plan` path.
 - Cancellation: Ctrl+C, SIGTERM, and client disconnect propagate to the
   extension. A five-second acceptance timeout and a 30-minute terminal deadline
   bound a request.
@@ -56,6 +57,8 @@ node apps/cli/bin/gramgrab.mjs watch unknown ; echo "exit=$?"
 # refusals, which must not reach the browser at all
 node apps/cli/bin/gramgrab.mjs inspect https://web.whatsapp.com/ ; echo "exit=$?"
 node apps/cli/bin/gramgrab.mjs inspect "not a source"            ; echo "exit=$?"
+node apps/cli/bin/gramgrab.mjs export instagram --plan           ; echo "exit=$?"
+node apps/cli/bin/gramgrab.mjs export instagram --plan ""        ; echo "exit=$?"
 ```
 
 To prove clients stay isolated, run two at once, one a protocol version
@@ -147,6 +150,8 @@ fi
 - The WhatsApp source refuses with
   `WhatsApp Status downloads are only available in the browser extension.` and
   exit 2, with no request crossing the socket.
+- Both missing-path commands print `Missing value for --plan.` on stderr and
+  exit 2. Expect empty stdout, no request on the socket and no downloads.
 - The bogus endpoint fails with `IPC_UNAVAILABLE` and exit 2.
 - The planted endpoint: the CLI prints `GramGrab refuses <path> because <dir>
   is not a directory that only this user owns and can write.` and exits 2, the
