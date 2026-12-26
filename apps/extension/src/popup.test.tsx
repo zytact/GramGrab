@@ -7,8 +7,15 @@ import Popup from './popup';
 import * as whatsappCapture from './whatsapp/capture';
 import * as whatsappExport from './whatsapp/export';
 import { SilentPreflight } from './silent-video/contracts';
-import { createOperationId, createRequestId, DownloadAcceptedResult } from './download/contracts';
+import {
+  createOperationId,
+  createRequestId,
+  DownloadAcceptedResult,
+  DownloadSkippedResult,
+  OperationBatchOutcome,
+} from './download/contracts';
 import { WORKSPACE_TRANSFER_KEY } from './workspace/contracts';
+import * as silentBatch from './silent-video/batch';
 
 vi.mock('./styles.css', () => ({}));
 
@@ -1644,6 +1651,152 @@ describe('Popup', () => {
     await user.click(screen.getByRole('button', { name: 'Download original' }));
     await waitFor(() => expect(screen.getByText(/1 started, 0 failed/)).toBeDefined());
     window.history.replaceState({}, '', '/popup.html');
+  });
+
+  describe('a photo that fails beside a video still being prepared', () => {
+    async function startMixedBatch() {
+      window.history.replaceState(
+        {},
+        '',
+        '/popup.html?surface=workspace&source=https%3A%2F%2Fwww.instagram.com%2Fp%2Fabc123%2F'
+      );
+      const photo = Promise.withResolvers<void>();
+      const inspection = Promise.withResolvers<void>();
+      const processing = Promise.withResolvers<void>();
+      mockBrowser.runtime.sendMessage.mockImplementation(
+        async (message: {
+          type: string;
+          operations?: { operationId: string; requestId: string }[];
+        }) => {
+          if (message.type === 'FETCH_MEDIA')
+            return {
+              media: [
+                { url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' },
+                { url: 'https://instagram.com/photo.jpg', type: 'image', filenameHint: 'photo' },
+              ],
+            };
+          if (message.type !== 'DOWNLOAD_MEDIA') return {};
+          await photo.promise;
+          return {
+            results: message.operations?.map(({ operationId, requestId }) => ({
+              operationId,
+              requestId,
+              status: 'failed',
+              failure: {
+                code: 'DOWNLOAD_UNEXPECTED_FAILURE',
+                phase: 'browser-download',
+                scope: 'item',
+              },
+            })),
+          };
+        }
+      );
+      const video = vi
+        .spyOn(silentBatch, 'runSilentVideoBatch')
+        .mockImplementation(async (operations, approveReencode) => {
+          await inspection.promise;
+          await approveReencode(
+            operations.map(operation => ({
+              operation,
+              preflight: SilentPreflight.make({
+                operationId: operation.operationId,
+                requestId: operation.requestId,
+                audioTrackCount: 1,
+                videoCodec: 'av1',
+                durationSeconds: 1,
+                width: 16,
+                height: 16,
+                copyCompatible: false,
+              }),
+            }))
+          );
+          await processing.promise;
+          return OperationBatchOutcome.make({
+            outcomes: operations.map(({ operationId, requestId }) =>
+              DownloadSkippedResult.make({
+                operationId,
+                requestId,
+                status: 'skipped',
+                code: 'SILENT_REENCODE_DECLINED',
+              })
+            ),
+          });
+        });
+      onTestFinished(() => {
+        video.mockRestore();
+        window.history.replaceState({}, '', '/popup.html');
+      });
+      const user = userEvent.setup();
+      await act(async () => render(<Popup />));
+      await user.click(screen.getByText('Fetch Media'));
+      await user.click(screen.getByLabelText('Remove audio'));
+      await user.click(screen.getByRole('button', { name: 'Download selected' }));
+      const summary = document.querySelector('.download-attempt-summary');
+      if (!summary) throw new Error('Expected the attempt summary.');
+      return { user, summary, photo, inspection, processing };
+    }
+
+    it('is announced at once', async () => {
+      const { summary, photo } = await startMixedBatch();
+
+      await act(async () => photo.resolve());
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 0 skipped/));
+      expect(document.activeElement).toBe(summary);
+      expect(summary.getAttribute('aria-busy')).toBe('true');
+    });
+
+    it('waits for an open re-encode question, then is announced', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      const approve = await screen.findByRole('button', { name: 'Re-encode affected videos' });
+
+      await act(async () => photo.resolve());
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 0 skipped/));
+      expect(document.activeElement).toBe(approve);
+      const retry = screen.getByRole('button', { name: 'Retry 1 failed' });
+      expect(retry).toHaveProperty('disabled', true);
+
+      await user.click(screen.getByRole('button', { name: 'Skip affected videos' }));
+      expect(document.activeElement).toBe(summary);
+      expect(summary.getAttribute('aria-busy')).toBe('true');
+
+      await act(async () => processing.resolve());
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
+      expect(retry).toHaveProperty('disabled', false);
+    });
+
+    it('leaves focus in an open diagnostics preview when another item fails', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      await user.click(await screen.findByRole('button', { name: 'Skip affected videos' }));
+      await act(async () => photo.resolve());
+      const trigger = await screen.findByRole('button', { name: 'Copy diagnostics' });
+      await user.click(trigger);
+      const preview = screen.getByRole('dialog', { name: 'Diagnostics preview' });
+
+      await act(async () => processing.reject(new Error('The media worker stopped.')));
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 2 failed, 0 skipped/));
+      expect(preview.contains(document.activeElement)).toBe(true);
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it('is announced once, so a later result leaves focus where the person moved it', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      await user.click(await screen.findByRole('button', { name: 'Skip affected videos' }));
+      await act(async () => photo.resolve());
+      await waitFor(() => expect(document.activeElement).toBe(summary));
+      const history = screen.getByRole('button', { name: 'History' });
+      act(() => history.focus());
+
+      await act(async () => processing.resolve());
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
+      expect(document.activeElement).toBe(history);
+    });
   });
 
   it('previews diagnostics before copying and restores focus to the trigger', async () => {

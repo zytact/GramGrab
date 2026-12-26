@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Effect, Layer } from 'effect';
 import {
   type DownloadOperation,
@@ -23,20 +23,38 @@ import { type OperationFailure } from '../errors/contracts.ts';
 import { executeExportPlan, ExportEvents, ExportExecution, ExportPlan } from './coordinator.ts';
 
 interface UseDownloadAttemptOptions {
+  dialogOpen: boolean;
   executeFrame: (operation: AttemptOperation) => Promise<DownloadOperationResult>;
   executeDirect: (operations: readonly DownloadOperation[]) => Promise<unknown>;
   executeModified: (operation: ModifiedOperation) => Promise<DownloadOperationResult>;
   executeVideo?: (
     operations: readonly AttemptOperation[],
     onProgress: (requestId: string, phase: string, progress: number) => void,
-    onPreflightComplete: () => void,
     approvedRequestIds: Set<string>
   ) => Promise<OperationBatchOutcome>;
   onAccepted?: (operations: readonly AttemptOperation[]) => void;
   onSettled?: (attempt: DownloadAttempt) => void;
 }
 
+/** Focuses the summary on the first render after a failure that has no dialog open over it. */
+function useFailureFocus(
+  summaryRef: RefObject<HTMLElement | null>,
+  attempt: DownloadAttempt | undefined,
+  dialogOpen: boolean
+) {
+  const unannounced = useRef(false);
+  useEffect(() => {
+    if (dialogOpen || !unannounced.current) return;
+    unannounced.current = false;
+    summaryRef.current?.focus();
+  }, [attempt, dialogOpen, summaryRef]);
+  return useCallback(() => {
+    unannounced.current = true;
+  }, []);
+}
+
 export function useDownloadAttempt({
+  dialogOpen,
   executeFrame,
   executeDirect,
   executeModified,
@@ -48,6 +66,7 @@ export function useDownloadAttempt({
   const attemptRef = useRef<DownloadAttempt | undefined>(undefined);
   const summaryRef = useRef<HTMLElement>(null);
   const approvedReencodes = useRef(new Set<string>());
+  const announceFailure = useFailureFocus(summaryRef, attempt, dialogOpen);
 
   const commit = useCallback((next: DownloadAttempt | undefined): DownloadAttempt | undefined => {
     attemptRef.current = next;
@@ -57,7 +76,8 @@ export function useDownloadAttempt({
 
   const settle = useCallback(
     (results: readonly DownloadOperationResult[], batchFailure?: OperationFailure) => {
-      const next = attemptReducer(attemptRef.current, {
+      const previous = attemptRef.current;
+      const next = attemptReducer(previous, {
         type: 'settle',
         results,
         ...(batchFailure ? { batchFailure } : {}),
@@ -74,10 +94,10 @@ export function useDownloadAttempt({
       );
       onAccepted?.(accepted);
       onSettled?.(next);
-      if (next.batchFailure || summarizeAttempt(next).failed > 0)
-        queueMicrotask(() => summaryRef.current?.focus());
+      if (batchFailure || summarizeAttempt(next).failed > summarizeAttempt(previous).failed)
+        announceFailure();
     },
-    [commit, onAccepted, onSettled]
+    [announceFailure, commit, onAccepted, onSettled]
   );
 
   const submit = useCallback(

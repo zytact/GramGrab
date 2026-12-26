@@ -4,12 +4,13 @@ import { startNativeBridge } from './native-bridge.ts';
 import {
   CommandFailure,
   Completed,
-  CommandResult,
+  type CommandResult,
   DebugExportResult,
   DebugGetResult,
   Export as ProtocolExport,
   ExportOperation as ProtocolExportOperation,
   ExportResult as ProtocolExportResult,
+  type ItemOutcome,
   DirectExport,
   FrameExport,
   HistoryClearResult,
@@ -121,7 +122,9 @@ import {
 import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
+import { cleanTemporaryFiles } from './silent-video/cleanup.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
+import { FAILURE_PRESENTATION } from './errors/presentation.ts';
 import {
   historyFailure,
   normalizeBrowserDownloadFailure,
@@ -424,9 +427,10 @@ async function findHistoryEntry(
 /** Finds the item an entry's source returns for it now. */
 async function resolveHistoryItem(
   entry: DownloadHistoryEntry,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  resolve = resolveItems
 ): Promise<{ item: MediaItem; failure?: never } | { failure: OperationFailure }> {
-  const resolved = await resolveItems(entry.origin, login);
+  const resolved = await resolve(entry.origin, login);
   if (resolved.failure) return { failure: resolved.failure };
   const match = reconcileHistoryEntry(entry, resolved.items);
   if (match.kind === 'missing') return { failure: missingFailure(entry) };
@@ -664,7 +668,9 @@ let runnerTabId: number | undefined;
 let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
+let runnerSettled: ((outcomes: readonly ItemOutcome[]) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
+const runnerOperationIds = new Set<string>();
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -680,13 +686,21 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function closeRunner(windowId: number | undefined, tabId: number | undefined): void {
-  if (windowId !== undefined) void browser.windows.remove(windowId).catch(() => undefined);
-  else if (tabId !== undefined) void browser.tabs.remove(tabId).catch(() => undefined);
+function closeRunner(windowId: number | undefined, tabId: number | undefined): Promise<void> {
+  const closed =
+    windowId !== undefined
+      ? browser.windows.remove(windowId)
+      : tabId !== undefined
+        ? browser.tabs.remove(tabId)
+        : Promise.resolve();
+  return closed.catch(() => undefined);
 }
 
 function discardRunner(): void {
-  closeRunner(runnerWindowId, runnerTabId);
+  if (runnerReady)
+    void closeRunner(runnerWindowId, runnerTabId).then(() =>
+      cleanTemporaryFiles(runnerOperationIds)
+    );
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -707,11 +721,11 @@ async function getRunner(): Promise<number> {
       type: 'popup',
     });
     if (runnerReady !== ready) {
-      closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
+      void closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
       throw new Error('The extension runner was discarded while it opened.');
     }
     runnerWindowId = runnerWindow.id;
-    runnerTabId = runnerWindow.tabs?.[0]?.id;
+    runnerTabId ??= runnerWindow.tabs?.[0]?.id;
   }
   return Promise.race([
     ready,
@@ -722,6 +736,10 @@ async function getRunner(): Promise<number> {
 }
 
 type ProtocolExportCommand = ProtocolExport | ProtocolInstantsExport;
+
+function recordRunnerOperations({ operations }: ProtocolExportCommand): void {
+  for (const { operationId } of operations) runnerOperationIds.add(operationId);
+}
 
 /**
  * Gives `use` the runner document to itself for one whole operation, however many exports it sends,
@@ -751,28 +769,41 @@ async function withRunner<T>(signal: AbortSignal, use: () => Promise<T>): Promis
 }
 
 const decodeProtocolExportResult = Schema.decodeUnknownSync(ProtocolExportResult);
-const decodeCommandResult = Schema.decodeUnknownSync(CommandResult);
 
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
-  return withRunner(new AbortController().signal, async () =>
-    decodeProtocolExportResult(
+  return withRunner(new AbortController().signal, async () => {
+    recordRunnerOperations(request.command);
+    return decodeProtocolExportResult(
       await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
-    )
-  );
+    );
+  });
 }
 
-/** Sends one export to the runner, retrying once in a fresh runner. Call it inside `withRunner`. */
+const withOperations = (
+  command: ProtocolExportCommand,
+  operations: ProtocolExportCommand['operations']
+): ProtocolExportCommand =>
+  command._tag === 'InstantsExport'
+    ? ProtocolInstantsExport.make({ operations })
+    : ProtocolExport.make({ sourceUrl: command.sourceUrl, operations });
+
+/**
+ * Sends one export to the runner. If the runner dies, a fresh one retries once with the items the
+ * dead one had not reported as handed over. Call it inside `withRunner`.
+ */
 async function exportInRunner(
   command: ProtocolExportCommand,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
   login: InstagramLogin | undefined,
   preparedMedia?: readonly MediaItem[]
-): Promise<CommandResult> {
-  const send = async () =>
-    decodeCommandResult(
+): Promise<ProtocolExportResult> {
+  const requestedIds = new Set(command.operations.map(({ operationId }) => operationId));
+  const handedOver = new Map<ItemOutcome['operationId'], ItemOutcome>();
+  const send = async (pending: ProtocolExportCommand) =>
+    decodeProtocolExportResult(
       await abortable(
         getRunner().then(tabId =>
           sendTabMessage(tabId, {
@@ -780,7 +811,7 @@ async function exportInRunner(
             sourceUrl: command._tag === 'Export' ? command.sourceUrl : '',
             originKind: command._tag === 'InstantsExport' ? 'instants' : 'source',
             ...(login ? { login } : {}),
-            command,
+            command: pending,
             ...(preparedMedia ? { preparedMedia } : {}),
           })
         ),
@@ -788,14 +819,25 @@ async function exportInRunner(
       )
     );
   runnerProgress = emit;
+  recordRunnerOperations(command);
   try {
-    return await send().catch(() => {
+    runnerSettled = outcomes => {
+      for (const outcome of outcomes)
+        if (outcome._tag === 'ItemSucceeded' && requestedIds.has(outcome.operationId))
+          handedOver.set(outcome.operationId, outcome);
+    };
+    return await send(command).catch(async () => {
       if (signal.aborted) throw cancellationError();
       discardRunner();
-      return send();
+      const kept = [...handedOver.values()];
+      const pending = command.operations.filter(({ operationId }) => !handedOver.has(operationId));
+      if (pending.length === 0) return ProtocolExportResult.make({ outcomes: kept });
+      const retried = await send(withOperations(command, pending));
+      return ProtocolExportResult.make({ outcomes: [...kept, ...retried.outcomes] });
     });
   } finally {
     runnerProgress = undefined;
+    runnerSettled = undefined;
   }
 }
 
@@ -967,14 +1009,44 @@ function historyExport(entry: DownloadHistoryEntry, item: MediaItem): ProtocolEx
     : ProtocolExport.make({ sourceUrl: entry.origin.sourceUrl, operations });
 }
 
-/** Re-downloads one entry from a single resolve, answering the failure code if it did not start. */
+const SOURCE_ANSWER_REUSE_MS = 5 * 60_000;
+
+type SourceAnswers = Map<
+  string,
+  { readonly at: number; readonly resolved: Awaited<ReturnType<typeof resolveItems>> }
+>;
+
+const originKey = (origin: HistoryOrigin) =>
+  origin.kind === 'instants' ? origin.kind : origin.sourceUrl;
+
+function resolveSharing(answers: SourceAnswers): typeof resolveItems {
+  return async (origin, login) => {
+    const key = originKey(origin);
+    const at = Date.now();
+    const known = answers.get(key);
+    if (known && at - known.at < SOURCE_ANSWER_REUSE_MS) return known.resolved;
+    answers.delete(key);
+    const resolved = await resolveItems(origin, login);
+    const holdsForSource =
+      !resolved.failure ||
+      FAILURE_PRESENTATION[resolved.failure.code].retry === 'after-user-action';
+    if (holdsForSource) answers.set(key, { at, resolved });
+    return resolved;
+  };
+}
+
+/** Re-downloads one entry, answering the failure code if it did not start. */
 async function redownloadEntry(
   entry: DownloadHistoryEntry,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  answers: SourceAnswers
 ): Promise<ProtocolOperationFailure['code'] | undefined> {
-  const resolved = await abortable(resolveHistoryItem(entry, login), signal);
+  const resolved = await abortable(
+    resolveHistoryItem(entry, login, resolveSharing(answers)),
+    signal
+  );
   if (resolved.failure) return resolved.failure.code;
   const { item } = resolved;
   if (!needsRunner(entry)) {
@@ -985,8 +1057,7 @@ async function redownloadEntry(
       : 'MEDIA_NOT_FOUND';
   }
   const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
-  return result._tag === 'ExportResult' &&
-    result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
+  return result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
     ? 'DOWNLOAD_UNEXPECTED_FAILURE'
     : undefined;
 }
@@ -1014,11 +1085,12 @@ async function redownloadHistory(
   const before = await readHistory(signal);
   const known = new Map(instagramEntries(before.entries).map(entry => [entry.id, entry]));
   const entries = command.entryIds.flatMap(id => known.get(id) ?? []);
+  const answers: SourceAnswers = new Map();
   const redownloadAll = async () => {
     const outcomes = [];
     for (const entry of entries) {
       signal.throwIfAborted();
-      const code = await redownloadEntry(entry, emit, signal, login);
+      const code = await redownloadEntry(entry, emit, signal, login, answers);
       outcomes.push(
         code
           ? HistoryRedownloadFailed.make({
@@ -1175,6 +1247,7 @@ browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== ALARM_NAME) return;
   void ensureAlarm();
   void pump();
+  void cleanTemporaryFiles(runnerOperationIds);
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
 browser.runtime.onInstalled.addListener(details => {
@@ -1283,6 +1356,14 @@ function acceptRunnerProgress(message: MessageOf<'RUNNER_PROGRESS'>): false {
   return false;
 }
 
+function acceptRunnerSettled(
+  { outcomes }: MessageOf<'RUNNER_SETTLED'>,
+  tabId: number | undefined
+): false {
+  if (tabId !== undefined && tabId === runnerTabId) runnerSettled?.(outcomes);
+  return false;
+}
+
 browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const decoded = decodeMessage(msg);
   if (decoded.kind === 'foreign') return false;
@@ -1291,11 +1372,13 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
   const message = decoded.message;
+  const tabId = sender.tab?.id;
   // RUN_EXPORT belongs to the runner document, and the runner's notifications are absorbed into
   // worker state rather than answered.
   if (message.type === 'RUN_EXPORT') return false;
-  if (message.type === 'RUNNER_READY') return acceptRunnerReady(sender.tab?.id);
+  if (message.type === 'RUNNER_READY') return acceptRunnerReady(tabId);
   if (message.type === 'RUNNER_PROGRESS') return acceptRunnerProgress(message);
+  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message, tabId);
   void answer(message.type, message).then(sendResponse);
   return true;
 });

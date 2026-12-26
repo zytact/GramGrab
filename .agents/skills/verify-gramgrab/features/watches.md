@@ -78,8 +78,9 @@ collected, or that were removed, do not appear. A notification click opens
 `options.html#watch=<id>`, which lands on the same view.
 
 1. Open `options.html` and select the `instagram` Watch. Require an
-   `h2.opt-h2` reading `Inbox (N)` with N matching its checkbox count, and no
-   `.opt-tabs`.
+   `h2.opt-h2` reading `Inbox (N)` with N matching the first row's
+   `aria-setsize`, and no `.opt-tabs`. The checkbox count matches N only once
+   every row is [loaded](#inbox-rows).
 2. In the worker, read the `instagram` Watch's `id` from `watch-store` and open
    `options.html#watch=<id>` in a new tab with `chrome.tabs.create`, so the ID
    stays in memory. Require the same heading there. `drive.mjs targets` prints that
@@ -100,8 +101,8 @@ media published after its baseline, and Check now on a shared account needs a
 separately authorized run, so record an empty Watch as a live prerequisite.
 
 1. Open `options.html`, select a Watch with entries, `instagram` when it has
-   any, and on each tab read every `a.opt-entry-link`'s text, `href` and
-   `target`. Require one link per entry row, `target="_blank"`, and an `href`
+   any, and on each tab [load every row](#inbox-rows), then read every
+   `a.opt-entry-link`'s text, `href` and `target`. Require one link per entry row, `target="_blank"`, and an `href`
    whose shape matches the row's kind in its meta line. Capture the list
    cropped to the entry rows, which keeps the Watch's username out of frame.
 2. Click one link. Require a new tab on that `href` and an unchanged options
@@ -123,6 +124,16 @@ Thumbnail loading stops for a login after `IG_RATE_LIMITED` or
 `IG_NOT_AUTHENTICATED`, leaving empty boxes. An expired Story has no media to
 preview, so its box stays empty too. Each thumbnail is one Instagram request
 counted in `instagram-requests`.
+
+The list renders 300 rows at first, so a smaller inbox is complete at once, and
+adds 300 more each time its end comes within 1200px of `.opt-feed`'s viewport.
+Rows stay mounted once added. Each `.opt-entries > li` carries `aria-posinset`
+and an `aria-setsize` of the full count, and `.opt-show-more` follows the last
+row while some are left. To load every row, click `.opt-show-more` until it is
+gone. Picking another filter chip or Watch starts over at 300; a store refresh,
+a removal or `Undo` does not.
+`Select all`, counts and the bar act on every entry, loaded or not. Browser find
+only sees loaded rows.
 
 The bulk selection toolbar also carries `.opt-line`, so select entry rows with
 `.opt-line:has(> input[aria-label="Select inbox item"])`. The first entry row's
@@ -256,7 +267,8 @@ clearing their `removedAt`. Closing the page while the toast stands keeps the
 removal.
 
 1. In All inbox and in a Watch's Inbox tab, `Select all` ticks every
-   `Select inbox item` checkbox, including unavailable entries. The bar's
+   `Select inbox item` checkbox, including unavailable entries, and the bar's
+   `N selected` matches `aria-setsize` even while rows are not loaded. The bar's
    `Clear` unticks them all.
 2. Select all, untick one entry, click the bar's `Remove`. Require exactly the
    ticked entries hidden, the toast, and `removedAt` on their discoveries in
@@ -301,7 +313,8 @@ checked. Run `watch-filters.mjs remove` in a `finally` step, and label its
 screenshots synthetic. Do not click its entry links; their shortcodes are fake.
 
 1. Open `options.html` and the sidebar's Inbox tab. Read each group's chip
-   texts and every `.opt-feed .opt-entry-head` text and Avatar element.
+   texts and, with every row [loaded](#inbox-rows), every
+   `.opt-feed .opt-entry-head` text and Avatar element.
 2. Click `Select all`, then a Media type chip. Require the bar gone. Walk
    `Videos`, `Stories`, then `@creators` with `Stories` for the empty message,
    then `Carousels` and `Photos`. Require each result to match the seeded and
@@ -481,9 +494,11 @@ Watch the worker or CLI writes while the page is open.
    then add it again: `+ Add`, type `instagram`, `Find account`, tick
    `.opt-disclosure input`, click `Add Watch`. Accept a notification prompt if one
    appears. Require the new Watch selected, `First check pending`, and
-   `WATCHES (N)` again. Find account and Add Watch each look the target up, a
-   few Instagram requests in all, and deleting drops that Watch's
-   baselines and inbox on the copied profile. Stop on a 429 or request-cap
+   `WATCHES (N)` again. Find account looks the target up, and Add Watch reuses that
+   account from worker memory for 5 minutes while the login's `sessionid` is
+   unchanged, so within that time the click sends no lookup of its own. A worker
+   restart drops it, and Add Watch looks the target up again. Deleting drops that
+   Watch's baselines and inbox on the copied profile. Stop on a 429 or request-cap
    deferral. Run `watch-problem.mjs release` afterward.
 
 ## Check now
@@ -513,6 +528,8 @@ described in Live page below.
    live page or a bounded worker-storage wait. CLI Watch reads verify the viewer
    and can consume requests, so they are not a polling mechanism. A check took 2 to 11
    minutes in live runs, longer while an unattended round shares the queue.
+   Collecting new media adds no request, however many items the check finds. Each
+   entry a Watch downloads still reads the home page first.
    Return to the Watch: the button reads `Check now` and the line reads
    `Last check ...:` with one outcome per kind. It survives a reload.
 4. Click Check now again within five minutes. It returns at once with `Checked
