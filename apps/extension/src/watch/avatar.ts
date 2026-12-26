@@ -4,11 +4,16 @@ import { PictureId } from './contracts.ts';
 import { confirmProfile, type Profile } from './identity.ts';
 
 /** The CDN asset name, the same in every size and signed URL of one picture. */
-const assetName = (url: string) =>
-  URL.parse(url)
-    ?.pathname.split('/')
-    .pop()
-    ?.replace(/\.\w+$/, '');
+const assetName = (url: string) => {
+  try {
+    return new URL(url).pathname
+      .split('/')
+      .pop()
+      ?.replace(/\.\w+$/, '');
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * Reads the account's current picture identity from its confirmed profile, with the picture URLs
