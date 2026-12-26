@@ -276,7 +276,7 @@ removal.
 6. An entry with a saved failed export shows `Retry` on its own row without
    being ticked, and the inspector keeps showing the Watch's settings.
 
-Storage-write failures during removal belong to `watches.test.tsx`.
+Storage-write failures during removal belong to `inbox.test.tsx`.
 
 ## Inbox filters and Watch search
 
