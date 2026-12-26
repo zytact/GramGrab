@@ -122,9 +122,10 @@ Instagram with those queries, one token per login. The same read names the signe
 worker keeps each login's last viewer read, with the `sessionid` value it was read under, in memory
 only until its next viewer read or until the worker stops. Work the person starts reuses that read
 for up to 5 minutes while the login still sends the same `sessionid`. Find account on the Watches
-page keeps the account it confirmed, its ID and username, the same way: one per login, in memory
-only until that login's next Find account or until the worker stops. Adding a Watch of that
-username reuses it for up to 5 minutes while the login still sends the same `sessionid`. The
+page keeps one confirmed account ID and username per login in worker memory. The worker clears
+that entry when the next target lookup starts for that login or when the worker stops. Adding
+a Watch can reuse the entry for up to 5 minutes if the username matches exactly and the worker
+reads the same nonempty `sessionid` before and after the lookup and when adding the Watch. The
 `declarativeNetRequestWithHostAccess`
 permission sets two headers on GramGrab's own requests to instagram.com, never on a tab's:
 `Origin: https://www.instagram.com` on its POST requests, and the linked login's `Cookie` on
