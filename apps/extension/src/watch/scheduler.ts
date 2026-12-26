@@ -170,6 +170,25 @@ function firstCheck(watches: readonly Watch[]): Job | undefined {
 
 const storeAcceptsWrites = async () => (await storeHealth()) === undefined;
 
+function waitingJob(
+  schedule: LoginSchedule,
+  watches: readonly Watch[],
+  now: number,
+  firstChecksAllowed: boolean
+): Job | undefined {
+  const enabled = new Set(watches.filter(watch => watch.enabled).map(watch => watch.id));
+  const manual = schedule.manual?.[0];
+  if (manual) return { _tag: 'manual', ...manual };
+  const retry = schedule.earlyRetries.find(item => item.at <= now && enabled.has(item.watchId));
+  if (retry) return { _tag: 'retry', ...retry };
+  const remaining = schedule.remaining.find(id => enabled.has(id));
+  if (remaining) return { _tag: 'round', watchId: remaining };
+  const first = firstChecksAllowed && schedule.nextRoundAt > now ? firstCheck(watches) : undefined;
+  if (first) return first;
+  const catchUp = schedule.catchUp?.find(id => enabled.has(id));
+  return catchUp ? { _tag: 'catchUp', watchId: catchUp } : undefined;
+}
+
 /** The login's next job, starting a new round when the last one is over and the next is due. */
 function nextJob(
   schedule: LoginSchedule | undefined,
@@ -177,7 +196,6 @@ function nextJob(
   now: number,
   firstChecksAllowed: boolean
 ): { readonly job?: Job; readonly schedule: LoginSchedule } {
-  const enabled = new Set(watches.filter(watch => watch.enabled).map(watch => watch.id));
   const allWatchIds = new Set(watches.map(watch => watch.id));
   const exists = (job: { readonly watchId: string }) => allWatchIds.has(job.watchId);
   const current: LoginSchedule = {
@@ -185,19 +203,10 @@ function nextJob(
     manual: schedule?.manual?.filter(exists),
     lastManual: schedule?.lastManual?.filter(exists),
   };
-  const manual = current.manual?.[0];
-  if (manual) return { job: { _tag: 'manual', ...manual }, schedule: current };
-  const retry = current.earlyRetries.find(item => item.at <= now && enabled.has(item.watchId));
-  if (retry) return { job: { _tag: 'retry', ...retry }, schedule: current };
-  const remaining = current.remaining.filter(id => enabled.has(id));
-  if (remaining[0]) return { job: { _tag: 'round', watchId: remaining[0] }, schedule: current };
-  const roundDue = current.nextRoundAt <= now;
-  const first = firstChecksAllowed && !roundDue ? firstCheck(watches) : undefined;
-  if (first) return { job: first, schedule: current };
-  const catchUp = current.catchUp?.find(id => enabled.has(id));
-  if (catchUp) return { job: { _tag: 'catchUp', watchId: catchUp }, schedule: current };
-  if (!roundDue) return { schedule: current };
-  const order = roundOrder(watches.filter(watch => enabled.has(watch.id)));
+  const job = waitingJob(current, watches, now, firstChecksAllowed);
+  if (job) return { job, schedule: current };
+  if (current.nextRoundAt > now) return { schedule: current };
+  const order = roundOrder(watches.filter(watch => watch.enabled));
   const [watchId] = order;
   if (watchId === undefined) return { schedule: current };
   const started: LoginSchedule = {
