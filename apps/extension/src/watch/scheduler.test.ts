@@ -127,8 +127,7 @@ describe('Watch scheduling', () => {
     const watchStore = () =>
       Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
 
-    function seedPending(idleEnabled = true) {
-      const store = watchStore();
+    function seedPending(store = watchStore()) {
       const discovery = {
         id: '00000000-0000-4000-8000-000000000001',
         checkId: '00000000-0000-4000-8000-000000000002',
@@ -140,9 +139,7 @@ describe('Watch scheduling', () => {
       harness.local.write('watch-store', {
         ...store,
         watches: store.watches.map(watch =>
-          watch.targetId === OTHER.id
-            ? { ...watch, discoveries: [discovery] }
-            : { ...watch, enabled: idleEnabled }
+          watch.targetId === OTHER.id ? { ...watch, discoveries: [discovery] } : watch
         ),
       });
     }
@@ -164,16 +161,21 @@ describe('Watch scheduling', () => {
       expect(storyRequests()).toHaveLength(requested);
     });
 
-    it('reads the store no more often for an idle Watch than for a paused one', async () => {
-      const readsWhile = async (idleEnabled: boolean) => {
-        seedPending(idleEnabled);
+    it('reads the store no more often when another Watch is idle', async () => {
+      const readsWith = async (store: WatchStore) => {
+        seedPending(store);
         harness.local.get.mockClear();
         await wake();
         return harness.local.get.mock.calls.filter(([key]) => key === 'watch-store').length;
       };
-      const paused = await readsWhile(false);
-      expect(paused).toBeGreaterThan(0);
-      expect(await readsWhile(true)).toBe(paused);
+      const both = watchStore();
+      const pendingOnly = {
+        ...both,
+        watches: both.watches.filter(watch => watch.targetId === OTHER.id),
+      };
+      const reads = await readsWith(pendingOnly);
+      expect(reads).toBeGreaterThan(0);
+      expect(await readsWith(both)).toBe(reads);
     });
   });
 
