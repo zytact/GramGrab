@@ -7,21 +7,25 @@ const LOAD_AHEAD = '1200px';
 
 const idsOf = (entries: readonly DiscoverySummary[]) => entries.map(entry => entry.entryId);
 
-export function useLoadedRows(entries: readonly DiscoverySummary[]) {
+const firstChunk = (entries: readonly DiscoverySummary[], view: string) => ({
+  view,
+  ids: new Set(idsOf(entries.slice(0, ROW_CHUNK))) as ReadonlySet<string>,
+});
+
+export function useLoadedRows(entries: readonly DiscoverySummary[], view: string) {
   const list = useRef<HTMLUListElement>(null);
-  const [loadedIds, setLoadedIds] = useState<ReadonlySet<string>>(
-    () => new Set(idsOf(entries.slice(0, ROW_CHUNK)))
-  );
-  const lastLoaded = entries.findLastIndex(entry => loadedIds.has(entry.entryId));
+  const [current, setCurrent] = useState(() => firstChunk(entries, view));
+  const { ids } = current.view === view ? current : firstChunk(entries, view);
+  const lastLoaded = entries.findLastIndex(entry => ids.has(entry.entryId));
   const count = Math.max(ROW_CHUNK, lastLoaded + 1);
   const loaded = entries.slice(0, count);
-  if (loaded.some(entry => !loadedIds.has(entry.entryId)))
-    setLoadedIds(new Set([...loadedIds, ...idsOf(loaded)]));
+  if (current.view !== view || loaded.some(entry => !ids.has(entry.entryId)))
+    setCurrent({ view, ids: new Set([...ids, ...idsOf(loaded)]) });
   return {
     list,
     loaded,
     showMore: () =>
-      setLoadedIds(current => new Set([...current, ...idsOf(entries.slice(0, count + ROW_CHUNK))])),
+      setCurrent({ view, ids: new Set([...ids, ...idsOf(entries.slice(0, count + ROW_CHUNK))]) }),
   };
 }
 

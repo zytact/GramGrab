@@ -354,14 +354,16 @@ const InboxRow = memo(function InboxRow({
 function InboxList({
   entries,
   avatars,
+  view = '',
 }: {
   entries: readonly DiscoverySummary[];
   avatars?: Avatars;
+  view?: string;
 }) {
   const exporter = useInboxSelection();
   const shown = entries.filter(entry => !exporter.removing.has(entry.entryId));
   const actions = useRowActions(exporter);
-  const { list, loaded, showMore } = useLoadedRows(shown);
+  const { list, loaded, showMore } = useLoadedRows(shown, view);
   if (shown.length === 0) return <p className="opt-meta">Nothing here yet.</p>;
   return (
     <>
@@ -541,9 +543,9 @@ function FilteredInbox({
       <FilterChips label="Media type" disabled={exporter.busy} filter={media} />
       {shown.length > 0 ? (
         <InboxList
-          key={`${account.picked.key} ${media.picked.key}`}
           entries={shown}
           avatars={avatars}
+          view={`${account.picked.key} ${media.picked.key}`}
         />
       ) : (
         <p className="opt-meta" role="status">

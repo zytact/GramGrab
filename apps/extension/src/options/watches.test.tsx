@@ -287,8 +287,10 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       expect(rows()).toHaveLength(ROW_CHUNK * 2);
       expect(rows()[0]).toBe(first);
       expect(rows().at(-1)?.getAttribute('aria-posinset')).toBe(String(ROW_CHUNK * 2));
+      const photo = rows()[ROW_CHUNK - 1];
       await user.click(screen.getByText('Photos'));
       expect(rows()).toHaveLength(ROW_CHUNK);
+      expect(rows()).toContain(photo);
     });
 
     it('selects and removes entries whose rows are not shown yet', async () => {
