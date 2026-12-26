@@ -1322,12 +1322,13 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
   const message = decoded.message;
+  const tabId = sender.tab?.id;
   // RUN_EXPORT belongs to the runner document, and the runner's notifications are absorbed into
   // worker state rather than answered.
   if (message.type === 'RUN_EXPORT') return false;
-  if (message.type === 'RUNNER_READY') return acceptRunnerReady(sender.tab?.id);
+  if (message.type === 'RUNNER_READY') return acceptRunnerReady(tabId);
   if (message.type === 'RUNNER_PROGRESS') return acceptRunnerProgress(message);
-  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message, sender.tab?.id);
+  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message, tabId);
   void answer(message.type, message).then(sendResponse);
   return true;
 });
