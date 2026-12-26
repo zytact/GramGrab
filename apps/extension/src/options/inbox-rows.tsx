@@ -14,9 +14,12 @@ export function useLoadedRows(entries: readonly DiscoverySummary[]) {
   );
   const lastLoaded = entries.findLastIndex(entry => loadedIds.has(entry.entryId));
   const count = Math.max(ROW_CHUNK, lastLoaded + 1);
+  const loaded = entries.slice(0, count);
+  if (loaded.some(entry => !loadedIds.has(entry.entryId)))
+    setLoadedIds(new Set([...loadedIds, ...idsOf(loaded)]));
   return {
     list,
-    loaded: entries.slice(0, count),
+    loaded,
     showMore: () =>
       setLoadedIds(current => new Set([...current, ...idsOf(entries.slice(0, count + ROW_CHUNK))])),
   };
@@ -36,7 +39,7 @@ export function ShowMoreRows({
   const button = useRef<HTMLButtonElement>(null);
   const showAndFocus = () => {
     flushSync(onReach);
-    list.current?.children[loaded]?.querySelector('input')?.focus();
+    list.current?.children[loaded]?.querySelector('a')?.focus();
   };
   const reach = useEffectEvent(() => {
     if (document.activeElement === button.current) showAndFocus();

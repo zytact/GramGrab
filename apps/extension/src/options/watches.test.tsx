@@ -262,6 +262,22 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       return { user, scrollToEnd, rows };
     }
 
+    async function addNewerEntry() {
+      const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+      const [watch] = store.watches;
+      const newer = {
+        ...watch!.discoveries[1]!,
+        id: crypto.randomUUID(),
+        discoveredAt: Date.now(),
+      };
+      await harness.local.set({
+        'watch-store': {
+          ...store,
+          watches: [{ ...watch, discoveries: [newer, ...watch!.discoveries] }],
+        },
+      });
+    }
+
     it('adds rows at the end of the list and starts over when the filter changes', async () => {
       const { user, scrollToEnd, rows } = await openLongInbox();
       expect(rows()).toHaveLength(ROW_CHUNK);
@@ -289,19 +305,7 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       const { user, scrollToEnd, rows } = await openLongInbox();
       scrollToEnd();
       const last = rows().at(-1);
-      const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
-      const [watch] = store.watches;
-      const newer = {
-        ...watch!.discoveries[1]!,
-        id: crypto.randomUUID(),
-        discoveredAt: Date.now(),
-      };
-      await harness.local.set({
-        'watch-store': {
-          ...store,
-          watches: [{ ...watch, discoveries: [newer, ...watch!.discoveries] }],
-        },
-      });
+      await addNewerEntry();
       await waitFor(() => expect(rows()).toHaveLength(ROW_CHUNK * 2 + 1));
       expect(rows().at(-1)).toBe(last);
 
@@ -311,6 +315,35 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       await user.click(screen.getByText('Undo'));
       await waitFor(() => expect(rows()).toHaveLength(ROW_CHUNK * 2 + 1));
       expect(rows().at(-1)).toBe(last);
+    });
+
+    it('keeps a row that filled in for a removed one when newer entries arrive', async () => {
+      const { user, rows } = await openLongInbox();
+      await user.click(within(rows()[0]!).getByText('Remove'));
+      expect(rows()).toHaveLength(ROW_CHUNK);
+      const filledIn = rows().at(-1);
+      await addNewerEntry();
+      await waitFor(() => expect(rows()).toHaveLength(ROW_CHUNK + 1));
+      expect(rows().at(-1)).toBe(filledIn);
+    });
+
+    it('moves focus to the first added row while a removal holds the row controls', async () => {
+      const { user, rows } = await openLongInbox();
+      const send = harness.browser.runtime.sendMessage.getMockImplementation()!;
+      const removal = Promise.withResolvers<void>();
+      harness.browser.runtime.sendMessage.mockImplementation(async (message: unknown) => {
+        if (JSON.stringify(message).includes('WatchInboxRemove')) await removal.promise;
+        return send(message);
+      });
+      await user.click(within(rows()[0]!).getByText('Remove'));
+      expect(within(rows()[0]!).getByText('Download')).toHaveProperty('disabled', true);
+      for (const shown of [ROW_CHUNK, ROW_CHUNK * 2]) {
+        act(() => screen.getByText(/^Show more/).focus());
+        await user.keyboard('{Enter}');
+        expect(document.activeElement?.closest('li')).toBe(rows()[shown]);
+      }
+      expect(screen.queryByText(/^Show more/)).toBeNull();
+      await act(async () => removal.resolve());
     });
 
     it('reaches every row from the keyboard when the observer never reports', async () => {
