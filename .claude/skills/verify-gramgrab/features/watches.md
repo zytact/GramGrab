@@ -494,9 +494,11 @@ Watch the worker or CLI writes while the page is open.
    then add it again: `+ Add`, type `instagram`, `Find account`, tick
    `.opt-disclosure input`, click `Add Watch`. Accept a notification prompt if one
    appears. Require the new Watch selected, `First check pending`, and
-   `WATCHES (N)` again. Find account and Add Watch each look the target up, a
-   few Instagram requests in all, and deleting drops that Watch's
-   baselines and inbox on the copied profile. Stop on a 429 or request-cap
+   `WATCHES (N)` again. Find account looks the target up, and Add Watch reuses that
+   account from worker memory for 5 minutes while the login's `sessionid` is
+   unchanged, so within that time the click sends no lookup of its own. A worker
+   restart drops it, and Add Watch looks the target up again. Deleting drops that
+   Watch's baselines and inbox on the copied profile. Stop on a 429 or request-cap
    deferral. Run `watch-problem.mjs release` afterward.
 
 ## Check now
