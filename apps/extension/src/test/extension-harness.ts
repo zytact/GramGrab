@@ -22,6 +22,12 @@ type Listener = (
 ) => boolean | void;
 
 /** In-memory `storage.local`/`storage.session` that round-trips values like the browser does. */
+const isRunnerReport = (message: unknown) =>
+  typeof message === 'object' &&
+  message !== null &&
+  'type' in message &&
+  message.type === 'RUNNER_SETTLED';
+
 class FakeStorageArea {
   readonly data = new Map<string, string>();
   readonly onChanged = hook<(changes: StorageChanges) => void>();
@@ -149,7 +155,9 @@ export function createExtensionHarness() {
     runtime: {
       getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
       getManifest: vi.fn(() => ({ version: 'test' })),
-      sendMessage: vi.fn((message: unknown) => send(message)),
+      sendMessage: vi.fn((message: unknown) =>
+        send(message, isRunnerReport(message) ? { tab: { id: 1 } } : {})
+      ),
       openOptionsPage: vi.fn(async () => undefined),
       onMessage: {
         addListener: vi.fn((listener: Listener) => {

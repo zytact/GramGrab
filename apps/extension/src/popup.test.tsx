@@ -1765,6 +1765,21 @@ describe('Popup', () => {
       await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
       expect(retry).toHaveProperty('disabled', false);
     });
+
+    it('is announced once, so a later result leaves focus where the person moved it', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      await user.click(await screen.findByRole('button', { name: 'Skip affected videos' }));
+      await act(async () => photo.resolve());
+      await waitFor(() => expect(document.activeElement).toBe(summary));
+      const history = screen.getByRole('button', { name: 'History' });
+      act(() => history.focus());
+
+      await act(async () => processing.resolve());
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
+      expect(document.activeElement).toBe(history);
+    });
   });
 
   it('previews diagnostics before copying and restores focus to the trigger', async () => {

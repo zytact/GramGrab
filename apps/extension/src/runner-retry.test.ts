@@ -72,7 +72,16 @@ describe('an export whose runner dies', () => {
     const { entries } = await harness.send<MessageResponse<'GET_DOWNLOAD_HISTORY'>>({
       type: 'GET_DOWNLOAD_HISTORY',
     });
-    return entries.flatMap(entry => ('itemIndex' in entry ? [entry.itemIndex] : [])).toSorted();
+    return entries
+      .flatMap(entry => ('itemIndex' in entry ? [entry.itemIndex] : []))
+      .toSorted((a, b) => a - b);
+  }
+
+  async function runExport(command: InstantsExport) {
+    const event = await harness.command(command);
+    if (event._tag !== 'Completed' || event.result._tag !== 'ExportResult')
+      throw new Error(`Expected an export result, got ${JSON.stringify(event)}.`);
+    return event.result;
   }
 
   const succeeded = (itemNumber: number) =>
@@ -89,18 +98,44 @@ describe('an export whose runner dies', () => {
     };
     const kill = killFirstRunner();
 
-    const finished = harness.command(exportOf(silent, direct, direct));
+    const finished = runExport(exportOf(silent, direct, direct));
     await vi.waitFor(async () => expect(await historyItems()).toEqual([1, 2]));
     kill();
 
-    const event = await finished;
-    expect(event).toMatchObject({ _tag: 'Completed', result: { _tag: 'ExportResult' } });
-    if (event._tag !== 'Completed' || event.result._tag !== 'ExportResult') return;
-    expect(event.result.outcomes).toEqual([succeeded(2), succeeded(3), succeeded(1)]);
+    const { outcomes } = await finished;
+    expect(outcomes).toEqual([succeeded(2), succeeded(3), succeeded(1)]);
     expect(harness.downloads).toHaveLength(3);
     expect(await historyItems()).toEqual([0, 1, 2]);
     expect(harness.browser.windows.create).toHaveBeenCalledTimes(2);
-  }, 15_000);
+  });
+
+  it('counts a repeated report once and ignores other tabs and other exports', async () => {
+    harness.setFetch(() => json(feedOf('instants-photo.json', 'instants-photo.json')));
+    const command = exportOf(FrameExport.make({ timestampSeconds: 1 }), direct);
+    const report = (tab: number, operationId: string | undefined, itemNumber: number) =>
+      harness.send(
+        {
+          type: 'RUNNER_SETTLED',
+          outcomes: [
+            { _tag: 'ItemSucceeded', operationId, itemNumber, mediaIdentity: { itemIndex: 0 } },
+          ],
+        },
+        { tab: { id: tab } }
+      );
+    const [first, second] = command.operations;
+    harness.browser.tabs.sendMessage.mockImplementationOnce(async () => {
+      await report(1, first?.operationId, 1);
+      await report(1, first?.operationId, 1);
+      await report(1, '00000000-0000-4000-8000-000000000009', 9);
+      await report(9, second?.operationId, 2);
+      throw new Error('The message channel closed.');
+    });
+
+    const { outcomes } = await runExport(command);
+
+    expect(outcomes).toEqual([succeeded(1), succeeded(2)]);
+    expect(harness.downloads).toHaveLength(1);
+  });
 
   it('opens no second runner when everything was handed over', async () => {
     harness.setFetch(() => json(feedOf('instants-photo.json', 'instants-photo.json')));

@@ -783,7 +783,8 @@ async function exportInRunner(
   login: InstagramLogin | undefined,
   preparedMedia?: readonly MediaItem[]
 ): Promise<ProtocolExportResult> {
-  const handedOver: ItemOutcome[] = [];
+  const requestedIds = new Set(command.operations.map(({ operationId }) => operationId));
+  const handedOver = new Map<ItemOutcome['operationId'], ItemOutcome>();
   const send = async (pending: ProtocolExportCommand) =>
     decodeProtocolExportResult(
       await abortable(
@@ -802,14 +803,16 @@ async function exportInRunner(
     );
   runnerProgress = emit;
   try {
-    runnerSettled = outcomes =>
-      handedOver.push(...outcomes.filter(outcome => outcome._tag === 'ItemSucceeded'));
+    runnerSettled = outcomes => {
+      for (const outcome of outcomes)
+        if (outcome._tag === 'ItemSucceeded' && requestedIds.has(outcome.operationId))
+          handedOver.set(outcome.operationId, outcome);
+    };
     return await send(command).catch(async () => {
       if (signal.aborted) throw cancellationError();
       discardRunner();
-      const kept = [...handedOver];
-      const keptIds = new Set(kept.map(outcome => outcome.operationId));
-      const pending = command.operations.filter(({ operationId }) => !keptIds.has(operationId));
+      const kept = [...handedOver.values()];
+      const pending = command.operations.filter(({ operationId }) => !handedOver.has(operationId));
       if (pending.length === 0) return ProtocolExportResult.make({ outcomes: kept });
       const retried = await send(withOperations(command, pending));
       return ProtocolExportResult.make({ outcomes: [...kept, ...retried.outcomes] });
@@ -1303,8 +1306,11 @@ function acceptRunnerProgress(message: MessageOf<'RUNNER_PROGRESS'>): false {
   return false;
 }
 
-function acceptRunnerSettled({ outcomes }: MessageOf<'RUNNER_SETTLED'>): false {
-  runnerSettled?.(outcomes);
+function acceptRunnerSettled(
+  { outcomes }: MessageOf<'RUNNER_SETTLED'>,
+  tabId: number | undefined
+): false {
+  if (tabId !== undefined && tabId === runnerTabId) runnerSettled?.(outcomes);
   return false;
 }
 
@@ -1321,7 +1327,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (message.type === 'RUN_EXPORT') return false;
   if (message.type === 'RUNNER_READY') return acceptRunnerReady(sender.tab?.id);
   if (message.type === 'RUNNER_PROGRESS') return acceptRunnerProgress(message);
-  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message);
+  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message, sender.tab?.id);
   void answer(message.type, message).then(sendResponse);
   return true;
 });

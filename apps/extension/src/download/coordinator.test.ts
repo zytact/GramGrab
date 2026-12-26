@@ -165,6 +165,41 @@ describe('export coordinator planning', () => {
       [{ status: 'started' }],
     ]);
   });
+
+  it('settles each frame as soon as it is ready', async () => {
+    const operations = planExportOperations([
+      candidate({ frameEnabled: true, frameDurationSeconds: 8 }),
+      candidate({ index: 1, frameEnabled: true, frameDurationSeconds: 8 }),
+    ]);
+    const [quick, slow] = operations;
+    if (!quick || !slow) throw new Error('Expected two frame operations.');
+    const waiting = Promise.withResolvers<void>();
+    const settled: DownloadOperationResult[] = [];
+    const execution = Layer.succeed(ExportExecution, {
+      frame: async operation => {
+        if (operation.requestId === slow.requestId) await waiting.promise;
+        return started(operation);
+      },
+      direct: vi.fn(),
+      modified: vi.fn(),
+    });
+    const events = Layer.succeed(ExportEvents, {
+      progress: vi.fn(),
+      settle: results => settled.push(...results),
+    });
+
+    const finished = Effect.runPromise(
+      executeExportPlan(ExportPlan.make({ operations }), new Set()).pipe(
+        Effect.provide(Layer.merge(execution, events))
+      )
+    );
+    await vi.waitFor(() => expect(settled).toEqual([started(quick)]));
+
+    waiting.resolve();
+    await finished;
+    expect(settled).toEqual([started(quick), started(slow)]);
+  });
+
   it('hands modified direct items to the modified executor and the rest to one direct batch', async () => {
     const operations = planExportOperations([
       candidate({ type: 'image', rotation: 90 }),

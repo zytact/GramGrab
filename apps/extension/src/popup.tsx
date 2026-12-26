@@ -533,7 +533,7 @@ export default function Popup() {
   }, []);
 
   const downloadAttempt = useDownloadAttempt({
-    questionOpen: reencodeChoice !== undefined,
+    dialogOpen: reencodeChoice !== undefined || diagnosticsPreview !== undefined,
     executeFrame: executeFrameAttempt,
     executeDirect,
     executeModified: operation => executeModifiedExport(operation, fetchedUrl || url, acquisition),
