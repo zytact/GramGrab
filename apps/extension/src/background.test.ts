@@ -25,6 +25,7 @@ import {
   PROTOCOL_VERSION,
   Request,
 } from '@gramgrab/protocol';
+import restVideo from './effect/__fixtures__/shortcode-rest-video.json';
 import { protocolConfig } from './instagram-protocol/config.ts';
 import { homePage, isHomePage } from './test/watch-instagram.ts';
 import { ReelsMediaResponseSchema } from './effect/schemas.ts';
@@ -282,11 +283,12 @@ describe('background dispatcher', () => {
   }
 
   function sendFrameExport(operationId: OperationId): Request {
+    globalThis.fetch = fetchMock(async () => jsonResponse(restVideo));
     const request = Schema.decodeUnknownSync(Request)({
       version: PROTOCOL_VERSION,
       requestId: crypto.randomUUID(),
       command: Export.make({
-        sourceUrl: 'https://www.instagram.com/p/example/',
+        sourceUrl: `https://www.instagram.com/p/${restVideo.items[0]!.code}/`,
         operations: [
           ExportOperation.make({
             operationId,

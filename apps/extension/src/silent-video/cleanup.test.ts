@@ -6,7 +6,8 @@ import {
   OperationId,
   SilentExport,
 } from '@gramgrab/protocol';
-import { createExtensionHarness, type ExtensionHarness } from '../test/extension-harness.ts';
+import restVideo from '../effect/__fixtures__/shortcode-rest-video.json';
+import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
 import { createMemoryDirectory, createMemoryLocks } from '../test/silent-browser.ts';
 import { claimTemporaryFiles } from './opfs.ts';
 import { ALARM_NAME } from '../watch/scheduler.ts';
@@ -66,7 +67,7 @@ function deferred<T>() {
 
 const silentExport = (operationId: OperationId) =>
   Export.make({
-    sourceUrl: 'https://www.instagram.com/p/example/',
+    sourceUrl: `https://www.instagram.com/p/${restVideo.items[0]!.code}/`,
     operations: [
       ExportOperation.make({
         operationId,
@@ -77,6 +78,7 @@ const silentExport = (operationId: OperationId) =>
   });
 
 async function exportSilent(operationId: OperationId, runners: number) {
+  harness.setFetch(() => json(restVideo));
   void harness.command(silentExport(operationId));
   await vi.waitFor(() => expect(harness.browser.windows.create).toHaveBeenCalledTimes(runners));
   await harness.send({ type: 'RUNNER_READY' }, { tab: { id: 1 } });

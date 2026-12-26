@@ -189,7 +189,8 @@ prints its result. A rejected command prints its failure, such as
 `{"failure":{"code":"INPUT_INVALID_SOURCE_URL","scope":"batch"},"_tag":"CommandFailure"}`. A script
 reads one JSON object from stdout either way. A `_tag` of `CommandFailure`, `ValidationFailure`,
 `BrowserFailure` or `TransportFailure` means rejection, and any other `_tag` names a result.
-Without `--json`, a result prints on stdout and a rejection prints on stderr.
+Without `--json`, a result prints on stdout and a rejection prints on stderr. An export whose media
+lookup fails, such as while signed out or rate limited, is rejected with that cause in every mode.
 
 Some commands end with no terminal result. Examples are refused arguments, an unreachable
 extension, a dropped connection, a passed deadline, a cancel, or an `export` or `instants export`

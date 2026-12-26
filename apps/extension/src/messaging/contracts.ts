@@ -178,9 +178,8 @@ const RunExport = Schema.Struct({
   type: Schema.Literal('RUN_EXPORT'),
   sourceUrl: Schema.String,
   originKind: OriginKind,
-  login,
   command: Schema.Union(ProtocolExport, ProtocolInstantsExport),
-  preparedMedia: Schema.optional(Schema.Array(ProtocolMediaItem)),
+  preparedMedia: Schema.Array(ProtocolMediaItem),
   requestedExport: Schema.optional(ExportSettings),
   recovery: Schema.optional(ExportRecovery),
 });
