@@ -31,8 +31,10 @@ class MemoryFileHandle {
 
 export function createMemoryDirectory() {
   const files = new Map<string, BlobPart[]>();
+  const locked = new Set<string>();
   const directory = {
     files,
+    locked,
     getFileHandle(name: string, options?: { create?: boolean }) {
       if (!files.has(name) && !options?.create)
         return Promise.reject(new DOMException('Missing file', 'NotFoundError'));
@@ -40,6 +42,8 @@ export function createMemoryDirectory() {
       return Promise.resolve(new MemoryFileHandle(name, files));
     },
     removeEntry(name: string) {
+      if (locked.has(name))
+        return Promise.reject(new DOMException('File is locked', 'NoModificationAllowedError'));
       if (!files.delete(name))
         return Promise.reject(new DOMException('Missing file', 'NotFoundError'));
       return Promise.resolve();

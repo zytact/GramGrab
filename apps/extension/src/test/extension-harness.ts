@@ -317,6 +317,7 @@ export function createExtensionHarness() {
     onInstalled.listeners.length = 0;
     onAlarm.listeners.length = 0;
     onNotificationClicked.listeners.length = 0;
+    onDownloadChanged.listeners.length = 0;
     onHeadersReceived.listeners.length = 0;
     globalThis.browser = fakeBrowser;
     await import('../background.ts');
@@ -425,6 +426,11 @@ export function createExtensionHarness() {
     fireStartup: () => onStartup.listeners.forEach(listener => listener()),
     fireInstalled: (reason = 'install') =>
       onInstalled.listeners.forEach(listener => listener({ reason })),
+    settleDownload: (id: number, state: 'complete' | 'interrupted') => {
+      const download = downloads.find(download => download.id === id);
+      if (download) download.state = state;
+      onDownloadChanged.listeners.forEach(listener => listener({ id, state: { current: state } }));
+    },
     fireAlarm: (name: string) => onAlarm.listeners.forEach(listener => listener({ name })),
     clickNotification: (id: string) =>
       onNotificationClicked.listeners.forEach(listener => listener(id)),

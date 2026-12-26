@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { OperationFailure } from '../errors/contracts.ts';
 import { cleanFailedOutput } from './engine.ts';
-import { cacheInput, createOutput, sweepOutputs } from './opfs.ts';
+import { cacheInput, createOutput, removeUnusedFiles } from './opfs.ts';
 
 class MemoryWritable extends WritableStream<BlobPart> {
   constructor(
@@ -106,7 +106,9 @@ describe('silent video OPFS cleanup', () => {
     directory.locked.clear();
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-    await expect(sweepOutputs()).resolves.toBeUndefined();
+    await removeUnusedFiles(new Set(), () =>
+      Promise.resolve({ ids: new Set(), readsExtensionFile: false })
+    );
     expect(directory.files.has(`${requestId}.source.mp4`)).toBe(false);
     expect(directory.files.has(`${requestId}.json`)).toBe(false);
   });

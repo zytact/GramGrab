@@ -63,7 +63,7 @@ function deferred<T>() {
 }
 
 async function drainMicrotasks(): Promise<void> {
-  for (let index = 0; index < 8; index++) await Promise.resolve();
+  await new Promise(resolve => setTimeout(resolve));
 }
 
 describe('silent video batch', () => {
@@ -111,7 +111,7 @@ describe('silent video batch', () => {
     );
   });
 
-  it('keeps the worker alive until the batch and every owned download are complete', async () => {
+  it('closes the worker when the batch ends and leaves files a download reads', async () => {
     const operations = [operation(1), operation(2)];
     const firstHistory = deferred<unknown>();
     const historyStarted = deferred<void>();
@@ -174,8 +174,6 @@ describe('silent video batch', () => {
 
     await historyStarted.promise;
     expect(historyCalls).toBe(1);
-    for (const listener of downloadListeners) listener({ id: 1, state: { current: 'complete' } });
-    await drainMicrotasks();
     expect(worker.terminated).toBe(false);
 
     firstHistory.resolve({});
@@ -183,11 +181,25 @@ describe('silent video batch', () => {
     expect(processCount).toBe(2);
     const results = await batch;
     expect(results.outcomes.map(result => result.status)).toEqual(['started', 'started']);
-    expect(worker.terminated).toBe(false);
-
-    for (const listener of downloadListeners) listener({ id: 2, state: { current: 'complete' } });
-    await drainMicrotasks();
     expect(worker.terminated).toBe(true);
+    expect(worker.requests.some(request => request._tag === 'release')).toBe(false);
+  });
+
+  it('fails the whole batch when temporary storage is unavailable', async () => {
+    vi.stubGlobal('navigator', {});
+    await expect(
+      runSilentVideoBatch(
+        [operation(1)],
+        () => Promise.resolve(new Set<string>()),
+        () => {},
+        'https://www.instagram.com/p/example/',
+        () => {},
+        new Set()
+      )
+    ).resolves.toMatchObject({
+      failure: { code: 'SILENT_STORAGE_UNAVAILABLE', scope: 'batch' },
+      outcomes: [{ status: 'not-attempted' }],
+    });
   });
 
   it('processes an inspected video while the next input is still downloading', async () => {

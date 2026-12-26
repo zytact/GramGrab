@@ -121,6 +121,7 @@ import {
 import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
+import { abandonTemporaryFiles, cleanTemporaryFiles } from './silent-video/cleanup.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
 import {
   historyFailure,
@@ -528,6 +529,7 @@ async function recordDocumentExport(
 ): Promise<MessageResponse<'DOWNLOAD_FRAME_EXPORT'>> {
   const origin: HistoryOrigin | null =
     msg.originKind === 'instants' ? { kind: 'instants' } : sourceOrigin(msg.sourceUrl);
+  void cleanTemporaryFiles();
   if (!origin) return { warning: 'HISTORY_SAVE_FAILED' };
   try {
     await appendHistory(acceptedHistoryEntry({ ...msg.item, exportMode }, origin));
@@ -680,13 +682,18 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function closeRunner(windowId: number | undefined, tabId: number | undefined): void {
-  if (windowId !== undefined) void browser.windows.remove(windowId).catch(() => undefined);
-  else if (tabId !== undefined) void browser.tabs.remove(tabId).catch(() => undefined);
+function closeRunner(windowId: number | undefined, tabId: number | undefined): Promise<void> {
+  const closed =
+    windowId !== undefined
+      ? browser.windows.remove(windowId)
+      : tabId !== undefined
+        ? browser.tabs.remove(tabId)
+        : Promise.resolve();
+  return closed.catch(() => undefined);
 }
 
 function discardRunner(): void {
-  closeRunner(runnerWindowId, runnerTabId);
+  void closeRunner(runnerWindowId, runnerTabId).then(cleanTemporaryFiles);
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -707,7 +714,7 @@ async function getRunner(): Promise<number> {
       type: 'popup',
     });
     if (runnerReady !== ready) {
-      closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
+      void closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
       throw new Error('The extension runner was discarded while it opened.');
     }
     runnerWindowId = runnerWindow.id;
@@ -756,11 +763,15 @@ const decodeCommandResult = Schema.decodeUnknownSync(CommandResult);
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
-  return withRunner(new AbortController().signal, async () =>
-    decodeProtocolExportResult(
-      await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
-    )
-  );
+  return withRunner(new AbortController().signal, async () => {
+    try {
+      return decodeProtocolExportResult(
+        await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
+      );
+    } finally {
+      abandonTemporaryFiles(request.command.operations.map(operation => operation.operationId));
+    }
+  });
 }
 
 /** Sends one export to the runner, retrying once in a fresh runner. Call it inside `withRunner`. */
@@ -796,6 +807,7 @@ async function exportInRunner(
     });
   } finally {
     runnerProgress = undefined;
+    abandonTemporaryFiles(command.operations.map(operation => operation.operationId));
   }
 }
 
@@ -1175,8 +1187,12 @@ browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== ALARM_NAME) return;
   void ensureAlarm();
   void pump();
+  void cleanTemporaryFiles();
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
+browser.downloads.onChanged.addListener(delta => {
+  if (delta.state?.current && delta.state.current !== 'in_progress') void cleanTemporaryFiles();
+});
 browser.runtime.onInstalled.addListener(details => {
   void ensureAlarm();
   if (details.reason === 'update') void retryAfterUpdate();
