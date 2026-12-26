@@ -108,7 +108,7 @@ describe('silent video OPFS cleanup', () => {
     directory.locked.clear();
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-    await removeUnusedFiles([], () =>
+    await removeUnusedFiles(new Set(), () =>
       Promise.resolve({ ids: new Set(), readsExtensionFile: false })
     );
     expect(directory.files.has(`${requestId}.source.mp4`)).toBe(false);

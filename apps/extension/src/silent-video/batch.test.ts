@@ -19,8 +19,6 @@ import {
 
 import { createMemoryDirectory, createMemoryLocks, workerAdapter } from '../test/silent-browser.ts';
 
-type DownloadListener = (delta: { id: number; state?: { current?: string } }) => void;
-
 const NativeURL = globalThis.URL;
 
 function operation(index: number): AttemptOperation {
@@ -69,12 +67,10 @@ async function drainMicrotasks(): Promise<void> {
 
 describe('silent video batch', () => {
   let directory: ReturnType<typeof createMemoryDirectory>;
-  let downloadListeners: ((delta: { id: number; state?: { current?: string } }) => void)[];
   let nextDownloadId: number;
 
   beforeEach(() => {
     directory = createMemoryDirectory();
-    downloadListeners = [];
     nextDownloadId = 1;
     workerAdapter.instance = undefined;
     vi.stubGlobal('Worker', workerAdapter.Worker);
@@ -91,14 +87,7 @@ describe('silent video batch', () => {
       downloads: {
         download: () => Promise.resolve(nextDownloadId++),
         search: () => Promise.resolve([]),
-        onChanged: {
-          addListener: (listener: (delta: { id: number }) => void) => {
-            downloadListeners.push(listener);
-          },
-          removeListener: (listener: (delta: { id: number }) => void) => {
-            downloadListeners = downloadListeners.filter(candidate => candidate !== listener);
-          },
-        },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
       },
     });
     vi.stubGlobal(
@@ -131,12 +120,7 @@ describe('silent video batch', () => {
       downloads: {
         download: () => Promise.resolve(nextDownloadId++),
         search: () => Promise.resolve([]),
-        onChanged: {
-          addListener: (listener: DownloadListener) => downloadListeners.push(listener),
-          removeListener: (listener: DownloadListener) => {
-            downloadListeners = downloadListeners.filter(candidate => candidate !== listener);
-          },
-        },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
       },
     };
 
@@ -187,41 +171,84 @@ describe('silent video batch', () => {
     expect(worker.requests.some(request => request._tag === 'release')).toBe(false);
   });
 
-  it('keeps cleanup out until the batch ends', async () => {
-    const target = operation(20);
+  it('frees finished files but keeps a waiting input while the re-encode question is open', async () => {
+    const waiting = operation(20);
+    const finished = operation(21);
+    const answer = deferred<ReadonlySet<string>>();
+    const { downloads } = globalThis.browser as {
+      downloads: { download: (options: { url: string }) => Promise<number> };
+    };
+    const download = vi.spyOn(downloads, 'download');
+    const approveReencode = vi.fn(() => answer.promise);
     const batch = runSilentVideoBatch(
-      [target],
-      () => Promise.resolve(new Set<string>()),
+      [waiting, finished],
+      approveReencode,
       () => {},
       'https://www.instagram.com/p/example/',
       () => {},
       new Set()
     );
-    await drainMicrotasks();
-    const input = `${target.operationId}.source.mp4`;
-    directory.files.set(input, ['input']);
-    const cleanup = removeUnusedFiles([target.operationId], () =>
-      Promise.resolve({ ids: new Set(), readsExtensionFile: false })
-    );
-    await drainMicrotasks();
-    expect(directory.files.has(input)).toBe(true);
-
     const worker = workerAdapter.instance;
     if (!worker) throw new Error('Expected the batch worker to be created.');
-    worker.respond(
-      SilentWorkerError.make({
-        operationId: target.operationId,
-        requestId: target.requestId,
-        failure: OperationFailure.make({
-          code: 'SILENT_INPUT_INSPECTION_FAILED',
-          phase: 'silent-inspection',
-          scope: 'item',
-        }),
-      })
+    worker.onRequest = request => {
+      if (!request.requestId || !request.operationId) return;
+      if (request._tag === 'inspect') {
+        directory.files.set(`${request.operationId}.source.mp4`, ['input']);
+        const response = inspected(request.operationId, request.requestId);
+        worker.respond(
+          request.operationId === waiting.operationId
+            ? { ...response, preflight: { ...response.preflight, copyCompatible: false } }
+            : response
+        );
+      }
+      if (request._tag === 'process')
+        worker.respond(
+          SilentProcessed.make({ operationId: request.operationId, requestId: request.requestId })
+        );
+    };
+    await vi.waitFor(() => expect(approveReencode).toHaveBeenCalledOnce());
+    await drainMicrotasks();
+    const input = `${waiting.operationId}.source.mp4`;
+    const ledger = { operationId: waiting.operationId, owner: 'worker', updatedAt: 0 };
+    directory.files.set(`${waiting.operationId}.json`, [JSON.stringify(ledger)]);
+    const clean = () =>
+      removeUnusedFiles(new Set(), () =>
+        Promise.resolve({ ids: new Set(), readsExtensionFile: false })
+      );
+    await clean();
+    expect([...directory.files.keys()].sort()).toEqual([`${waiting.operationId}.json`, input]);
+
+    answer.resolve(new Set([waiting.operationId]));
+    await expect(batch).resolves.toMatchObject({
+      outcomes: [{ status: 'started' }, { status: 'started' }],
+    });
+    expect(download).toHaveBeenLastCalledWith(expect.objectContaining({ url: `blob:${input}` }));
+    await clean();
+    expect([...directory.files.keys()]).toEqual([]);
+  });
+
+  it('lets go of its files when the re-encode question fails', async () => {
+    const target = { ...operation(22), crop: { x: 0, y: 0, width: 0.5, height: 0.5 } };
+    const batch = runSilentVideoBatch(
+      [target],
+      () => Promise.reject(new Error('The page went away.')),
+      () => {},
+      'https://www.instagram.com/p/example/',
+      () => {},
+      new Set()
     );
+    const worker = workerAdapter.instance;
+    if (!worker) throw new Error('Expected the batch worker to be created.');
+    worker.onRequest = request => {
+      if (request._tag === 'inspect' && request.requestId && request.operationId)
+        worker.respond(inspected(request.operationId, request.requestId));
+    };
     await batch;
-    await cleanup;
-    expect(directory.files.has(input)).toBe(false);
+    directory.files.set(`${target.operationId}.source.mp4`, ['input']);
+    await removeUnusedFiles(new Set([target.operationId]), () =>
+      Promise.resolve({ ids: new Set(), readsExtensionFile: false })
+    );
+    expect([...directory.files.keys()]).toEqual([]);
   });
 
   it('fails the whole batch when temporary storage is unavailable', async () => {
@@ -338,12 +365,7 @@ describe('silent video batch', () => {
           return Promise.resolve(nextDownloadId++);
         },
         search: () => Promise.resolve([]),
-        onChanged: {
-          addListener: (listener: DownloadListener) => downloadListeners.push(listener),
-          removeListener: (listener: DownloadListener) => {
-            downloadListeners = downloadListeners.filter(candidate => candidate !== listener);
-          },
-        },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
       },
     };
 

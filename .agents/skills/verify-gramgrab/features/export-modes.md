@@ -228,9 +228,9 @@ re-encoded video prints `video,720,720` and `audio`.
   `<operation id>.mp4` and `<operation id>.json` to `gramgrab-silent-v1` in the
   extension's private storage. The background worker deletes them when the runner
   closes, or on the `watch-pump` alarm, which fires every minute, if the download
-  was still running or another silent batch held the files. Files that outlive a
-  finished download by more than two minutes with no batch running are a leak. A
-  paused download must keep them.
+  was still running. Files that outlive a finished download by more than two
+  minutes are a leak. A paused download, and a video waiting on the re-encode
+  question, must keep them.
 - `--reencode` is required for `--mode silent`; omitting it is a parse error
   before anything reaches the browser.
 - An Instants silent export that fails with `SILENT_UNEXPECTED_FAILURE` or

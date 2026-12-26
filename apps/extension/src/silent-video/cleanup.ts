@@ -10,6 +10,6 @@ async function readActiveDownloads(): Promise<ActiveDownloads> {
   };
 }
 
-export function cleanTemporaryFiles(finishedOperationIds: readonly string[] = []): Promise<void> {
-  return removeUnusedFiles(finishedOperationIds, readActiveDownloads).catch(() => undefined);
+export function cleanTemporaryFiles(runnerOperationIds: ReadonlySet<string>): Promise<void> {
+  return removeUnusedFiles(runnerOperationIds, readActiveDownloads).catch(() => undefined);
 }

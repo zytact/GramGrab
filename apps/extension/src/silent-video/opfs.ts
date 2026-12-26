@@ -3,8 +3,7 @@ import { isOperationFailure, instagramFailure } from '../errors/contracts.ts';
 
 const DIRECTORY = 'gramgrab-silent-v1';
 const WORKER_STALE_MS = 24 * 60 * 60 * 1000;
-const FILES_LOCK = 'gramgrab-silent-files';
-const CLEANUP_WAIT_MS = 2_000;
+const RUNNER_EXIT_MS = 2_000;
 
 interface OwnershipLedger {
   operationId: string;
@@ -26,13 +25,29 @@ async function directory(): Promise<FileSystemDirectoryHandle> {
   }
 }
 
-export async function claimTemporaryFiles(): Promise<() => void> {
-  await directory();
-  return new Promise((resolve, reject) => {
+const filesLock = (operationId: string) => `gramgrab-silent-files:${operationId}`;
+
+const claimFiles = (operationId: string) =>
+  new Promise<() => void>((resolve, reject) => {
     navigator.locks
-      .request(FILES_LOCK, { mode: 'shared' }, () => new Promise<void>(release => resolve(release)))
+      .request(filesLock(operationId), () => new Promise<void>(release => resolve(release)))
       .catch(reject);
   });
+
+export async function claimTemporaryFiles(operationIds: readonly string[]) {
+  await directory();
+  const claims = new Map(
+    await Promise.all(
+      Array.from(
+        new Set(operationIds),
+        async operationId => [operationId, await claimFiles(operationId)] as const
+      )
+    )
+  );
+  return {
+    release: (operationId: string) => claims.get(operationId)?.(),
+    releaseAll: () => claims.forEach(release => release()),
+  };
 }
 
 export function outputName(requestId: string): string {
@@ -220,7 +235,6 @@ export async function removeGeneratedOutput(name: string): Promise<void> {
 
 interface FileSet {
   operationId: string;
-  names: readonly string[];
   ledger: OwnershipLedger | undefined;
   usedAt: number;
 }
@@ -235,82 +249,74 @@ async function existingDirectory(): Promise<FileSystemDirectoryHandle | undefine
   return root.getDirectoryHandle(DIRECTORY).catch(() => undefined);
 }
 
-async function namesByOperation(parent: FileSystemDirectoryHandle): Promise<Map<string, string[]>> {
+async function storedOperationIds(parent: FileSystemDirectoryHandle): Promise<Set<string>> {
   const entries = (
     parent as unknown as { entries: () => AsyncIterableIterator<[string, FileSystemHandle]> }
   ).entries();
-  const grouped = new Map<string, string[]>();
-  for await (const [name] of entries) {
-    const operationId = name.replace(/\..*$/, '');
-    grouped.set(operationId, [...(grouped.get(operationId) ?? []), name]);
-  }
-  return grouped;
+  const operationIds = new Set<string>();
+  for await (const [name] of entries) operationIds.add(name.replace(/\..*$/, ''));
+  return operationIds;
 }
 
 async function lastModified(parent: FileSystemDirectoryHandle, name: string): Promise<number> {
   try {
     return (await (await parent.getFileHandle(name)).getFile()).lastModified;
-  } catch {
-    return Date.now();
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'NotFoundError' ? 0 : Date.now();
   }
 }
 
 async function readFileSet(
   parent: FileSystemDirectoryHandle,
-  operationId: string,
-  names: readonly string[]
+  operationId: string
 ): Promise<FileSet> {
   const ledger = await readLedger(parent, operationId).catch(() => undefined);
+  const names = [inputName(operationId), outputName(operationId), ledgerName(operationId)];
   const usedAt =
     ledger?.updatedAt ??
     Math.max(...(await Promise.all(names.map(name => lastModified(parent, name)))));
-  return { operationId, names, ledger, usedAt };
+  return { operationId, ledger, usedAt };
 }
 
 function isUnused(
   { operationId, ledger, usedAt }: FileSet,
   downloads: ActiveDownloads,
-  finishedOperationIds: readonly string[]
+  runnerOperationIds: ReadonlySet<string>
 ): boolean {
   if (ledger?.owner === 'download' && ledger.downloadId !== undefined)
     return !downloads.ids.has(ledger.downloadId);
   if (downloads.readsExtensionFile) return false;
-  return finishedOperationIds.includes(operationId) || Date.now() - usedAt > WORKER_STALE_MS;
+  return runnerOperationIds.has(operationId) || Date.now() - usedAt > WORKER_STALE_MS;
 }
 
 async function removeFileSet(
   parent: FileSystemDirectoryHandle,
-  { operationId, names }: FileSet
+  operationId: string
 ): Promise<void> {
-  const ledger = ledgerName(operationId);
   const removed = await Promise.all(
-    names.filter(name => name !== ledger).map(name => removeEntry(parent, name))
+    [inputName(operationId), outputName(operationId)].map(name => removeEntry(parent, name))
   );
-  if (removed.every(Boolean)) await removeEntry(parent, ledger);
+  if (removed.every(Boolean)) await removeEntry(parent, ledgerName(operationId));
 }
 
 export async function removeUnusedFiles(
-  finishedOperationIds: readonly string[],
+  runnerOperationIds: ReadonlySet<string>,
   readActiveDownloads: () => Promise<ActiveDownloads>
 ): Promise<void> {
   const parent = await existingDirectory();
   if (!parent) return;
-  await navigator.locks.request(
-    FILES_LOCK,
-    { signal: AbortSignal.timeout(CLEANUP_WAIT_MS) },
-    async () => {
-      const fileSets = await Promise.all(
-        Array.from(await namesByOperation(parent), ([operationId, names]) =>
-          readFileSet(parent, operationId, names)
-        )
-      );
-      if (fileSets.length === 0) return;
-      const downloads = await readActiveDownloads();
-      await Promise.allSettled(
-        fileSets
-          .filter(fileSet => isUnused(fileSet, downloads, finishedOperationIds))
-          .map(fileSet => removeFileSet(parent, fileSet))
-      );
-    }
-  );
+  const removeIfUnused = (operationId: string) =>
+    navigator.locks.request(
+      filesLock(operationId),
+      runnerOperationIds.has(operationId)
+        ? { signal: AbortSignal.timeout(RUNNER_EXIT_MS) }
+        : { ifAvailable: true },
+      async lock => {
+        if (!lock) return;
+        const fileSet = await readFileSet(parent, operationId);
+        if (isUnused(fileSet, await readActiveDownloads(), runnerOperationIds))
+          await removeFileSet(parent, operationId);
+      }
+    );
+  await Promise.allSettled(Array.from(await storedOperationIds(parent), removeIfUnused));
 }

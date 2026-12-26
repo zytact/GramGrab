@@ -159,13 +159,13 @@ describe('temporary file cleanup', () => {
   it('waits for a batch to finish before judging its files', async () => {
     const { downloadId, names } = await startDownload('retried');
     settleDownload(downloadId, 'interrupted');
-    const release = await claimTemporaryFiles();
+    const claim = await claimTemporaryFiles(['retried']);
     harness.fireAlarm(ALARM_NAME);
     await settle();
     expect(remaining()).toEqual(names);
 
     writeFiles('retried', { owner: 'worker' });
-    release();
+    claim.releaseAll();
     await wake();
     expect(remaining()).toEqual(names);
   });
@@ -177,9 +177,9 @@ describe('temporary file cleanup', () => {
     harness.browser.downloads.search.mockReturnValueOnce(search.promise);
     harness.fireAlarm(ALARM_NAME);
     await vi.waitFor(() => expect(harness.browser.downloads.search).toHaveBeenCalled());
-    const batch = claimTemporaryFiles().then(async release => {
+    const batch = claimTemporaryFiles(['retried']).then(async claim => {
       await startDownload('retried');
-      release();
+      claim.releaseAll();
     });
     await settle();
     search.resolve([]);
@@ -199,15 +199,28 @@ describe('temporary file cleanup', () => {
 
     const [accepted] = harness.nativeMessages as { requestId: string }[];
     harness.cancel(accepted!.requestId);
-    void harness.command(silentExport(operationId));
     await settle();
     expect(remaining()).toEqual([...retryable, ...names]);
-    expect(harness.browser.windows.create).toHaveBeenCalledTimes(1);
 
     closing.resolve(undefined);
-    await vi.waitFor(() => expect(harness.browser.windows.create).toHaveBeenCalledTimes(2));
-    expect(remaining()).toEqual(retryable);
+    await vi.waitFor(() => expect(remaining()).toEqual(retryable));
     expect(harness.browser.windows.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes cancelled files on a later wake when a download was active at the close', async () => {
+    const operationId = OperationId.make('00000000-0000-4000-8000-000000000003');
+    const reading = await startDownload('reading');
+    harness.browser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+    await exportSilent(operationId, 1);
+    const names = writeFiles(operationId, { owner: 'worker' });
+    const [accepted] = harness.nativeMessages as { requestId: string }[];
+    harness.cancel(accepted!.requestId);
+    await wake();
+    expect(remaining()).toEqual([...reading.names, ...names]);
+
+    settleDownload(reading.downloadId, 'complete');
+    await wake();
+    expect(remaining()).toEqual([]);
   });
 
   it('keeps the files of a retry that reuses the ID of a finished export', async () => {
@@ -219,9 +232,12 @@ describe('temporary file cleanup', () => {
     await exportSilent(operationId, 1);
     harness.browser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
     await exportSilent(operationId, 2);
+    const claim = await claimTemporaryFiles([operationId]);
     const names = writeFiles(operationId, { owner: 'worker' });
 
-    await wake();
+    harness.fireAlarm(ALARM_NAME);
+    await settle();
     expect(remaining()).toEqual(names);
+    claim.releaseAll();
   });
 });

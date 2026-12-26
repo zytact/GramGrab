@@ -29,47 +29,43 @@ class MemoryFileHandle {
   }
 }
 
+type LockUse<T> = (lock: { name: string } | null) => Promise<T>;
+
 export function createMemoryLocks() {
-  const held = new Set<LockMode>();
-  const waiting: { mode: LockMode; grant: () => void }[] = [];
-  const admit = () => {
-    for (let next = waiting[0]; next; next = waiting[0]) {
-      if (held.has('exclusive') || (held.size > 0 && next.mode === 'exclusive')) return;
-      waiting.shift();
-      next.grant();
-    }
+  const queues = new Map<string, (() => void)[]>();
+  const acquire = (name: string, signal?: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const queue = queues.get(name);
+      if (!queue) {
+        queues.set(name, []);
+        resolve();
+        return;
+      }
+      queue.push(resolve);
+      signal?.addEventListener('abort', () => {
+        const index = queue.indexOf(resolve);
+        if (index < 0) return;
+        queue.splice(index, 1);
+        reject(signal.reason);
+      });
+    });
+  const release = (name: string) => {
+    const next = queues.get(name)?.shift();
+    if (next) next();
+    else queues.delete(name);
   };
-  let readers = 0;
   return {
     async request<T>(
-      _name: string,
-      { mode = 'exclusive', signal }: { mode?: LockMode; signal?: AbortSignal },
-      use: () => Promise<T>
+      name: string,
+      ...args: [LockUse<T>] | [{ ifAvailable?: boolean; signal?: AbortSignal }, LockUse<T>]
     ): Promise<T> {
-      await new Promise<void>((resolve, reject) => {
-        const request = {
-          mode,
-          grant: () => {
-            held.add(mode);
-            if (mode === 'shared') readers++;
-            resolve();
-          },
-        };
-        waiting.push(request);
-        signal?.addEventListener('abort', () => {
-          const index = waiting.indexOf(request);
-          if (index < 0) return;
-          waiting.splice(index, 1);
-          reject(signal.reason);
-          admit();
-        });
-        admit();
-      });
+      const [options, use] = args.length === 1 ? [{}, args[0]] : args;
+      if (options.ifAvailable && queues.has(name)) return use(null);
+      await acquire(name, options.signal);
       try {
-        return await use();
+        return await use({ name });
       } finally {
-        if (mode === 'exclusive' || --readers === 0) held.delete(mode);
-        admit();
+        release(name);
       }
     },
   };

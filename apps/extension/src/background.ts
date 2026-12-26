@@ -666,8 +666,7 @@ let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
-let runnerClosed: Promise<void> = Promise.resolve();
-let runnerOperationIds: readonly string[] = [];
+const runnerOperationIds = new Set<string>();
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -694,8 +693,10 @@ function closeRunner(windowId: number | undefined, tabId: number | undefined): P
 }
 
 function discardRunner(): void {
-  const closing = closeRunner(runnerWindowId, runnerTabId);
-  runnerClosed = runnerClosed.then(() => closing);
+  if (runnerReady)
+    void closeRunner(runnerWindowId, runnerTabId).then(() =>
+      cleanTemporaryFiles(runnerOperationIds)
+    );
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -732,17 +733,8 @@ async function getRunner(): Promise<number> {
 
 type ProtocolExportCommand = ProtocolExport | ProtocolInstantsExport;
 
-async function removeRunnerFiles(): Promise<void> {
-  await runnerClosed;
-  await cleanTemporaryFiles(runnerOperationIds);
-  runnerOperationIds = [];
-}
-
 function recordRunnerOperations({ operations }: ProtocolExportCommand): void {
-  runnerOperationIds = [
-    ...runnerOperationIds,
-    ...operations.map(operation => operation.operationId),
-  ];
+  for (const { operationId } of operations) runnerOperationIds.add(operationId);
 }
 
 /**
@@ -767,8 +759,8 @@ async function withRunner<T>(signal: AbortSignal, use: () => Promise<T>): Promis
     return await use();
   } finally {
     signal.removeEventListener('abort', discardRunner);
+    release();
     discardRunner();
-    void removeRunnerFiles().finally(release);
   }
 }
 
@@ -1199,7 +1191,7 @@ browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== ALARM_NAME) return;
   void ensureAlarm();
   void pump();
-  void cleanTemporaryFiles();
+  void cleanTemporaryFiles(runnerOperationIds);
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
 browser.runtime.onInstalled.addListener(details => {

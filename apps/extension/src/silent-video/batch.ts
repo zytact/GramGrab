@@ -311,10 +311,11 @@ export async function runSilentVideoBatch(
   originKind: 'source' | 'instants' = 'source'
 ): Promise<OperationBatchOutcome> {
   const client = new SilentVideoClient();
-  let releaseFiles = () => {};
+  let files: Awaited<ReturnType<typeof claimTemporaryFiles>> | undefined;
   for (const operation of operations) onProgress(operation.requestId, 'queued', 0);
   try {
-    releaseFiles = await claimTemporaryFiles();
+    const claimed = await claimTemporaryFiles(operations.map(operation => operation.operationId));
+    files = claimed;
     const results = operations.map<DownloadOperationResult | undefined>(() => undefined);
     const queue = serialQueue();
     const budget = inputBudget(INPUT_BUFFER_LIMIT);
@@ -331,6 +332,7 @@ export async function runSilentVideoBatch(
             originKind
           );
         } finally {
+          claimed.release(candidate.operation.operationId);
           if (heldInputs.delete(index)) budget.release();
         }
       });
@@ -399,6 +401,6 @@ export async function runSilentVideoBatch(
   } finally {
     onPreflightComplete();
     client.close();
-    releaseFiles();
+    files?.releaseAll();
   }
 }
