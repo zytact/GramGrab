@@ -564,6 +564,28 @@ describe.concurrent('CLI export plan', SPAWNS_CLI, () => {
     await server.close();
     await rm(directory, { recursive: true });
   });
+
+  it.each([
+    ['--plan', ['--plan']],
+    ['--plan', ['--plan', '']],
+    ['--plan', ['--plan', '--json']],
+    ['--mode', ['--mode']],
+    ['--at', ['--at']],
+    ['--at', ['--item', '1', '--mode', 'frame', '--at', '--json']],
+  ])('refuses %s without a value and sends nothing: %j', async (option, arguments_) => {
+    const endpoint = await testEndpoint();
+    const server = await answeringServer(endpoint, () =>
+      Rejected.make({ failure: TransportFailure.make({ code: 'IPC_DISCONNECTED' }) })
+    );
+
+    const result = await runCliProcess(['export', 'instagram', ...arguments_], endpoint);
+
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain(`Missing value for ${option}.`);
+    expect(server.requests).toEqual([]);
+    await server.close();
+  });
 });
 
 describe.concurrent('CLI watch process', SPAWNS_CLI, () => {

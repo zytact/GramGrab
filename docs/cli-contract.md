@@ -73,6 +73,9 @@ compatibility, registration, migration, and troubleshooting guide is in `docs/cl
 Automatic registration remains out of scope. A second browser profile receives an explicit
 collision error and cannot remove the live profile's endpoint.
 
+An option that takes a value is refused without one, so `export SOURCE --plan` never falls back to
+exporting every item.
+
 Repeated item operations and `--plan -` support mixed batches. JSON mode never prompts. History
 removal and clearing must be explicit commands. Silent re-encoding uses the request policy and does
 not prompt in JSON mode. When `--item` is omitted, the CLI performs a fresh inspection and applies

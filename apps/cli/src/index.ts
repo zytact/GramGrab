@@ -149,9 +149,14 @@ Output and exit status:
   structural-only diagnostics report.
 `;
 
+function optionValue(name: string, value: string | undefined): string {
+  if (!value || value.startsWith('--')) throw new Error(`Missing value for ${name}.`);
+  return value;
+}
+
 function option(arguments_: readonly string[], name: string): string | undefined {
   const index = arguments_.indexOf(name);
-  return index < 0 ? undefined : arguments_[index + 1];
+  return index < 0 ? undefined : optionValue(name, arguments_[index + 1]);
 }
 
 function required(value: string | undefined, message: string): string {
@@ -207,20 +212,17 @@ function operationId() {
 
 function exportMode(arguments_: readonly string[]): ExportMode {
   const mode = option(arguments_, '--mode') ?? 'direct';
+  const timestampSeconds = Number(option(arguments_, '--at') ?? '5');
+  const reencode = option(arguments_, '--reencode');
   const parsed =
     mode === 'direct'
       ? DirectExport.make({})
       : mode === 'frame'
-        ? FrameExport.make({
-            timestampSeconds: Number(option(arguments_, '--at') ?? '5'),
-          })
+        ? FrameExport.make({ timestampSeconds })
         : mode === 'silent'
           ? SilentExport.make({
               reencode: Schema.decodeUnknownSync(SilentReencode)(
-                required(
-                  option(arguments_, '--reencode'),
-                  'Missing --reencode forbid|allow|require.'
-                )
+                required(reencode, 'Missing --reencode forbid|allow|require.')
               ),
             })
           : undefined;
@@ -244,8 +246,7 @@ function validateInstantsArguments(arguments_: readonly string[], action: 'inspe
     if (argument === '--json') continue;
     if (!valueOptions.has(argument))
       throw new Error(`gramgrab instants ${action} does not accept a Source argument.`);
-    const value = options.next().value;
-    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${argument}.`);
+    optionValue(argument, options.next().value);
   }
 }
 
