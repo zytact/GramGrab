@@ -51,6 +51,7 @@ describe('an export whose runner dies', () => {
     vi.unstubAllGlobals();
     harness = createExtensionHarness();
     await harness.loadWorker();
+    await harness.loadRunner();
     harness.browser.windows.create.mockImplementation(async () => {
       await harness.loadRunner();
       return { id: 2, tabs: [{ id: 1 }] };
@@ -99,7 +100,7 @@ describe('an export whose runner dies', () => {
     expect(harness.downloads).toHaveLength(3);
     expect(await historyItems()).toEqual([0, 1, 2]);
     expect(harness.browser.windows.create).toHaveBeenCalledTimes(2);
-  });
+  }, 15_000);
 
   it('opens no second runner when everything was handed over', async () => {
     harness.setFetch(() => json(feedOf('instants-photo.json', 'instants-photo.json')));

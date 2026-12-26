@@ -36,6 +36,23 @@ interface UseDownloadAttemptOptions {
   onSettled?: (attempt: DownloadAttempt) => void;
 }
 
+/** Focuses the summary on the first render after a failure that has no question open over it. */
+function useFailureFocus(
+  summaryRef: RefObject<HTMLElement | null>,
+  attempt: DownloadAttempt | undefined,
+  questionOpen: boolean
+) {
+  const unannounced = useRef(false);
+  useEffect(() => {
+    if (questionOpen || !unannounced.current) return;
+    unannounced.current = false;
+    summaryRef.current?.focus();
+  }, [attempt, questionOpen, summaryRef]);
+  return useCallback(() => {
+    unannounced.current = true;
+  }, []);
+}
+
 export function useDownloadAttempt({
   questionOpen,
   executeFrame,
@@ -49,7 +66,7 @@ export function useDownloadAttempt({
   const attemptRef = useRef<DownloadAttempt | undefined>(undefined);
   const summaryRef = useRef<HTMLElement>(null);
   const approvedReencodes = useRef(new Set<string>());
-  const failureUnannounced = useRef(false);
+  const announceFailure = useFailureFocus(summaryRef, attempt, questionOpen);
 
   const commit = useCallback((next: DownloadAttempt | undefined): DownloadAttempt | undefined => {
     attemptRef.current = next;
@@ -76,16 +93,10 @@ export function useDownloadAttempt({
       );
       onAccepted?.(accepted);
       onSettled?.(next);
-      if (next.batchFailure || summarizeAttempt(next).failed > 0) failureUnannounced.current = true;
+      if (next.batchFailure || summarizeAttempt(next).failed > 0) announceFailure();
     },
-    [commit, onAccepted, onSettled]
+    [announceFailure, commit, onAccepted, onSettled]
   );
-
-  useEffect(() => {
-    if (questionOpen || !failureUnannounced.current) return;
-    failureUnannounced.current = false;
-    summaryRef.current?.focus();
-  }, [attempt, questionOpen]);
 
   const submit = useCallback(
     async (operations: readonly AttemptOperation[]) => {
