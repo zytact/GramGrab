@@ -513,6 +513,8 @@ described in Live page below.
    live page or a bounded worker-storage wait. CLI Watch reads verify the viewer
    and can consume requests, so they are not a polling mechanism. A check took 2 to 11
    minutes in live runs, longer while an unattended round shares the queue.
+   Collecting new media adds no request, however many items the check finds. Each
+   entry a Watch downloads still reads the home page first.
    Return to the Watch: the button reads `Check now` and the line reads
    `Last check ...:` with one outcome per kind. It survives a reload.
 4. Click Check now again within five minutes. It returns at once with `Checked
