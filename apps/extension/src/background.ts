@@ -122,7 +122,9 @@ import {
 import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
+import { cleanTemporaryFiles } from './silent-video/cleanup.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
+import { FAILURE_PRESENTATION } from './errors/presentation.ts';
 import {
   historyFailure,
   normalizeBrowserDownloadFailure,
@@ -425,9 +427,10 @@ async function findHistoryEntry(
 /** Finds the item an entry's source returns for it now. */
 async function resolveHistoryItem(
   entry: DownloadHistoryEntry,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  resolve = resolveItems
 ): Promise<{ item: MediaItem; failure?: never } | { failure: OperationFailure }> {
-  const resolved = await resolveItems(entry.origin, login);
+  const resolved = await resolve(entry.origin, login);
   if (resolved.failure) return { failure: resolved.failure };
   const match = reconcileHistoryEntry(entry, resolved.items);
   if (match.kind === 'missing') return { failure: missingFailure(entry) };
@@ -667,6 +670,7 @@ let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
 let runnerSettled: ((outcomes: readonly ItemOutcome[]) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
+const runnerOperationIds = new Set<string>();
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -682,13 +686,21 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function closeRunner(windowId: number | undefined, tabId: number | undefined): void {
-  if (windowId !== undefined) void browser.windows.remove(windowId).catch(() => undefined);
-  else if (tabId !== undefined) void browser.tabs.remove(tabId).catch(() => undefined);
+function closeRunner(windowId: number | undefined, tabId: number | undefined): Promise<void> {
+  const closed =
+    windowId !== undefined
+      ? browser.windows.remove(windowId)
+      : tabId !== undefined
+        ? browser.tabs.remove(tabId)
+        : Promise.resolve();
+  return closed.catch(() => undefined);
 }
 
 function discardRunner(): void {
-  closeRunner(runnerWindowId, runnerTabId);
+  if (runnerReady)
+    void closeRunner(runnerWindowId, runnerTabId).then(() =>
+      cleanTemporaryFiles(runnerOperationIds)
+    );
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -709,7 +721,7 @@ async function getRunner(): Promise<number> {
       type: 'popup',
     });
     if (runnerReady !== ready) {
-      closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
+      void closeRunner(runnerWindow.id, runnerWindow.tabs?.[0]?.id);
       throw new Error('The extension runner was discarded while it opened.');
     }
     runnerWindowId = runnerWindow.id;
@@ -724,6 +736,10 @@ async function getRunner(): Promise<number> {
 }
 
 type ProtocolExportCommand = ProtocolExport | ProtocolInstantsExport;
+
+function recordRunnerOperations({ operations }: ProtocolExportCommand): void {
+  for (const { operationId } of operations) runnerOperationIds.add(operationId);
+}
 
 /**
  * Gives `use` the runner document to itself for one whole operation, however many exports it sends,
@@ -757,11 +773,12 @@ const decodeProtocolExportResult = Schema.decodeUnknownSync(ProtocolExportResult
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
-  return withRunner(new AbortController().signal, async () =>
-    decodeProtocolExportResult(
+  return withRunner(new AbortController().signal, async () => {
+    recordRunnerOperations(request.command);
+    return decodeProtocolExportResult(
       await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
-    )
-  );
+    );
+  });
 }
 
 const withOperations = (
@@ -802,6 +819,7 @@ async function exportInRunner(
       )
     );
   runnerProgress = emit;
+  recordRunnerOperations(command);
   try {
     runnerSettled = outcomes => {
       for (const outcome of outcomes)
@@ -991,14 +1009,44 @@ function historyExport(entry: DownloadHistoryEntry, item: MediaItem): ProtocolEx
     : ProtocolExport.make({ sourceUrl: entry.origin.sourceUrl, operations });
 }
 
-/** Re-downloads one entry from a single resolve, answering the failure code if it did not start. */
+const SOURCE_ANSWER_REUSE_MS = 5 * 60_000;
+
+type SourceAnswers = Map<
+  string,
+  { readonly at: number; readonly resolved: Awaited<ReturnType<typeof resolveItems>> }
+>;
+
+const originKey = (origin: HistoryOrigin) =>
+  origin.kind === 'instants' ? origin.kind : origin.sourceUrl;
+
+function resolveSharing(answers: SourceAnswers): typeof resolveItems {
+  return async (origin, login) => {
+    const key = originKey(origin);
+    const at = Date.now();
+    const known = answers.get(key);
+    if (known && at - known.at < SOURCE_ANSWER_REUSE_MS) return known.resolved;
+    answers.delete(key);
+    const resolved = await resolveItems(origin, login);
+    const holdsForSource =
+      !resolved.failure ||
+      FAILURE_PRESENTATION[resolved.failure.code].retry === 'after-user-action';
+    if (holdsForSource) answers.set(key, { at, resolved });
+    return resolved;
+  };
+}
+
+/** Re-downloads one entry, answering the failure code if it did not start. */
 async function redownloadEntry(
   entry: DownloadHistoryEntry,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
-  login: InstagramLogin | undefined
+  login: InstagramLogin | undefined,
+  answers: SourceAnswers
 ): Promise<ProtocolOperationFailure['code'] | undefined> {
-  const resolved = await abortable(resolveHistoryItem(entry, login), signal);
+  const resolved = await abortable(
+    resolveHistoryItem(entry, login, resolveSharing(answers)),
+    signal
+  );
   if (resolved.failure) return resolved.failure.code;
   const { item } = resolved;
   if (!needsRunner(entry)) {
@@ -1037,11 +1085,12 @@ async function redownloadHistory(
   const before = await readHistory(signal);
   const known = new Map(instagramEntries(before.entries).map(entry => [entry.id, entry]));
   const entries = command.entryIds.flatMap(id => known.get(id) ?? []);
+  const answers: SourceAnswers = new Map();
   const redownloadAll = async () => {
     const outcomes = [];
     for (const entry of entries) {
       signal.throwIfAborted();
-      const code = await redownloadEntry(entry, emit, signal, login);
+      const code = await redownloadEntry(entry, emit, signal, login, answers);
       outcomes.push(
         code
           ? HistoryRedownloadFailed.make({
@@ -1198,6 +1247,7 @@ browser.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== ALARM_NAME) return;
   void ensureAlarm();
   void pump();
+  void cleanTemporaryFiles(runnerOperationIds);
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
 browser.runtime.onInstalled.addListener(details => {

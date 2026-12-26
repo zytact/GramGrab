@@ -45,7 +45,7 @@ describe('Instagram request accounting', () => {
     return operation;
   };
 
-  it('counts every automatic retry of a requested operation', async () => {
+  it('counts each fallback when every endpoint fails', async () => {
     vi.useFakeTimers();
     harness.setFetch(() => new Response('unavailable', { status: 503 }));
     await harness.loadWorker();
@@ -59,11 +59,9 @@ describe('Instagram request accounting', () => {
 
     expect(response.failure?.code).toBe('SOURCE_SERVER_FAILED');
     const calls = instagramCalls();
-    // After the REST read fails, each configured GraphQL request runs with its three retries.
-    const graphqlRequests = configuredRequests(protocolConfig.operations.mediaByShortcode).length;
     expect(
       calls.filter(([url]) => typeof url === 'string' && url.includes('graphql'))
-    ).toHaveLength(graphqlRequests * 4);
+    ).toHaveLength(configuredRequests(protocolConfig.operations.mediaByShortcode).length);
     expect((await ledger()).attempts).toHaveLength(calls.length);
   });
 
@@ -84,7 +82,7 @@ describe('Instagram request accounting', () => {
       url: 'https://scontent.cdninstagram.fbcdn.net/v/t51/a.jpg',
     });
 
-    expect(instagramAttempts).toBeGreaterThan(0);
+    expect(instagramAttempts).toBe(2);
     expect((await ledger()).attempts).toHaveLength(instagramAttempts);
   });
 
@@ -263,24 +261,32 @@ describe('Watch request admission', () => {
     expect(((await ledger()).pause?.until ?? 0) - Date.now()).toBe(30 * 60_000);
   });
 
-  it('stops a helper from retrying past the shared pause', async () => {
+  it('starts the shared pause without repeating a rate limited request', async () => {
     vi.useFakeTimers();
     harness.setFetch(() => new Response('{}', { status: 429 }));
     await harness.loadWorker();
     const { WatchRequests } = await import('./requests.ts');
     const { graphqlFetch } = await import('../effect/instagram.ts');
 
-    const result = Effect.runPromise(
-      graphqlFetch('https://www.instagram.com/graphql/query/', 'doc_id', '1', {}, {}).pipe(
-        Effect.either,
-        Effect.provide(WatchRequests('main'))
-      )
-    );
+    const request = () =>
+      Effect.runPromise(
+        graphqlFetch('https://www.instagram.com/graphql/query/', 'doc_id', '1', {}, {}).pipe(
+          Effect.either,
+          Effect.provide(WatchRequests('main'))
+        )
+      );
+    const result = request();
     await vi.advanceTimersByTimeAsync(5_000);
     const outcome = await result;
+    const started = Date.now();
+    const deferred = request();
+    await vi.runAllTimersAsync();
+    expect(await deferred).toMatchObject({ left: { _tag: 'WatchRequestDeferred' } });
+    expect(Date.now()).toBe(started);
 
     expect(instagramCalls()).toHaveLength(1);
-    expect(Either.isLeft(outcome) && outcome.left._tag).toBe('WatchRequestDeferred');
+    expect(Either.isLeft(outcome) && outcome.left._tag).toBe('RateLimited');
+    expect((await ledger()).pause?.until).toBeGreaterThan(Date.now());
   });
 
   it('recovers an expired probe after the worker reloads', async () => {

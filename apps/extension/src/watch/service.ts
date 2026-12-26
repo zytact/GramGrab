@@ -85,7 +85,14 @@ import {
   deferManual,
   pacingReason,
 } from './scheduler.ts';
-import { confirmProfile, recentViewer, verifiedViewerId, type Account } from './identity.ts';
+import {
+  confirmProfile,
+  previewedAccount,
+  recentViewer,
+  rememberPreviewed,
+  verifiedViewerId,
+  type Account,
+} from './identity.ts';
 import {
   mutateStore,
   readStore,
@@ -285,6 +292,13 @@ const resolveTarget = (target: string) =>
     return yield* confirmTarget(accountId);
   });
 
+const previewedOrResolved = (target: string) =>
+  Effect.gen(function* () {
+    const username = targetUsername(target);
+    const previewed = username ? yield* previewedAccount(username) : undefined;
+    return previewed ?? (yield* resolveTarget(target));
+  });
+
 const sameSet = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every(value => right.includes(value));
 
@@ -301,7 +315,7 @@ const add = (command: Extract<WatchCommand, { _tag: 'WatchAdd' }>) =>
   Effect.gen(function* () {
     yield* requireDisclosure(command.acceptUnattended);
     const viewer = yield* verifyViewer(yield* loadOrReject);
-    const target = yield* resolveTarget(command.target);
+    const target = yield* previewedOrResolved(command.target);
     return yield* save<{
       readonly _tag: 'created' | 'existing' | 'conflict';
       readonly watch: Watch;
@@ -1047,7 +1061,7 @@ export const previewWatchTarget = (
     Effect.gen(function* () {
       const store = yield* loadOrReject;
       const viewer = yield* verifyViewer(store);
-      const account = yield* resolveTarget(target);
+      const account = yield* rememberPreviewed(resolveTarget(target));
       const existing = owned(store, viewer).find(watch => watch.targetId === account.accountId);
       return { account, ...(existing ? { existing: summarize(existing) } : {}) };
     }),

@@ -376,6 +376,17 @@ async function runNextJob(viewerId: string): Promise<boolean> {
   return true;
 }
 
+async function resumeWork(viewerId: string): Promise<void> {
+  const read = await readStore();
+  if (read.kind === 'failed') return;
+  for (const watch of read.store.watches) {
+    if (watch.viewerId !== viewerId) continue;
+    if (!(actionsNeedWork(watch) || notificationsNeedWork(watch))) continue;
+    await runActions(watch.id, viewerId);
+    await resumeNotifications(watch.id);
+  }
+}
+
 /**
  * Runs whatever Watch work is due for each verified login, checkpointing after every Watch so a
  * suspended worker resumes where it stopped. Throttling ends a login's run until the next wake.
@@ -389,14 +400,7 @@ async function pumpOnce(deadline: number): Promise<void> {
   )
     return;
   for (const { viewerId } of await readyLogins()) {
-    const read = await readStore();
-    if (read.kind === 'ok') {
-      for (const watch of read.store.watches)
-        if (watch.viewerId === viewerId && watch.enabled) {
-          await runActions(watch.id, viewerId);
-          await resumeNotifications(watch.id);
-        }
-    }
+    await resumeWork(viewerId);
     while (Date.now() < deadline && (await runNextJob(viewerId)));
   }
 }

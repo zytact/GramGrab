@@ -29,10 +29,54 @@ class MemoryFileHandle {
   }
 }
 
+type LockUse<T> = (lock: { name: string } | null) => Promise<T>;
+
+export function createMemoryLocks() {
+  const queues = new Map<string, (() => void)[]>();
+  const acquire = (name: string, signal?: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const queue = queues.get(name);
+      if (!queue) {
+        queues.set(name, []);
+        resolve();
+        return;
+      }
+      queue.push(resolve);
+      signal?.addEventListener('abort', () => {
+        const index = queue.indexOf(resolve);
+        if (index < 0) return;
+        queue.splice(index, 1);
+        reject(signal.reason);
+      });
+    });
+  const release = (name: string) => {
+    const next = queues.get(name)?.shift();
+    if (next) next();
+    else queues.delete(name);
+  };
+  return {
+    async request<T>(
+      name: string,
+      ...args: [LockUse<T>] | [{ ifAvailable?: boolean; signal?: AbortSignal }, LockUse<T>]
+    ): Promise<T> {
+      const [options, use] = args.length === 1 ? [{}, args[0]] : args;
+      if (options.ifAvailable && queues.has(name)) return use(null);
+      await acquire(name, options.signal);
+      try {
+        return await use({ name });
+      } finally {
+        release(name);
+      }
+    },
+  };
+}
+
 export function createMemoryDirectory() {
   const files = new Map<string, BlobPart[]>();
+  const locked = new Set<string>();
   const directory = {
     files,
+    locked,
     getFileHandle(name: string, options?: { create?: boolean }) {
       if (!files.has(name) && !options?.create)
         return Promise.reject(new DOMException('Missing file', 'NotFoundError'));
@@ -40,6 +84,8 @@ export function createMemoryDirectory() {
       return Promise.resolve(new MemoryFileHandle(name, files));
     },
     removeEntry(name: string) {
+      if (locked.has(name))
+        return Promise.reject(new DOMException('File is locked', 'NoModificationAllowedError'));
       if (!files.delete(name))
         return Promise.reject(new DOMException('Missing file', 'NotFoundError'));
       return Promise.resolve();

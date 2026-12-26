@@ -95,6 +95,15 @@ body.opt-body {
   border-bottom: 1px solid var(--rule);
 }
 
+.opt-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.opt-show-more {
+  margin: 10px 0;
+}
+
 .opt-btn {
   border: 1px solid var(--rule-strong);
   background: transparent;

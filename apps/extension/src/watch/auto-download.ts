@@ -6,7 +6,13 @@ import { acceptedHistoryEntry } from '../history/receipt.ts';
 import { appendHistory, getHistory } from '../history/repository.ts';
 import { avatarMediaId, type MediaItem } from '../instagram/normalize.ts';
 import { OwnerRequests } from '../instagram/requests.ts';
-import { childMediaId, type ChildDownload, type Discovery, type Watch } from './contracts.ts';
+import {
+  childMediaId,
+  type ChildDownload,
+  type Discovery,
+  type Watch,
+  type WatchStore,
+} from './contracts.ts';
 import { historyOrigin, originalFilename, reacquire, type Slot } from './export.ts';
 import { fetchViewer } from './identity.ts';
 import { mutateStore, readStore } from './store.ts';
@@ -26,6 +32,11 @@ async function filenameDigest(filename: string): Promise<string> {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+const enabledWatch = (store: WatchStore, watchId: string, viewerId: string) =>
+  store.watches.find(
+    candidate => candidate.id === watchId && candidate.viewerId === viewerId && candidate.enabled
+  );
+
 const changeDiscovery = (
   watchId: string,
   viewerId: string,
@@ -33,9 +44,7 @@ const changeDiscovery = (
   change: (entry: Discovery) => Discovery | undefined
 ) =>
   mutateStore(store => {
-    const watch = store.watches.find(
-      candidate => candidate.id === watchId && candidate.viewerId === viewerId && candidate.enabled
-    );
+    const watch = enabledWatch(store, watchId, viewerId);
     const entry = watch?.discoveries.find(candidate => candidate.id === entryId);
     if (!watch || !entry) return { store, value: undefined };
     const next = change(entry);
@@ -294,27 +303,41 @@ const failPending = (watch: Watch, entry: Discovery, code: FailureCode) =>
       : current
   );
 
-async function collect(watch: Watch, entry: Discovery): Promise<void> {
-  if (!entry.collect || !('status' in entry.collect) || entry.collect.status !== 'pending') return;
-  const write = await changeDiscovery(watch.id, watch.viewerId, entry.id, current =>
-    current.collect && 'status' in current.collect && current.collect.status === 'pending'
-      ? { ...current, collect: { at: Date.now() } }
-      : current
-  );
+const collectNeedsWork = (entry: Discovery) =>
+  entry.collect !== undefined && 'status' in entry.collect && entry.collect.status === 'pending';
+
+const settlePendingCollects = (watch: Watch, collect: NonNullable<Discovery['collect']>) =>
+  mutateStore(store => {
+    const current = enabledWatch(store, watch.id, watch.viewerId);
+    if (!current?.discoveries.some(collectNeedsWork)) return { store, value: undefined };
+    const discoveries = current.discoveries.map(entry =>
+      collectNeedsWork(entry) ? { ...entry, collect } : entry
+    );
+    return {
+      store: {
+        ...store,
+        watches: store.watches.map(candidate =>
+          candidate.id === watch.id ? { ...current, discoveries } : candidate
+        ),
+      },
+      value: undefined,
+    };
+  });
+
+async function collectPending(watch: Watch): Promise<void> {
+  if (!watch.discoveries.some(collectNeedsWork)) return;
+  const write = await settlePendingCollects(watch, { at: Date.now() });
   if (
     write.kind === 'failed' &&
     (write.code === 'WATCH_STORE_FAILED' || write.code === 'WATCH_STORE_CAPACITY_EXCEEDED')
-  ) {
-    const code = write.code;
-    await changeDiscovery(watch.id, watch.viewerId, entry.id, current => ({
-      ...current,
-      collect: { status: 'failed', at: Date.now(), code, dismissed: false },
-    }));
-  }
+  )
+    await settlePendingCollects(watch, {
+      status: 'failed',
+      at: Date.now(),
+      code: write.code,
+      dismissed: false,
+    });
 }
-
-const collectNeedsWork = (entry: Discovery) =>
-  entry.collect !== undefined && 'status' in entry.collect && entry.collect.status === 'pending';
 
 const downloadNeedsWork = (entry: Discovery) =>
   entry.download !== undefined &&
@@ -401,12 +424,11 @@ const exportPending = Effect.fn(function* (watch: Watch, entry: Discovery) {
 });
 
 export const finishActions = Effect.fn(function* (watch: Watch) {
+  yield* Effect.promise(() => collectPending(watch));
   for (const entry of watch.discoveries) {
-    if (!collectNeedsWork(entry) && !downloadNeedsWork(entry)) continue;
-    if (!(yield* authorized(watch))) return;
-    yield* Effect.promise(() => collect(watch, entry));
     const download = entry.download;
     if (!download || !downloadNeedsWork(entry)) continue;
+    if (!(yield* authorized(watch))) return;
     for (const [index, child] of download.children.entries())
       yield* Effect.promise(() => resumeChild(watch, entry, index, child));
     if (!(yield* exportPending(watch, entry))) return;
