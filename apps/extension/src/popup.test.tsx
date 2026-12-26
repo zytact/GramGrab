@@ -1077,6 +1077,36 @@ describe('Popup', () => {
     });
   });
 
+  it('starts a newly fetched source without the choices made for the previous one', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/popup.html?surface=workspace');
+    const video = (name: string) => ({
+      media: [{ url: `https://media.example/${name}.mp4`, type: 'video', filenameHint: name }],
+    });
+    mockBrowser.runtime.sendMessage
+      .mockResolvedValueOnce(video('first'))
+      .mockResolvedValueOnce(video('second'));
+    await act(async () => render(<Popup />));
+    const fetchSource = async (name: string) => {
+      const input = screen.getByLabelText('Instagram source URL');
+      await user.clear(input);
+      await user.type(input, `https://www.instagram.com/p/${name}/`);
+      await user.click(screen.getByText('Fetch Media'));
+      await screen.findByText(name);
+    };
+
+    await fetchSource('first');
+    await user.click(screen.getByLabelText('Remove audio'));
+    await user.click(screen.getByRole('button', { name: 'Crop item 01' }));
+    expect(screen.getByRole('toolbar', { name: 'Crop' })).toBeDefined();
+
+    await fetchSource('second');
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Remove audio' }).checked).toBe(
+      false
+    );
+    expect(screen.queryByRole('toolbar', { name: 'Crop' })).toBeNull();
+  });
+
   it('displays error message from fetch', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({

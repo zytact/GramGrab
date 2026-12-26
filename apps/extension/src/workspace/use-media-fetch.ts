@@ -1,7 +1,6 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { InstagramLogin, MediaItem } from '@gramgrab/protocol';
 import type { WorkspaceMediaItem } from './contracts';
-import type { FrameExportSetting } from '../frame-export/timestamp';
 import type { OperationFailure } from '../errors/contracts';
 import { OperationFailure as OperationFailureModel } from '../errors/contracts';
 import { failureMessage } from '../errors/presentation';
@@ -15,7 +14,6 @@ interface UseMediaFetchOptions {
   login: InstagramLogin;
   setFetchedUrl: Dispatch<SetStateAction<string>>;
   setMediaItems: Dispatch<SetStateAction<WorkspaceMediaItem[]>>;
-  setFrameExportSettings: Dispatch<SetStateAction<Record<number, FrameExportSetting>>>;
   setStatus: Dispatch<SetStateAction<Status>>;
   setMessage: Dispatch<SetStateAction<string>>;
   onSuccess?: () => void;
@@ -28,7 +26,6 @@ function applyFetchSuccess(
 ) {
   const items = media.map((item, index) => ({ ...item, index, selected: true }));
   options.setMediaItems(items);
-  options.setFrameExportSettings({});
   options.setStatus(items.length > 0 || options.acquisition === 'instants' ? 'done' : 'error');
   options.setMessage(
     items.length > 0
