@@ -1,8 +1,6 @@
 import { Effect, Either, FastCheck as fc, Fiber, Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createExtensionHarness, json, type ExtensionHarness } from '../test/extension-harness.ts';
-import { protocolConfig } from '../instagram-protocol/config.ts';
-import { configuredRequests } from './acquisition.ts';
 
 let harness: ExtensionHarness;
 const savedBrowser = globalThis.browser;
@@ -59,11 +57,9 @@ describe('Instagram request accounting', () => {
 
     expect(response.failure?.code).toBe('SOURCE_SERVER_FAILED');
     const calls = instagramCalls();
-    // After the REST read fails, each configured GraphQL request runs with its three retries.
-    const graphqlRequests = configuredRequests(protocolConfig.operations.mediaByShortcode).length;
     expect(
       calls.filter(([url]) => typeof url === 'string' && url.includes('graphql'))
-    ).toHaveLength(graphqlRequests * 4);
+    ).toHaveLength(2);
     expect((await ledger()).attempts).toHaveLength(calls.length);
   });
 
@@ -263,7 +259,7 @@ describe('Watch request admission', () => {
     expect(((await ledger()).pause?.until ?? 0) - Date.now()).toBe(30 * 60_000);
   });
 
-  it('stops a helper from retrying past the shared pause', async () => {
+  it('starts the shared pause without repeating a rate limited request', async () => {
     vi.useFakeTimers();
     harness.setFetch(() => new Response('{}', { status: 429 }));
     await harness.loadWorker();
@@ -280,7 +276,8 @@ describe('Watch request admission', () => {
     const outcome = await result;
 
     expect(instagramCalls()).toHaveLength(1);
-    expect(Either.isLeft(outcome) && outcome.left._tag).toBe('WatchRequestDeferred');
+    expect(Either.isLeft(outcome) && outcome.left._tag).toBe('RateLimited');
+    expect((await ledger()).pause?.until).toBeGreaterThan(Date.now());
   });
 
   it('recovers an expired probe after the worker reloads', async () => {

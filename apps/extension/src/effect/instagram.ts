@@ -22,21 +22,17 @@ import {
 import type { HighlightsTrayItem } from './schemas.ts';
 import type { InstantItem } from './schemas.ts';
 
-const GRAPHQL_RETRY_SCHEDULE = Schedule.exponential('200 millis').pipe(
-  Schedule.compose(Schedule.recurs(3))
-);
+type GraphqlError =
+  | NetworkError
+  | GraphQLRequestFailed
+  | RateLimited
+  | ResponseShapeUnknown
+  | WatchRequestDeferred;
 
-const shouldRetryGraphqlError = (
-  err:
-    | NetworkError
-    | GraphQLRequestFailed
-    | RateLimited
-    | ResponseShapeUnknown
-    | WatchRequestDeferred
-): boolean =>
-  err._tag === 'NetworkError' ||
-  err._tag === 'RateLimited' ||
-  (err._tag === 'GraphQLRequestFailed' && err.status >= 500);
+export const RETRY_ONCE = Schedule.addDelay(Schedule.recurs(1), () => '200 millis');
+
+export const isServiceUnavailable = (error: GraphqlError): boolean =>
+  error._tag === 'NetworkError' || (error._tag === 'GraphQLRequestFailed' && error.status >= 500);
 
 const requireSuccessfulResponse = <E>(
   response: Response,
@@ -81,11 +77,7 @@ const readLsdToken = readHomePage(page => parseInstagramLsdToken(page) !== undef
   Effect.catchAll(() => Effect.succeed(undefined))
 );
 
-type GraphqlResult = Effect.Effect<
-  Record<string, unknown>,
-  NetworkError | GraphQLRequestFailed | RateLimited | ResponseShapeUnknown | WatchRequestDeferred,
-  InstagramRequests
->;
+type GraphqlResult = Effect.Effect<Record<string, unknown>, GraphqlError, InstagramRequests>;
 
 const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult =>
   Effect.gen(function* () {
@@ -96,7 +88,7 @@ const graphqlRequest = (url: string, init?: InstagramRequestInit): GraphqlResult
       response => new GraphQLRequestFailed({ status: response.status })
     );
     return yield* parseGraphqlJson(res);
-  }).pipe(Effect.retry({ schedule: GRAPHQL_RETRY_SCHEDULE, while: shouldRetryGraphqlError }));
+  }).pipe(Effect.retry({ schedule: RETRY_ONCE, while: isServiceUnavailable }));
 
 const graphqlParams = (
   operationKey: 'doc_id' | 'query_hash',

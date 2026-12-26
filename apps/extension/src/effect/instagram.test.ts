@@ -98,43 +98,19 @@ describe('graphqlFetch', () => {
       expect(result.left).toBeInstanceOf(GraphQLRequestFailed);
       expect((result.left as GraphQLRequestFailed).status).toBe(500);
     }
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('fails with RateLimited on 429 response', async () => {
+  it('reports a 429 without repeating the request', async () => {
     vi.useFakeTimers();
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 429,
-    }) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
 
-    const resultPromise = run(
-      graphqlFetch(TEST_URL, 'doc_id', '12345', vars, {}).pipe(Effect.either)
-    );
+    const pending = run(graphqlFetch(TEST_URL, 'doc_id', '12345', vars, {}).pipe(Effect.either));
     await vi.runAllTimersAsync();
-    const result = await resultPromise;
+    const result = await pending;
     expect(result._tag).toBe('Left');
-    if (result._tag === 'Left') {
-      expect(result.left).toBeInstanceOf(RateLimited);
-    }
-  });
-
-  it('retries and succeeds after a 429 transient failure', async () => {
-    vi.useFakeTimers();
-    let count = 0;
-    const mockData = { data: { xdt_shortcode_media: { id: '1' } } };
-    globalThis.fetch = vi.fn().mockImplementation(() => {
-      count++;
-      if (count === 1) return Promise.resolve({ ok: false, status: 429 });
-      return Promise.resolve({ ok: true, status: 200, json: async () => mockData });
-    }) as unknown as typeof fetch;
-
-    const resultPromise = run(
-      graphqlFetch(TEST_URL, 'doc_id', '12345', vars, {}).pipe(Effect.either)
-    );
-    await vi.runAllTimersAsync();
-    const result = await resultPromise;
-    expect(result._tag).toBe('Right');
-    expect(count).toBeGreaterThanOrEqual(2);
+    if (result._tag === 'Left') expect(result.left).toBeInstanceOf(RateLimited);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('retries and succeeds after a 500 transient failure', async () => {
@@ -153,7 +129,7 @@ describe('graphqlFetch', () => {
     await vi.runAllTimersAsync();
     const result = await resultPromise;
     expect(result._tag).toBe('Right');
-    expect(count).toBeGreaterThanOrEqual(2);
+    expect(count).toBe(2);
   });
 
   it.each([400, 401, 403, 404])(
@@ -343,7 +319,7 @@ describe('graphqlPost', () => {
 
     const homeReads = fetchMock.mock.calls.filter(([url]) => url === 'https://www.instagram.com/');
     expect(homeReads).toHaveLength(1);
-    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     for (const [, init] of fetchMock.mock.calls.slice(1))
       expect(init?.headers).toEqual(expect.objectContaining({ 'X-FB-LSD': 'token123' }));
   });
