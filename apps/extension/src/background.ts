@@ -995,27 +995,6 @@ function resolveSharing(answers: SourceAnswers): typeof resolveItems {
   };
 }
 
-const mayHaveExpiredLink = (result: CommandResult) =>
-  result._tag === 'ExportResult' &&
-  result.outcomes.some(
-    outcome =>
-      outcome._tag === 'ItemFailed' &&
-      (outcome.failure.code === 'MEDIA_URL_EXPIRED' ||
-        outcome.failure.code === 'FRAME_UNEXPECTED_FAILURE')
-  );
-
-async function redownloadOriginal(
-  entry: DownloadHistoryEntry,
-  item: MediaItem,
-  signal: AbortSignal
-): Promise<ProtocolOperationFailure['code'] | undefined> {
-  const response = await abortable(downloadHistoryOriginal(entry, item), signal);
-  if (response.failure) return response.failure.code;
-  return response.results.every(result => result.status === 'started')
-    ? undefined
-    : 'MEDIA_NOT_FOUND';
-}
-
 /** Re-downloads one entry, answering the failure code if it did not start. */
 async function redownloadEntry(
   entry: DownloadHistoryEntry,
@@ -1024,20 +1003,20 @@ async function redownloadEntry(
   login: InstagramLogin | undefined,
   answers: SourceAnswers
 ): Promise<ProtocolOperationFailure['code'] | undefined> {
-  const key = originKey(entry.origin);
-  const earlier = answers.get(key);
   const resolved = await abortable(
     resolveHistoryItem(entry, login, resolveSharing(answers)),
     signal
   );
   if (resolved.failure) return resolved.failure.code;
   const { item } = resolved;
-  if (!needsRunner(entry)) return redownloadOriginal(entry, item, signal);
-  const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
-  if (earlier && answers.get(key) === earlier && mayHaveExpiredLink(result)) {
-    answers.delete(key);
-    return redownloadEntry(entry, emit, signal, login, answers);
+  if (!needsRunner(entry)) {
+    const response = await abortable(downloadHistoryOriginal(entry, item), signal);
+    if (response.failure) return response.failure.code;
+    return response.results.every(result => result.status === 'started')
+      ? undefined
+      : 'MEDIA_NOT_FOUND';
   }
+  const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
   return result._tag === 'ExportResult' &&
     result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
     ? 'DOWNLOAD_UNEXPECTED_FAILURE'

@@ -63,8 +63,8 @@ The popup does those exports itself. Frames and edited images run in the
 popup, and silent or edited videos move to the workspace. One CLI `history redownload` resolves each distinct source once,
 hands that media to the runner, and keeps a single runner window for every
 entry in the command. It resolves a source again when its answer is five minutes
-old, when the last try failed for anything but a rate limit or refused sign-in,
-or when a reused media link may have expired. To count resolves for Posts, Reels, Stories, or a
+old, or when the last try failed for anything but a rate limit or refused
+sign-in. To count resolves for Posts, Reels, Stories, or a
 profile, run `throttle.mjs` as a pass-through counter in the background before
 the command. After its `attached` line it prints one `passed <path>` line per
 worker request to `www.instagram.com`. Count the `/api/graphql` and

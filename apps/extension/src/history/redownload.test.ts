@@ -65,28 +65,30 @@ describe('CLI History re-download lookups', () => {
     return harness.command(HistoryRedownload.make({ entryIds: entries.map(({ id }) => id) }));
   };
 
-  const answerRunner = (answer: (run: number) => string | undefined) => {
+  const answerRunner = (onRun: (run: number) => void = () => undefined) => {
     harness.browser.windows.create.mockImplementation(async () => {
       setTimeout(() => void harness.send({ type: 'RUNNER_READY' }, { tab: { id: 1 } }));
       return { id: 2, tabs: [{ id: 1 }] };
     });
     let run = 0;
     harness.browser.tabs.sendMessage.mockImplementation(async () => {
-      const code = answer(++run);
-      const item = { operationId: crypto.randomUUID(), itemNumber: 2 };
+      onRun(++run);
       return {
         _tag: 'ExportResult',
         outcomes: [
-          code
-            ? { _tag: 'ItemFailed', ...item, failure: { code, scope: 'item' } }
-            : { _tag: 'ItemSucceeded', ...item, mediaIdentity: { itemIndex: 1 } },
+          {
+            _tag: 'ItemSucceeded',
+            operationId: crypto.randomUUID(),
+            itemNumber: 2,
+            mediaIdentity: { itemIndex: 1 },
+          },
         ],
       };
     });
   };
 
   it('looks each source up once and keeps one outcome per entry in order', async () => {
-    answerRunner(() => undefined);
+    answerRunner();
     const event = await redownload([
       entry('C600', '7001'),
       entry('C601', '8001'),
@@ -147,7 +149,6 @@ describe('CLI History re-download lookups', () => {
     const start = Date.now();
     answerRunner(run => {
       vi.spyOn(Date, 'now').mockReturnValue(start + run * 3 * MINUTE_MS);
-      return undefined;
     });
 
     const event = await redownload([
@@ -159,25 +160,4 @@ describe('CLI History re-download lookups', () => {
     expect(codes(event)).toEqual(['started', 'started', 'started']);
     expect(instagram.state.mediaRequests).toBe(2);
   });
-
-  it.each(['MEDIA_URL_EXPIRED', 'FRAME_UNEXPECTED_FAILURE'])(
-    'retries %s with a fresh link only when the link was reused',
-    async code => {
-      answerRunner(run => (run === 2 ? undefined : code));
-
-      const event = await redownload([
-        entry('C600', '7001', frame),
-        entry('C600', '7002', frame),
-        entry('C600', '7003', frame),
-      ]);
-
-      expect(codes(event)).toEqual([
-        'DOWNLOAD_UNEXPECTED_FAILURE',
-        'started',
-        'DOWNLOAD_UNEXPECTED_FAILURE',
-      ]);
-      expect(harness.browser.tabs.sendMessage).toHaveBeenCalledTimes(4);
-      expect(instagram.state.mediaRequests).toBe(2);
-    }
-  );
 });
