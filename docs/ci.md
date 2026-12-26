@@ -5,7 +5,7 @@
 | Job                              | What it does                                                                     |
 | -------------------------------- | -------------------------------------------------------------------------------- |
 | `check`                          | Format, lint, types, `fallow` and both browser builds                            |
-| `test`                           | The full Vitest suite                                                            |
+| `test shard 1` to `test shard 4` | A quarter of the Vitest files each                                               |
 | `package-tools (ubuntu-latest)`  | Packs the CLI and native host, verifies them and uploads `gramgrab-tools`        |
 | `package-tools (macos-latest)`   | Runs `verify-tools.mjs` on that same bundle, which is also how releases are made |
 | `package-tools (windows-latest)` | Same, including the `.cmd` launchers                                             |
@@ -16,6 +16,12 @@ The `Protect main` ruleset requires `fallow`, `build (chromium)` and `build (fir
 that work now, so those three jobs only exist to keep the names. They are skipped when `check`
 passes, which GitHub counts as a pass, and fail when it doesn't. To delete them, first remove the
 three names from Settings → Rules → Rulesets → Protect main → Require status checks to pass.
+
+`test` works the same way for the four shards. It has to stay, because nothing else makes the shards
+required.
+
+Vitest splits shards by path hash, which put the slowest files together. `vitest.config.ts` sorts the
+files by size and deals them out in turn instead, so every file lands in exactly one shard.
 
 ## Cache
 
