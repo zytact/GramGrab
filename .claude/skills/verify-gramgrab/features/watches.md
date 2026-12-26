@@ -126,14 +126,12 @@ preview, so its box stays empty too. Each thumbnail is one Instagram request
 counted in `instagram-requests`.
 
 The list renders 300 rows at first, so a smaller inbox is complete at once, and
-adds 300 more each time its end comes
-within 1200px of `.opt-feed`'s viewport. Rows stay mounted once added. Each
-`.opt-entries > li` carries `aria-posinset` and an `aria-setsize` of the full
-count, and `.opt-show-more` follows the last row while some are left. To load
-every row, focus a row and press `End`, which adds 300 rows a frame and then
-scrolls to the last entry; a wheel, click or other key stops it. Clicking
-`.opt-show-more` until it is gone works too. Picking another filter chip
-or Watch starts over at 300; a store refresh, a removal or `Undo` does not.
+adds 300 more each time its end comes within 1200px of `.opt-feed`'s viewport.
+Rows stay mounted once added. Each `.opt-entries > li` carries `aria-posinset`
+and an `aria-setsize` of the full count, and `.opt-show-more` follows the last
+row while some are left. To load every row, click `.opt-show-more` until it is
+gone. Picking another filter chip or Watch starts over at 300; a store refresh,
+a removal or `Undo` does not.
 `Select all`, counts and the bar act on every entry, loaded or not. Browser find
 only sees loaded rows.
 
