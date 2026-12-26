@@ -33,6 +33,7 @@ type LockUse<T> = (lock: { name: string } | null) => Promise<T>;
 
 export function createMemoryLocks() {
   const queues = new Map<string, (() => void)[]>();
+  const held = new Set<() => void>();
   const acquire = (name: string, signal?: AbortSignal) =>
     new Promise<void>((resolve, reject) => {
       const queue = queues.get(name);
@@ -54,7 +55,15 @@ export function createMemoryLocks() {
     if (next) next();
     else queues.delete(name);
   };
+  const hold = (name: string) => {
+    const free = () => {
+      if (held.delete(free)) release(name);
+    };
+    held.add(free);
+    return free;
+  };
   return {
+    closeHolders: () => held.forEach(free => free()),
     async request<T>(
       name: string,
       ...args: [LockUse<T>] | [{ ifAvailable?: boolean; signal?: AbortSignal }, LockUse<T>]
@@ -62,10 +71,11 @@ export function createMemoryLocks() {
       const [options, use] = args.length === 1 ? [{}, args[0]] : args;
       if (options.ifAvailable && queues.has(name)) return use(null);
       await acquire(name, options.signal);
+      const free = hold(name);
       try {
         return await use({ name });
       } finally {
-        release(name);
+        free();
       }
     },
   };
