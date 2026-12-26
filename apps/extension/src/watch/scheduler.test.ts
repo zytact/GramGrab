@@ -271,11 +271,27 @@ describe('Watch scheduling', () => {
       await wake();
       expect(otherChecks()).toBe(3);
       instagram.state.storyStatus = 200;
-      acceptStore();
       await vi.advanceTimersByTimeAsync(30 * MINUTE);
       await wake();
       expect(otherChecks()).toBe(4);
-      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+      await idle(3);
+      expect(otherChecks()).toBe(4);
+
+      acceptStore();
+      await nextRoundFinds(OTHER.id);
+      expect(otherChecks()).toBe(5);
+    });
+
+    it('keeps its first try when a 429 stops the viewer read before it', async () => {
+      await add(OTHER.username);
+      const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementationOnce(async () => json({}, 429));
+      await wake();
+      expect(otherChecks()).toBe(0);
+      vi.mocked(globalThis.fetch).mockImplementation(answer);
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      await wake();
+      expect(otherChecks()).toBe(1);
     });
 
     it('does not spend the retry of a kind that is off when it comes due', async () => {
