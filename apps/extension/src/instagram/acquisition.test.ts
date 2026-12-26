@@ -36,8 +36,8 @@ const answerInOrder = (...answers: readonly [Answer, ...Answer[]]) => {
   const remaining = [...answers];
   let answer = answers[0];
   vi.stubGlobal('fetch', async (url: string) => {
-    requested.push(url);
     if (isHomePage(url)) return homePage(null);
+    requested.push(url);
     answer = remaining.shift() ?? answer;
     return answer();
   });
@@ -86,10 +86,9 @@ describe('a Post lookup Instagram does not answer', () => {
     const requested = answerInOrder(status(503), dropped);
 
     expect(await outcome()).toMatchObject({ left: { _tag: 'NetworkError' } });
-    expect(requested.slice(2)).toEqual([
-      firstFallback?.request.endpoint,
-      firstFallback?.request.endpoint,
-    ]);
+    expect(requested).toHaveLength(3);
+    expect(requested[1]).toContain(firstFallback?.request.endpoint);
+    expect(requested[2]).toBe(requested[1]);
   });
 
   it('sends nothing more once the lookup is cancelled', async () => {
@@ -111,14 +110,14 @@ describe('a Post lookup Instagram refuses', () => {
     const requested = answerInOrder(status(503), status(429));
 
     expect(await outcome()).toMatchObject({ left: { _tag: 'RateLimited' } });
-    expect(requested).toHaveLength(3);
+    expect(requested).toHaveLength(2);
   });
 
   it('asks each endpoint once when all of them answer with a server error', async () => {
     const requested = answerInOrder(status(503));
 
     expect(await outcome()).toMatchObject({ left: { _tag: 'GraphQLRequestFailed', status: 503 } });
-    expect(requested.filter(url => !isHomePage(url))).toHaveLength(1 + fallbacks.length);
+    expect(requested).toHaveLength(1 + fallbacks.length);
   });
 
   it('asks the next fallback after a server error', async () => {
@@ -132,7 +131,7 @@ describe('a Post lookup Instagram refuses', () => {
     const requested = answerInOrder(status(404), status(400), () => json(graphqlPhoto));
 
     expect(await outcome()).toMatchObject({ right: ['image'] });
-    expect(requested).toHaveLength(4);
+    expect(requested).toHaveLength(3);
     expect(requested.at(-1)).toContain(secondFallback?.request.endpoint);
   });
 });
