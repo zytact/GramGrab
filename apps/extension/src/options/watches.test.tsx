@@ -47,7 +47,6 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     expect(screen.getByText('Expired')).toBeDefined();
   });
 
-  /** Adds a Watch of `creators`, Instagram's other account, that collected one Post video. */
   it('searches the Watch list by username', async () => {
     seedWatchWithProblemAndEntry();
     addCreatorsWatch();

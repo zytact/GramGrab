@@ -115,6 +115,7 @@ export function seedWatchWithProblemAndEntry(extra: readonly object[] = [], expi
   });
 }
 
+/** Adds a Watch of `creators`, Instagram's other account, that collected one Post video. */
 export function addCreatorsWatch() {
   const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
   const now = Date.now();
