@@ -87,18 +87,16 @@ export const clearFirstCheck = (
 export function settleNeverChecked(
   schedule: LoginSchedule,
   watch: Watch | undefined,
+  only: readonly WatchKind[] | undefined,
   recorded: readonly WatchKind[],
   now: number
 ): LoginSchedule {
   if (!watch) return schedule;
-  const kinds = watch.kinds.filter(kind => neverChecked(watch, kind));
-  const cleared = clearFirstCheck(
-    schedule,
-    { viewerId: watch.viewerId, watchId: watch.id, kinds },
-    recorded
+  const kinds = (only ?? watch.kinds).filter(kind => neverChecked(watch, kind));
+  const first = { viewerId: watch.viewerId, watchId: watch.id, kinds };
+  const cleared = clearFirstCheck(schedule, first, recorded);
+  const unrecorded = kinds.filter(
+    kind => !recorded.includes(kind) && (retryOf(schedule, watch.id, kind)?.at ?? now) <= now
   );
-  const booked = kinds
-    .filter(kind => !recorded.includes(kind) && !retryOf(schedule, watch.id, kind))
-    .map(kind => ({ watchId: watch.id, kind, at: now + EARLY_RETRY_MS }));
-  return { ...cleared, earlyRetries: [...cleared.earlyRetries, ...booked] };
+  return bookFirstCheck(cleared, { ...first, kinds: unrecorded }, now);
 }

@@ -294,6 +294,64 @@ describe('Watch scheduling', () => {
       expect(otherChecks()).toBe(1);
     });
 
+    function dueRetry(nextRoundAt = Date.now() + 6 * HOUR) {
+      const watchId = watchOf(OTHER.id).id;
+      harness.local.write('watch-scheduler', {
+        version: 1,
+        logins: {
+          [VIEWER.id]: {
+            nextRoundAt,
+            remaining: [],
+            earlyRetries: [{ watchId, kind: 'stories', at: Date.now() - 1 }],
+          },
+        },
+      });
+    }
+
+    it('does not repeat a successful Story retry when Posts are deferred', async () => {
+      await add(OTHER.username, ['stories', 'posts']);
+      dueRetry();
+      const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      vi.mocked(globalThis.fetch).mockImplementation((url, init) =>
+        otherChecks() > 0 && storyRequest(init) === undefined
+          ? Promise.resolve(json({}, 429))
+          : answer(url, init)
+      );
+      await wake();
+      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+      expect(watchOf(OTHER.id).tracking.posts?.baselineCutoff).toBeUndefined();
+
+      vi.mocked(globalThis.fetch).mockImplementation(answer);
+      await vi.advanceTimersByTimeAsync(31 * MINUTE);
+      await wake(5);
+      expect(watchOf(OTHER.id).tracking.posts?.baselineCutoff).toBeTypeOf('number');
+      expect(otherChecks()).toBe(1);
+    });
+
+    it('checks newly enabled Posts immediately after an ordinary Story retry', async () => {
+      await add(OTHER.username);
+      await wake();
+      await run(
+        WatchSet.make({ watch: selector(OTHER.id), kinds: ['stories', 'posts'] }),
+        'WatchSetResult'
+      );
+      dueRetry();
+      await wake(5);
+      await wake();
+      expect(otherChecks()).toBe(2);
+      expect(watchOf(OTHER.id).tracking.posts?.baselineCutoff).toBeTypeOf('number');
+    });
+
+    it('spends a due retry when the round cannot store its result', async () => {
+      await add(OTHER.username);
+      dueRetry(Date.now() - 1);
+      const acceptStore = refuseWrites('local', isStore);
+      await wake(5);
+      acceptStore();
+      await wake(5);
+      expect(otherChecks()).toBe(1);
+    });
+
     it('does not spend the retry of a kind that is off when it comes due', async () => {
       const kinds = (selected: readonly [WatchKind, ...WatchKind[]]) =>
         run(WatchSet.make({ watch: selector(OTHER.id), kinds: selected }), 'WatchSetResult');

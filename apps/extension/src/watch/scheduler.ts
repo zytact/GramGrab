@@ -276,7 +276,6 @@ async function admitFirstCheck(
 const settleFirstCheck = (first: FirstCheck, settle: (schedule: LoginSchedule) => LoginSchedule) =>
   setSchedule(first.viewerId, current => settle(current ?? emptySchedule()));
 
-/** Runs an admitted first check. False when nothing more should run in this wake. */
 async function runFirstCheck(first: FirstCheck): Promise<boolean> {
   const checkId = crypto.randomUUID();
   const run = await runCheck(
@@ -289,9 +288,8 @@ async function runFirstCheck(first: FirstCheck): Promise<boolean> {
   const deferred = run.deferredUntil !== undefined;
   await settleFirstCheck(first, schedule => {
     const now = Date.now();
-    const settled = deferred
-      ? releaseFirstCheck(schedule, first, now)
-      : clearFirstCheck(schedule, first, recordedKinds(run.kinds));
+    const cleared = clearFirstCheck(schedule, first, recordedKinds(run.kinds));
+    const settled = deferred ? releaseFirstCheck(cleared, first, now) : cleared;
     const retries = retriesFor(first.watchId, kindFailures(run.kinds), now);
     return { ...settled, earlyRetries: [...settled.earlyRetries, ...retries] };
   });
@@ -487,7 +485,13 @@ async function runNextJob(viewerId: string): Promise<boolean> {
   if (!run.loginVerified) return false;
   await setSchedule(viewerId, current => {
     const now = Date.now();
-    const settled = settleNeverChecked(current ?? schedule, watch, recordedKinds(run.kinds), now);
+    const settled = settleNeverChecked(
+      current ?? schedule,
+      watch,
+      only,
+      recordedKinds(run.kinds),
+      now
+    );
     return finishJob(settled, job, kindFailures(run.kinds), now);
   });
   return true;

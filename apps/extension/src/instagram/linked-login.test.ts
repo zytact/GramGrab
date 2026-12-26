@@ -15,6 +15,7 @@ import {
   createWatchInstagram,
   homePage,
   isHomePage,
+  storyRequest,
 } from '../test/watch-instagram.ts';
 import type {
   LinkLoginResponse,
@@ -264,30 +265,46 @@ describe('requests as the linked login', () => {
     expect(attempts('instagram-requests.linked')).toBe(linked + requests().length);
   });
 
-  it('runs a Watch of the linked login as that login', async () => {
-    const added = await run(
-      WatchAdd.make({
-        target: TARGET.username,
-        kinds: ['stories'],
-        actions: ['collect'],
-        acceptUnattended: true,
-      }),
-      'WatchAddResult',
-      'linked'
-    );
-    expect((await run(WatchList.make(), 'WatchListResult', 'linked')).viewer.accountId).toBe(
-      LINKED.id
-    );
-    expect((await run(WatchList.make(), 'WatchListResult')).watches).toEqual([]);
-    vi.mocked(globalThis.fetch).mockClear();
+  it.each(['during a round', 'between rounds'])(
+    'checks a linked Watch as that login %s',
+    async when => {
+      if (when === 'between rounds') {
+        harness.local.write('watch-scheduler', {
+          version: 1,
+          logins: {
+            [LINKED.id]: { nextRoundAt: Date.now() + 60 * MINUTE, remaining: [], earlyRetries: [] },
+          },
+        });
+      }
+      const added = await run(
+        WatchAdd.make({
+          target: TARGET.username,
+          kinds: ['stories'],
+          actions: ['collect'],
+          acceptUnattended: true,
+        }),
+        'WatchAddResult',
+        'linked'
+      );
+      expect((await run(WatchList.make(), 'WatchListResult', 'linked')).viewer.accountId).toBe(
+        LINKED.id
+      );
+      expect((await run(WatchList.make(), 'WatchListResult')).watches).toEqual([]);
+      vi.mocked(globalThis.fetch).mockClear();
 
-    harness.fireAlarm('watch-pump');
-    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+      harness.fireAlarm('watch-pump');
+      await vi.advanceTimersByTimeAsync(3 * MINUTE);
 
-    expect(added.watch.accountId).toBe(TARGET.id);
-    expect(requests().length).toBeGreaterThan(1);
-    expect(requests().filter(request => request.login === 'linked').length).toBeGreaterThan(1);
-  });
+      expect(added.watch.accountId).toBe(TARGET.id);
+      expect(requests().length).toBeGreaterThan(1);
+      expect(requests().every(request => request.login === 'linked')).toBe(true);
+      expect(
+        vi
+          .mocked(globalThis.fetch)
+          .mock.calls.some(([, init]) => storyRequest(init)?.reelId === TARGET.id)
+      ).toBe(true);
+    }
+  );
 });
 
 describe('when Instagram ends the linked session', () => {
