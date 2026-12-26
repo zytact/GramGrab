@@ -208,6 +208,15 @@ re-encoded video prints `video,720,720` and `audio`.
   cropped video's width and height are even and match the selected region of
   the turned frame, and a direct video crop still prints `video` and `audio`.
 - Plan results retain the supplied operation ID across retries.
+- To check a failed media lookup, run
+  `node .agents/skills/verify-gramgrab/scripts/throttle.mjs api/v1/media 429`
+  in a second shell with `session.env` sourced. Wait for `attached`, then run
+  `node apps/cli/bin/gramgrab.mjs export "$GG_VIDEO_URL" --item 1 --mode frame --json`
+  with a Post URL. Confirm the throttle logged the request. Expect exit 1
+  and a `CommandFailure` on stdout with `failure.code` set to `IG_RATE_LIMITED`.
+  Stop the throttle, repeat with 401 for `IG_NOT_AUTHENTICATED`, then stop it
+  again. Neither case should open a runner or return an item-level
+  `MEDIA_NOT_FOUND`.
 - `export --json` exits 0 when every outcome is `ItemSucceeded`, and exits 1
   when any item failed, with the failure codes in the terminal JSON.
 
