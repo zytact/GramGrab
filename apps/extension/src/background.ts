@@ -665,8 +665,8 @@ let runnerTabId: number | undefined;
 let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
-let runnerProgress: ((event: Progress) => void) | undefined;
 let runnerSettled: ((outcomes: readonly ItemOutcome[]) => void) | undefined;
+let runnerProgress: ((event: Progress) => void) | undefined;
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
