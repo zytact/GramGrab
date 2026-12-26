@@ -43,8 +43,7 @@ export type MediaListActions = {
   onToggleExportFrame: (index: number) => void;
   onToggleRemoveAudio: (index: number) => void;
   onChangeFrameTimestamp: (index: number, timestampSeconds: number) => void;
-  onRetryFrameMetadata: (index: number) => void;
-  onRetryFrameExport: (index: number) => void;
+  onRetryFrame: (index: number) => void;
   onVideoRef: (index: number, el: HTMLVideoElement | null) => void;
   onVideoMetadata: (index: number, durationSeconds: number) => void;
   onIntrinsicDimensions: (item: MediaItem, width: number, height: number) => void;
@@ -159,8 +158,7 @@ export function MediaListSection({
     onToggleExportFrame,
     onToggleRemoveAudio,
     onChangeFrameTimestamp,
-    onRetryFrameMetadata,
-    onRetryFrameExport,
+    onRetryFrame,
     onVideoRef,
     onVideoMetadata,
     onIntrinsicDimensions,
@@ -202,8 +200,7 @@ export function MediaListSection({
       onChangeFrameTimestamp={timestampSeconds =>
         onChangeFrameTimestamp(item.index, timestampSeconds)
       }
-      onRetryFrameMetadata={() => onRetryFrameMetadata(item.index)}
-      onRetryFrameExport={() => onRetryFrameExport(item.index)}
+      onRetryFrame={() => onRetryFrame(item.index)}
       onVideoRef={el => onVideoRef(item.index, el)}
       onVideoMetadata={durationSeconds => onVideoMetadata(item.index, durationSeconds)}
       onIntrinsicDimensions={(width, height) => onIntrinsicDimensions(item, width, height)}
@@ -270,8 +267,7 @@ interface MediaItemRowProps {
   onToggleExportFrame: () => void;
   onToggleRemoveAudio: () => void;
   onChangeFrameTimestamp: (timestampSeconds: number) => void;
-  onRetryFrameMetadata: () => void;
-  onRetryFrameExport: () => void;
+  onRetryFrame: () => void;
   onVideoRef: (el: HTMLVideoElement | null) => void;
   onVideoMetadata: (durationSeconds: number) => void;
   onIntrinsicDimensions: (width: number, height: number) => void;
@@ -407,8 +403,7 @@ function MediaControls({
   onToggleExportFrame,
   onToggleRemoveAudio,
   onChangeFrameTimestamp,
-  onRetryFrameMetadata,
-  onRetryFrameExport,
+  onRetryFrame,
   disabled,
   failureDescriptionId,
 }: Pick<
@@ -424,8 +419,7 @@ function MediaControls({
   | 'onToggleExportFrame'
   | 'onToggleRemoveAudio'
   | 'onChangeFrameTimestamp'
-  | 'onRetryFrameMetadata'
-  | 'onRetryFrameExport'
+  | 'onRetryFrame'
   | 'disabled'
 > & { failureDescriptionId?: string; cropToolbar?: ReactNode }) {
   const frame = runtime.frame;
@@ -477,7 +471,7 @@ function MediaControls({
                 <button
                   type="button"
                   className="frame-retry"
-                  onClick={frame.durationSeconds ? onRetryFrameExport : onRetryFrameMetadata}
+                  onClick={onRetryFrame}
                   disabled={disabled}
                 >
                   Retry
@@ -556,8 +550,7 @@ function MediaItemRow(props: MediaItemRowProps) {
     onToggleExportFrame,
     onToggleRemoveAudio,
     onChangeFrameTimestamp,
-    onRetryFrameMetadata,
-    onRetryFrameExport,
+    onRetryFrame,
     onVideoRef,
     onVideoMetadata,
     onIntrinsicDimensions,
@@ -677,8 +670,7 @@ function MediaItemRow(props: MediaItemRowProps) {
         onToggleExportFrame={onToggleExportFrame}
         onToggleRemoveAudio={onToggleRemoveAudio}
         onChangeFrameTimestamp={onChangeFrameTimestamp}
-        onRetryFrameMetadata={onRetryFrameMetadata}
-        onRetryFrameExport={onRetryFrameExport}
+        onRetryFrame={onRetryFrame}
         disabled={disabled}
         failureDescriptionId={
           attemptEntry?.outcome.status === 'failed' ? `download-result-${item.index}` : undefined

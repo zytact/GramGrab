@@ -935,8 +935,10 @@ export default function Popup() {
     onToggleExportFrame: toggleExportFrame,
     onToggleRemoveAudio: toggleRemoveAudio,
     onChangeFrameTimestamp: changeFrameTimestamp,
-    onRetryFrameMetadata: loadFrameMetadata,
-    onRetryFrameExport: (index: number) => void handleExportFrame(index),
+    onRetryFrame: (index: number) =>
+      void (itemRuntimes[index]?.frame.durationSeconds
+        ? handleExportFrame(index)
+        : loadFrameMetadata(index)),
     onVideoRef: handleVideoRef,
     onVideoMetadata: setFrameDuration,
     onIntrinsicDimensions: handleIntrinsicDimensions,

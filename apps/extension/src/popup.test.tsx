@@ -509,6 +509,53 @@ describe('Popup', () => {
     capture.mockRestore();
   });
 
+  it('reloads the WhatsApp video on Retry when it fails after its metadata loaded', async () => {
+    mockBrowser.tabs.query.mockResolvedValue([
+      { id: 1, url: 'https://web.whatsapp.com/status', active: true, currentWindow: true },
+    ]);
+    mockBrowser.storage.get.mockResolvedValue({ 'whatsapp-view-receipt-acknowledged': true });
+    const capture = vi.spyOn(whatsappCapture, 'captureWhatsAppVisibleStatus').mockResolvedValue({
+      descriptor: {
+        captureId: '123e4567-e89b-42d3-a456-426614174000',
+        kind: 'video',
+        mimeType: 'video/mp4',
+        byteLength: 1,
+        width: 640,
+        height: 480,
+        durationMs: 12_000,
+        capturedAt: 1,
+      },
+      snapshot: { objectUrl: () => 'blob:visible-status' },
+      filename: 'whatsapp-visible-status-20260101T000000Z.mp4',
+      download: vi.fn(),
+      release: vi.fn(),
+    } as never);
+    const heroVideo = () => {
+      const video = document.querySelector('.whatsapp-result-hero video');
+      if (!(video instanceof HTMLVideoElement)) throw new Error('Expected the hero video.');
+      return video;
+    };
+    const user = userEvent.setup();
+    await act(async () => render(<Popup />));
+
+    await user.click(await screen.findByRole('button', { name: 'Capture Visible Status' }));
+    fakeVideoMedia(heroVideo(), 12);
+    fireEvent.loadedMetadata(heroVideo());
+    await user.click(screen.getByLabelText('Frame'));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '7' } });
+    fireEvent.error(heroVideo());
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    fakeVideoMedia(heroVideo(), 12);
+    fireEvent.loadedMetadata(heroVideo());
+    const slider = screen.getByRole<HTMLInputElement>('slider');
+    expect(slider.disabled).toBe(false);
+    expect(slider.value).toBe('7');
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    capture.mockRestore();
+  });
+
   it('renders a captured photo Status as a plain hero image', async () => {
     mockBrowser.tabs.query.mockResolvedValue([
       { id: 1, url: 'https://web.whatsapp.com/status', active: true, currentWindow: true },

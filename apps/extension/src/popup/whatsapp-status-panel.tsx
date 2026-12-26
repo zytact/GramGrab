@@ -65,8 +65,7 @@ export function WhatsAppStatusPanel({
     onToggleRemoveAudio: capture.toggleRemoveAudio,
     onChangeFrameTimestamp: (_index, timestampSeconds) =>
       capture.changeFrameTimestamp(timestampSeconds),
-    onRetryFrameMetadata: capture.retryFrameMetadata,
-    onRetryFrameExport: () => {},
+    onRetryFrame: capture.retryFrameMetadata,
     onVideoRef,
     onVideoMetadata: (_index, durationSeconds) => capture.setFrameDuration(durationSeconds),
     onIntrinsicDimensions: () => {},
