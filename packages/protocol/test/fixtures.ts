@@ -1,6 +1,5 @@
 export const requestId = '3d813cbb-47fb-4ffd-9e5f-91b0e4c37f91';
-export const retryRequestId = 'fdb65514-3f27-44c4-b34f-8a6a77f4ec02';
-export const operationId = 'ad7a60ff-5e9f-470f-b036-f116e32fda41';
+const operationId = 'ad7a60ff-5e9f-470f-b036-f116e32fda41';
 
 const mediaIdentity = { itemIndex: 0, mediaId: 'stable-media-id' };
 const itemFailure = { code: 'MEDIA_NETWORK_FAILED', scope: 'item' };
