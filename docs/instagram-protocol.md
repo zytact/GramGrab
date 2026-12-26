@@ -2,10 +2,19 @@
 
 Post and Shortcode Reel acquisition first decodes the shortcode to a numeric media ID and reads
 `/api/v1/media/{id}/info/`. The configured `mediaByShortcode` GraphQL candidates run only if that
-request has a transport or non-terminal HTTP failure. Authentication, rate limits, and a changed
+request has a non-terminal HTTP failure. Network failures, authentication, rate limits, and a changed
 successful REST response surface directly. Refresh these GraphQL candidates when the fallback is
 needed and a relevant GraphQL request can be observed; a changed REST response instead needs a
 schema and sanitized fixture update.
+
+A Post or Shortcode Reel lookup repeats a request only when it got no answer at all:
+
+| Failure                                           | What the lookup does                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| No answer from the network                        | Repeats that request once after 200 ms, then reports it and skips the rest    |
+| 429                                               | Reports it at once                                                            |
+| 5xx                                               | Moves to the next request, and never repeats this one                         |
+| Another refusal, HTML, or an answer without media | Moves to the next GraphQL candidate, which may use an ID Instagram still runs |
 
 GramGrab keeps public Instagram request metadata in
 [`apps/extension/src/instagram-protocol/config.json`](../apps/extension/src/instagram-protocol/config.json). The extension and the
