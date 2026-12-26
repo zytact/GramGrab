@@ -121,7 +121,11 @@ instagram.com home page, keeps it in the background worker's memory only, and se
 Instagram with those queries, one token per login. The same read names the signed-in viewer. The
 worker keeps each login's last viewer read, with the `sessionid` value it was read under, in memory
 only until its next viewer read or until the worker stops. Work the person starts reuses that read
-for up to 5 minutes while the login still sends the same `sessionid`. The `declarativeNetRequestWithHostAccess`
+for up to 5 minutes while the login still sends the same `sessionid`. Find account on the Watches
+page keeps the account it confirmed, its ID and username, the same way: one per login, in memory
+only until that login's next Find account or until the worker stops. Adding a Watch of that
+username reuses it for up to 5 minutes while the login still sends the same `sessionid`. The
+`declarativeNetRequestWithHostAccess`
 permission sets two headers on GramGrab's own requests to instagram.com, never on a tab's:
 `Origin: https://www.instagram.com` on its POST requests, and the linked login's `Cookie` on
 requests made for that login.

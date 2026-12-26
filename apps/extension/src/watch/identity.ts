@@ -105,13 +105,25 @@ export async function cachedViewer(login: InstagramLogin): Promise<Account | und
 export const verifiedViewerId = async (login: InstagramLogin) =>
   (await cachedViewer(login))?.accountId;
 
-/** How long one viewer read answers person-initiated work while the session cookie is unchanged. */
-const VIEWER_REUSE_MS = 5 * 60_000;
+/** How long one read answers person-initiated work while the session cookie is unchanged. */
+const REUSE_MS = 5 * 60_000;
+
+type RecentReads<T> = Partial<
+  Record<InstagramLogin, { readonly value: T; readonly session: string; readonly at: number }>
+>;
 
 /** Each login's last viewer read and the session it was read with, kept in worker memory only. */
-const recentViewers: Partial<
-  Record<InstagramLogin, { readonly viewer: Viewer; readonly session: string; readonly at: number }>
-> = {};
+const recentViewers: RecentReads<Viewer> = {};
+const previewedAccounts: RecentReads<Account> = {};
+
+const reusable = <T>(reads: RecentReads<T>) =>
+  Effect.gen(function* () {
+    const { login } = yield* InstagramRequests;
+    const recent = reads[login];
+    if (!recent || Date.now() - recent.at >= REUSE_MS) return undefined;
+    const session = yield* Effect.promise(() => sessionCookie(login));
+    return session === recent.session ? recent.value : undefined;
+  });
 
 /**
  * Identifies the viewer of the requests' login from Instagram's home page, never from a cookie, and
@@ -137,7 +149,7 @@ export const fetchViewer = Effect.gen(function* () {
   }).pipe(
     Effect.tap(viewer =>
       Effect.promise(() => {
-        if (session) recentViewers[requests.login] = { viewer, session, at: Date.now() };
+        if (session) recentViewers[requests.login] = { value: viewer, session, at: Date.now() };
         noteViewerPicture(viewer);
         const cached = CachedViewer.make({
           accountId: viewer.accountId,
@@ -164,16 +176,23 @@ export const fetchViewer = Effect.gen(function* () {
  * its next check.
  */
 export const recentViewer = Effect.gen(function* () {
-  const { login } = yield* InstagramRequests;
-  const recent = recentViewers[login];
-  if (
-    recent &&
-    Date.now() - recent.at < VIEWER_REUSE_MS &&
-    (yield* Effect.promise(() => sessionCookie(login))) === recent.session
-  )
-    return recent.viewer;
-  return yield* fetchViewer;
+  return (yield* reusable(recentViewers)) ?? (yield* fetchViewer);
 });
+
+export const rememberPreviewed = <E, R>(lookup: Effect.Effect<Account, E, R>) =>
+  Effect.gen(function* () {
+    const { login } = yield* InstagramRequests;
+    delete previewedAccounts[login];
+    const session = yield* Effect.promise(() => sessionCookie(login));
+    const account = yield* lookup;
+    if (session) previewedAccounts[login] = { value: account, session, at: Date.now() };
+    return account;
+  });
+
+export const previewedAccount = (username: string) =>
+  Effect.map(reusable(previewedAccounts), account =>
+    account?.username === username ? account : undefined
+  );
 
 /** Whether every identity field the profile carries is `targetId`, and it carries at least one. */
 const isAccount = ({ id, pk }: ProfileUser, targetId: string) => {
