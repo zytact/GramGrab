@@ -460,7 +460,7 @@ describe('Watch auto-download and recovery', () => {
 
   it('collects before downloads and still reads the page before each one', async () => {
     const { watch } = await seedPending(2, ['collect', 'download']);
-    const steps: string[] = [];
+    const steps: (string | undefined)[] = [];
     harness.setFetch((url, init) => {
       if (isHomePage(url))
         steps.push(collects().every(collect => collect && 'at' in collect) ? 'page' : 'early page');
@@ -468,11 +468,18 @@ describe('Watch auto-download and recovery', () => {
     });
     const original = harness.browser.downloads.download.getMockImplementation()!;
     harness.browser.downloads.download.mockImplementation(async options => {
-      steps.push('download');
+      steps.push(options.filename);
       return original(options);
     });
     await act(watch);
-    expect(steps).toEqual(['page', 'page', 'download', 'page', 'page', 'download']);
+    expect(steps).toEqual([
+      'page',
+      'page',
+      'C600_GraphVideo_1.mp4',
+      'page',
+      'page',
+      'C601_GraphVideo_1.mp4',
+    ]);
   });
 
   it.each([
@@ -491,6 +498,27 @@ describe('Watch auto-download and recovery', () => {
     await act(watch);
     expect(reads).toBe(2);
     expect(harness.local.read('watch-store')).toEqual(changed);
+  });
+
+  it('collects and keeps an entry another write adds after its actions start', async () => {
+    const { watch, discoveries } = await seedPending(2);
+    const added = { ...discoveries[0]!, id: crypto.randomUUID() };
+    const get = harness.local.get.getMockImplementation()!;
+    let reads = 0;
+    harness.local.get.mockImplementation(async keys => {
+      if (keys === 'watch-store' && ++reads === 2)
+        harness.local.write('watch-store', {
+          version: 2,
+          watches: [{ ...watch, discoveries: [...discoveries, added] }],
+        });
+      return get(keys);
+    });
+    await act(watch);
+    const collected = [...discoveries, added].map(({ id }) => ({
+      id,
+      collect: { at: expect.any(Number) },
+    }));
+    expect(store().watches[0]!.discoveries).toMatchObject(collected);
   });
 
   it('records the failure on every entry when the collect write is refused', async () => {
