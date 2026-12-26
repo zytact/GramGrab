@@ -76,7 +76,9 @@ describe('a Post lookup Instagram does not answer', () => {
   it('succeeds when only the first request is dropped', async () => {
     const requested = answerInOrder(dropped, () => json(restVideo));
 
+    const started = Date.now();
     expect(await outcome()).toMatchObject({ right: ['video'] });
+    expect(Date.now() - started).toBe(200);
     expect(requested).toHaveLength(2);
   });
 

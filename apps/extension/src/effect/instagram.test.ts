@@ -324,6 +324,15 @@ describe('graphqlPost', () => {
       expect(init?.headers).toEqual(expect.objectContaining({ 'X-FB-LSD': 'token123' }));
   });
 
+  it('stops before the POST if the home page rate limits the lookup', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
+
+    const result = await run(graphqlPost(TEST_URL, '12345', vars, {}).pipe(Effect.either));
+
+    expect(result).toMatchObject({ left: { _tag: 'RateLimited' } });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('posts without LSD fields when the home page read fails', async () => {
     const mockData = { data: {} };
     const fetchMock = vi

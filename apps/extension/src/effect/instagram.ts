@@ -29,7 +29,6 @@ type GraphqlError =
   | ResponseShapeUnknown
   | WatchRequestDeferred;
 
-/** Repeats a request that got no answer once. Any answer, even a refusal, is final here. */
 export const repeatWhenDropped = <A, E extends { readonly _tag: string }, R>(
   request: Effect.Effect<A, E, R>
 ) =>
@@ -75,10 +74,9 @@ const parseInstagramLsdToken = (html: string): string | undefined =>
   html.match(/"lsd":"([^"]+)"/)?.[1] ??
   html.match(/name="lsd"\s+value="([^"]+)"/)?.[1];
 
-/** The home page's LSD token, or none when the page names none or cannot be read. */
 const readLsdToken = readHomePage(page => parseInstagramLsdToken(page) !== undefined).pipe(
   Effect.map(({ page }) => parseInstagramLsdToken(page)),
-  Effect.catchAll(() => Effect.succeed(undefined))
+  Effect.catchTag('GraphQLRequestFailed', 'NetworkError', () => Effect.succeed(undefined))
 );
 
 type GraphqlResult = Effect.Effect<Record<string, unknown>, GraphqlError, InstagramRequests>;

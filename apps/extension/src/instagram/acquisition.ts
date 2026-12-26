@@ -167,11 +167,11 @@ type ShortcodeFetchAttempt =
   | { readonly _tag: 'Missing'; readonly raw: Record<string, unknown> }
   | {
       readonly _tag: 'Failed';
-      readonly error: GraphQLRequestFailed | NetworkError | ResponseShapeUnknown;
+      readonly error: GraphQLRequestFailed | ResponseShapeUnknown;
     };
 
 interface ShortcodeAttemptState {
-  lastError?: GraphQLRequestFailed | NetworkError | ResponseShapeUnknown;
+  lastError?: GraphQLRequestFailed | ResponseShapeUnknown;
   lastRawWithoutNode?: Record<string, unknown>;
 }
 

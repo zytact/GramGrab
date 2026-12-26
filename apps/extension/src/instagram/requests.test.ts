@@ -45,7 +45,7 @@ describe('Instagram request accounting', () => {
     return operation;
   };
 
-  it('counts every automatic retry of a requested operation', async () => {
+  it('counts each fallback when every endpoint fails', async () => {
     vi.useFakeTimers();
     harness.setFetch(() => new Response('unavailable', { status: 503 }));
     await harness.loadWorker();
@@ -82,7 +82,7 @@ describe('Instagram request accounting', () => {
       url: 'https://scontent.cdninstagram.fbcdn.net/v/t51/a.jpg',
     });
 
-    expect(instagramAttempts).toBeGreaterThan(0);
+    expect(instagramAttempts).toBe(2);
     expect((await ledger()).attempts).toHaveLength(instagramAttempts);
   });
 
@@ -268,14 +268,21 @@ describe('Watch request admission', () => {
     const { WatchRequests } = await import('./requests.ts');
     const { graphqlFetch } = await import('../effect/instagram.ts');
 
-    const result = Effect.runPromise(
-      graphqlFetch('https://www.instagram.com/graphql/query/', 'doc_id', '1', {}, {}).pipe(
-        Effect.either,
-        Effect.provide(WatchRequests('main'))
-      )
-    );
+    const request = () =>
+      Effect.runPromise(
+        graphqlFetch('https://www.instagram.com/graphql/query/', 'doc_id', '1', {}, {}).pipe(
+          Effect.either,
+          Effect.provide(WatchRequests('main'))
+        )
+      );
+    const result = request();
     await vi.advanceTimersByTimeAsync(5_000);
     const outcome = await result;
+    const started = Date.now();
+    const deferred = request();
+    await vi.runAllTimersAsync();
+    expect(await deferred).toMatchObject({ left: { _tag: 'WatchRequestDeferred' } });
+    expect(Date.now()).toBe(started);
 
     expect(instagramCalls()).toHaveLength(1);
     expect(Either.isLeft(outcome) && outcome.left._tag).toBe('RateLimited');

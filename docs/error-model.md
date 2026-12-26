@@ -29,7 +29,7 @@ causes are never ordinary UI copy or serialized report data.
 | `IG_LINKED_LOGIN_MISSING`              | batch | never                                   | none                                                    | none                     | linked login             |
 | `IG_LINKED_LOGIN_ENDED`                | batch | after user action                       | none                                                    | none                     | linked login             |
 | `SOURCE_NETWORK_FAILED`                | batch | once automatically, then manual refetch | `refetch-source`                                        | cause                    | network                  |
-| `SOURCE_SERVER_FAILED`                 | batch | once automatically, then manual refetch | `refetch-source`                                        | cause                    | upstream server          |
+| `SOURCE_SERVER_FAILED`                 | batch | manual refetch                          | `refetch-source`                                        | cause                    | upstream server          |
 | `SOURCE_UNEXPECTED_FAILURE`            | batch | once automatically                      | `refetch-source`, `copy-diagnostics`                    | cause, copy offered      | extension boundary       |
 | `MEDIA_URL_EXPIRED`                    | item  | after refetch                           | `refetch-source`                                        | cause                    | upstream signed URL      |
 | `MEDIA_NOT_FOUND`                      | item  | after refetch                           | `refetch-source`, `open-in-instagram`                   | cause                    | upstream media           |

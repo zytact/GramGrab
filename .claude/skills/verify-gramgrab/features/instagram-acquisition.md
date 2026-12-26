@@ -180,9 +180,9 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
   once and then reported as `SOURCE_NETWORK_FAILED`, with no fallback. REST's 400
   `Invalid media_id <id>` is terminal: it ends as `SOURCE_MEDIA_NOT_FOUND`
   after that one request. Each `/api/graphql` form POST
-  among them reads the home page once for its LSD token, before any repeat, and
-  that read also refreshes the `fb_dtsg` token. A refused LSD read sends the
-  POST without one. To prove it, run one plain inspect first, since a Watch's
+  among them reads the home page once for its LSD token. That read also refreshes
+  the `fb_dtsg` token. A 429 stops the lookup. Other home page failures allow
+  the POST without LSD. To count the reads, run one plain inspect first, since a Watch's
   viewer check at startup also reads the home page. Then force every GraphQL
   candidate to fail and count the worker's home page reads:
 
