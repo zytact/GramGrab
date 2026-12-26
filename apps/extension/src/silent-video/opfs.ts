@@ -3,6 +3,8 @@ import { isOperationFailure, instagramFailure } from '../errors/contracts.ts';
 
 const DIRECTORY = 'gramgrab-silent-v1';
 const WORKER_STALE_MS = 24 * 60 * 60 * 1000;
+const FILES_LOCK = 'gramgrab-silent-files';
+const CLEANUP_WAIT_MS = 2_000;
 
 interface OwnershipLedger {
   operationId: string;
@@ -24,8 +26,13 @@ async function directory(): Promise<FileSystemDirectoryHandle> {
   }
 }
 
-export async function assertStorageAvailable(): Promise<void> {
+export async function claimTemporaryFiles(): Promise<() => void> {
   await directory();
+  return new Promise((resolve, reject) => {
+    navigator.locks
+      .request(FILES_LOCK, { mode: 'shared' }, () => new Promise<void>(release => resolve(release)))
+      .catch(reject);
+  });
 }
 
 export function outputName(requestId: string): string {
@@ -51,9 +58,12 @@ async function writeLedger(ledger: OwnershipLedger): Promise<void> {
   await writable.close();
 }
 
-async function readLedger(requestId: string): Promise<OwnershipLedger | undefined> {
+async function readLedger(
+  parent: FileSystemDirectoryHandle,
+  requestId: string
+): Promise<OwnershipLedger | undefined> {
   try {
-    const file = await (await directory()).getFileHandle(ledgerName(requestId));
+    const file = await parent.getFileHandle(ledgerName(requestId));
     return JSON.parse(await (await file.getFile()).text()) as OwnershipLedger;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotFoundError') return undefined;
@@ -117,7 +127,7 @@ export async function readInput(operationId: string): Promise<File> {
 export async function createOutput(operationId: string) {
   const parent = await directory();
   const name = outputName(operationId);
-  const existing = await readLedger(operationId);
+  const existing = await readLedger(parent, operationId);
   await writeLedger({
     operationId,
     ...(existing?.inputName ? { inputName: existing.inputName } : {}),
@@ -134,7 +144,7 @@ export async function transferOutputToDownload(
   operationId: string,
   downloadId: number
 ): Promise<void> {
-  const existing = await readLedger(operationId);
+  const existing = await readLedger(await directory(), operationId);
   await writeLedger({
     operationId,
     ...(existing?.inputName ? { inputName: existing.inputName } : {}),
@@ -150,7 +160,7 @@ export async function transferInputToDownload(
   operationId: string,
   downloadId: number
 ): Promise<void> {
-  const existing = await readLedger(operationId);
+  const existing = await readLedger(await directory(), operationId);
   await writeLedger({
     operationId,
     inputName: existing?.inputName ?? inputName(operationId),
@@ -177,12 +187,12 @@ async function removeEntry(parent: FileSystemDirectoryHandle, name: string): Pro
 
 export async function removeOutput(name: string): Promise<void> {
   const operationId = name.replace(/\.mp4$/, '');
-  const ledger = await readLedger(operationId);
+  const parent = await directory();
+  const ledger = await readLedger(parent, operationId);
   const artifacts = [ledger?.inputName, ledger?.outputName, name].filter(
     (artifact, index, all): artifact is string =>
       Boolean(artifact) && all.indexOf(artifact) === index
   );
-  const parent = await directory();
   let locked = false;
   for (const artifact of artifacts) {
     if (!(await removeEntry(parent, artifact))) locked = true;
@@ -193,8 +203,8 @@ export async function removeOutput(name: string): Promise<void> {
 
 export async function removeGeneratedOutput(name: string): Promise<void> {
   const operationId = name.replace(/\.mp4$/, '');
-  const ledger = await readLedger(operationId);
   const parent = await directory();
+  const ledger = await readLedger(parent, operationId);
   if (!(await removeEntry(parent, ledger?.outputName ?? name))) return;
   if (ledger?.inputName) {
     await writeLedger({
@@ -250,7 +260,7 @@ async function readFileSet(
   operationId: string,
   names: readonly string[]
 ): Promise<FileSet> {
-  const ledger = await readLedger(operationId).catch(() => undefined);
+  const ledger = await readLedger(parent, operationId).catch(() => undefined);
   const usedAt =
     ledger?.updatedAt ??
     Math.max(...(await Promise.all(names.map(name => lastModified(parent, name)))));
@@ -260,43 +270,47 @@ async function readFileSet(
 function isUnused(
   { operationId, ledger, usedAt }: FileSet,
   downloads: ActiveDownloads,
-  abandoned: ReadonlySet<string>
+  finishedOperationIds: readonly string[]
 ): boolean {
   if (ledger?.owner === 'download' && ledger.downloadId !== undefined)
     return !downloads.ids.has(ledger.downloadId);
   if (downloads.readsExtensionFile) return false;
-  return abandoned.has(operationId) || Date.now() - usedAt > WORKER_STALE_MS;
+  return finishedOperationIds.includes(operationId) || Date.now() - usedAt > WORKER_STALE_MS;
 }
 
 async function removeFileSet(
   parent: FileSystemDirectoryHandle,
   { operationId, names }: FileSet
-): Promise<boolean> {
+): Promise<void> {
   const ledger = ledgerName(operationId);
   const removed = await Promise.all(
     names.filter(name => name !== ledger).map(name => removeEntry(parent, name))
   );
-  return removed.every(Boolean) && removeEntry(parent, ledger);
+  if (removed.every(Boolean)) await removeEntry(parent, ledger);
 }
 
 export async function removeUnusedFiles(
-  abandoned: Set<string>,
+  finishedOperationIds: readonly string[],
   readActiveDownloads: () => Promise<ActiveDownloads>
 ): Promise<void> {
   const parent = await existingDirectory();
   if (!parent) return;
-  const fileSets = await Promise.all(
-    Array.from(await namesByOperation(parent), ([operationId, names]) =>
-      readFileSet(parent, operationId, names)
-    )
-  );
-  if (fileSets.length === 0) return;
-  const downloads = await readActiveDownloads();
-  await Promise.allSettled(
-    fileSets
-      .filter(fileSet => isUnused(fileSet, downloads, abandoned))
-      .map(async fileSet => {
-        if (await removeFileSet(parent, fileSet)) abandoned.delete(fileSet.operationId);
-      })
+  await navigator.locks.request(
+    FILES_LOCK,
+    { signal: AbortSignal.timeout(CLEANUP_WAIT_MS) },
+    async () => {
+      const fileSets = await Promise.all(
+        Array.from(await namesByOperation(parent), ([operationId, names]) =>
+          readFileSet(parent, operationId, names)
+        )
+      );
+      if (fileSets.length === 0) return;
+      const downloads = await readActiveDownloads();
+      await Promise.allSettled(
+        fileSets
+          .filter(fileSet => isUnused(fileSet, downloads, finishedOperationIds))
+          .map(fileSet => removeFileSet(parent, fileSet))
+      );
+    }
   );
 }

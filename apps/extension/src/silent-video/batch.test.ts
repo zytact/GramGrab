@@ -8,6 +8,7 @@ import {
 import { OperationFailure } from '../errors/contracts.ts';
 import type { AttemptOperation } from '../download/attempt.ts';
 import { runSilentVideoBatch } from './batch.ts';
+import { removeUnusedFiles } from './opfs.ts';
 import {
   SilentInspected,
   SilentPreflight,
@@ -16,7 +17,7 @@ import {
   SilentWorkerError,
 } from './contracts.ts';
 
-import { createMemoryDirectory, workerAdapter } from '../test/silent-browser.ts';
+import { createMemoryDirectory, createMemoryLocks, workerAdapter } from '../test/silent-browser.ts';
 
 type DownloadListener = (delta: { id: number; state?: { current?: string } }) => void;
 
@@ -79,6 +80,7 @@ describe('silent video batch', () => {
     vi.stubGlobal('Worker', workerAdapter.Worker);
     vi.stubGlobal('navigator', {
       storage: { getDirectory: () => Promise.resolve(directory) },
+      locks: createMemoryLocks(),
     });
     vi.stubGlobal('browser', {
       runtime: {
@@ -183,6 +185,43 @@ describe('silent video batch', () => {
     expect(results.outcomes.map(result => result.status)).toEqual(['started', 'started']);
     expect(worker.terminated).toBe(true);
     expect(worker.requests.some(request => request._tag === 'release')).toBe(false);
+  });
+
+  it('keeps cleanup out until the batch ends', async () => {
+    const target = operation(20);
+    const batch = runSilentVideoBatch(
+      [target],
+      () => Promise.resolve(new Set<string>()),
+      () => {},
+      'https://www.instagram.com/p/example/',
+      () => {},
+      new Set()
+    );
+    await drainMicrotasks();
+    const input = `${target.operationId}.source.mp4`;
+    directory.files.set(input, ['input']);
+    const cleanup = removeUnusedFiles([target.operationId], () =>
+      Promise.resolve({ ids: new Set(), readsExtensionFile: false })
+    );
+    await drainMicrotasks();
+    expect(directory.files.has(input)).toBe(true);
+
+    const worker = workerAdapter.instance;
+    if (!worker) throw new Error('Expected the batch worker to be created.');
+    worker.respond(
+      SilentWorkerError.make({
+        operationId: target.operationId,
+        requestId: target.requestId,
+        failure: OperationFailure.make({
+          code: 'SILENT_INPUT_INSPECTION_FAILED',
+          phase: 'silent-inspection',
+          scope: 'item',
+        }),
+      })
+    );
+    await batch;
+    await cleanup;
+    expect(directory.files.has(input)).toBe(false);
   });
 
   it('fails the whole batch when temporary storage is unavailable', async () => {

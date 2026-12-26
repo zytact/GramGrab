@@ -121,7 +121,7 @@ import {
 import { notifiedWatch } from './watch/notify.ts';
 import { recordFetched } from './watch/fetched.ts';
 import { acceptedHistoryEntry } from './history/receipt.ts';
-import { abandonTemporaryFiles, cleanTemporaryFiles } from './silent-video/cleanup.ts';
+import { cleanTemporaryFiles } from './silent-video/cleanup.ts';
 import { buildDiagnostics } from './errors/diagnostics.ts';
 import {
   historyFailure,
@@ -529,7 +529,6 @@ async function recordDocumentExport(
 ): Promise<MessageResponse<'DOWNLOAD_FRAME_EXPORT'>> {
   const origin: HistoryOrigin | null =
     msg.originKind === 'instants' ? { kind: 'instants' } : sourceOrigin(msg.sourceUrl);
-  void cleanTemporaryFiles();
   if (!origin) return { warning: 'HISTORY_SAVE_FAILED' };
   try {
     await appendHistory(acceptedHistoryEntry({ ...msg.item, exportMode }, origin));
@@ -667,6 +666,8 @@ let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
+let runnerClosed: Promise<void> = Promise.resolve();
+let runnerOperationIds: readonly string[] = [];
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -693,7 +694,8 @@ function closeRunner(windowId: number | undefined, tabId: number | undefined): P
 }
 
 function discardRunner(): void {
-  void closeRunner(runnerWindowId, runnerTabId).then(cleanTemporaryFiles);
+  const closing = closeRunner(runnerWindowId, runnerTabId);
+  runnerClosed = runnerClosed.then(() => closing);
   runnerTabId = undefined;
   runnerWindowId = undefined;
   runnerReady = undefined;
@@ -730,6 +732,19 @@ async function getRunner(): Promise<number> {
 
 type ProtocolExportCommand = ProtocolExport | ProtocolInstantsExport;
 
+async function removeRunnerFiles(): Promise<void> {
+  await runnerClosed;
+  await cleanTemporaryFiles(runnerOperationIds);
+  runnerOperationIds = [];
+}
+
+function recordRunnerOperations({ operations }: ProtocolExportCommand): void {
+  runnerOperationIds = [
+    ...runnerOperationIds,
+    ...operations.map(operation => operation.operationId),
+  ];
+}
+
 /**
  * Gives `use` the runner document to itself for one whole operation, however many exports it sends,
  * then closes the runner. Aborting `signal` closes the runner at once.
@@ -752,8 +767,8 @@ async function withRunner<T>(signal: AbortSignal, use: () => Promise<T>): Promis
     return await use();
   } finally {
     signal.removeEventListener('abort', discardRunner);
-    release();
     discardRunner();
+    void removeRunnerFiles().finally(release);
   }
 }
 
@@ -764,13 +779,10 @@ async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
 ): Promise<ProtocolExportResult> {
   return withRunner(new AbortController().signal, async () => {
-    try {
-      return decodeProtocolExportResult(
-        await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
-      );
-    } finally {
-      abandonTemporaryFiles(request.command.operations.map(operation => operation.operationId));
-    }
+    recordRunnerOperations(request.command);
+    return decodeProtocolExportResult(
+      await sendTabMessage(await getRunner(), { type: 'RUN_EXPORT', ...request })
+    );
   });
 }
 
@@ -799,6 +811,7 @@ async function exportInRunner(
       )
     );
   runnerProgress = emit;
+  recordRunnerOperations(command);
   try {
     return await send().catch(() => {
       if (signal.aborted) throw cancellationError();
@@ -807,7 +820,6 @@ async function exportInRunner(
     });
   } finally {
     runnerProgress = undefined;
-    abandonTemporaryFiles(command.operations.map(operation => operation.operationId));
   }
 }
 
@@ -1190,9 +1202,6 @@ browser.alarms.onAlarm.addListener(alarm => {
   void cleanTemporaryFiles();
 });
 browser.runtime.onStartup.addListener(() => void holdForStartup().then(ensureAlarm));
-browser.downloads.onChanged.addListener(delta => {
-  if (delta.state?.current && delta.state.current !== 'in_progress') void cleanTemporaryFiles();
-});
 browser.runtime.onInstalled.addListener(details => {
   void ensureAlarm();
   if (details.reason === 'update') void retryAfterUpdate();

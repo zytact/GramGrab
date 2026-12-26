@@ -7,7 +7,8 @@ import {
   SilentExport,
 } from '@gramgrab/protocol';
 import { createExtensionHarness, type ExtensionHarness } from '../test/extension-harness.ts';
-import { createMemoryDirectory } from '../test/silent-browser.ts';
+import { createMemoryDirectory, createMemoryLocks } from '../test/silent-browser.ts';
+import { claimTemporaryFiles } from './opfs.ts';
 import { ALARM_NAME } from '../watch/scheduler.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -19,6 +20,7 @@ beforeEach(async () => {
   directory = createMemoryDirectory();
   vi.stubGlobal('navigator', {
     storage: { getDirectory: () => Promise.resolve(directory) },
+    locks: createMemoryLocks(),
   });
   harness = createExtensionHarness();
   await harness.loadWorker();
@@ -46,7 +48,40 @@ async function startDownload(operationId: string) {
   return { downloadId, names: writeFiles(operationId, { owner: 'download', downloadId }) };
 }
 
+function settleDownload(downloadId: number, state: 'complete' | 'interrupted') {
+  harness.downloads.find(download => download.id === downloadId)!.state = state;
+}
+
 const remaining = () => [...directory.files.keys()];
+
+const settle = () => new Promise(resolve => setTimeout(resolve));
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>(complete => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
+const silentExport = (operationId: OperationId) =>
+  Export.make({
+    sourceUrl: 'https://www.instagram.com/p/example/',
+    operations: [
+      ExportOperation.make({
+        operationId,
+        itemNumber: HumanItemNumber.make(1),
+        mode: SilentExport.make({ reencode: 'allow' }),
+      }),
+    ],
+  });
+
+async function exportSilent(operationId: OperationId, runners: number) {
+  void harness.command(silentExport(operationId));
+  await vi.waitFor(() => expect(harness.browser.windows.create).toHaveBeenCalledTimes(runners));
+  await harness.send({ type: 'RUNNER_READY' }, { tab: { id: 1 } });
+  await vi.waitFor(() => expect(harness.browser.tabs.sendMessage).toHaveBeenCalledTimes(runners));
+}
 
 async function wake() {
   harness.browser.downloads.search.mockClear();
@@ -54,7 +89,7 @@ async function wake() {
   await vi.waitFor(() =>
     expect(harness.browser.downloads.search).toHaveBeenCalledWith({ state: 'in_progress' })
   );
-  await new Promise(resolve => setTimeout(resolve));
+  await settle();
 }
 
 describe('temporary file cleanup', () => {
@@ -64,9 +99,7 @@ describe('temporary file cleanup', () => {
       const settled = await startDownload('settled');
       const reading = await startDownload('reading');
 
-      harness.settleDownload(settled.downloadId, state);
-
-      await vi.waitFor(() => expect(remaining()).toEqual(reading.names));
+      settleDownload(settled.downloadId, state);
       await wake();
       expect(remaining()).toEqual(reading.names);
     }
@@ -89,8 +122,9 @@ describe('temporary file cleanup', () => {
   it('retries a locked file set on the next wake', async () => {
     const { downloadId, names } = await startDownload('locked');
     directory.locked.add(names[1]!);
-    harness.settleDownload(downloadId, 'complete');
-    await vi.waitFor(() => expect(remaining()).toEqual([names[1], names[2]]));
+    settleDownload(downloadId, 'complete');
+    await wake();
+    expect(remaining()).toEqual([names[1], names[2]]);
 
     directory.locked.clear();
     await wake();
@@ -110,8 +144,9 @@ describe('temporary file cleanup', () => {
     await wake();
     expect(remaining()).toEqual([...stale, ...names]);
 
-    harness.settleDownload(downloadId, 'complete');
-    await vi.waitFor(() => expect(remaining()).toEqual([]));
+    settleDownload(downloadId, 'complete');
+    await wake();
+    expect(remaining()).toEqual([]);
   });
 
   it('keeps a file set whose ledger is still being written', async () => {
@@ -121,31 +156,72 @@ describe('temporary file cleanup', () => {
     expect(remaining()).toEqual(['writing.source.mp4', 'writing.json']);
   });
 
+  it('waits for a batch to finish before judging its files', async () => {
+    const { downloadId, names } = await startDownload('retried');
+    settleDownload(downloadId, 'interrupted');
+    const release = await claimTemporaryFiles();
+    harness.fireAlarm(ALARM_NAME);
+    await settle();
+    expect(remaining()).toEqual(names);
+
+    writeFiles('retried', { owner: 'worker' });
+    release();
+    await wake();
+    expect(remaining()).toEqual(names);
+  });
+
+  it('keeps a download that starts while a pass is running', async () => {
+    const { downloadId, names } = await startDownload('retried');
+    settleDownload(downloadId, 'complete');
+    const search = deferred<typeof harness.downloads>();
+    harness.browser.downloads.search.mockReturnValueOnce(search.promise);
+    harness.fireAlarm(ALARM_NAME);
+    await vi.waitFor(() => expect(harness.browser.downloads.search).toHaveBeenCalled());
+    const batch = claimTemporaryFiles().then(async release => {
+      await startDownload('retried');
+      release();
+    });
+    await settle();
+    search.resolve([]);
+    await batch;
+    await settle();
+    expect(remaining()).toEqual(names);
+  });
+
   it('deletes the files of a cancelled export once its runner closes', async () => {
     const operationId = OperationId.make('00000000-0000-4000-8000-000000000001');
     const retryable = writeFiles('retryable', { owner: 'worker' });
+    const closing = deferred<undefined>();
+    harness.browser.windows.remove.mockReturnValueOnce(closing.promise);
     harness.browser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
-    void harness.command(
-      Export.make({
-        sourceUrl: 'https://www.instagram.com/p/example/',
-        operations: [
-          ExportOperation.make({
-            operationId,
-            itemNumber: HumanItemNumber.make(1),
-            mode: SilentExport.make({ reencode: 'allow' }),
-          }),
-        ],
-      })
-    );
-    await vi.waitFor(() => expect(harness.browser.windows.create).toHaveBeenCalled());
-    await harness.send({ type: 'RUNNER_READY' }, { tab: { id: 1 } });
-    await vi.waitFor(() => expect(harness.browser.tabs.sendMessage).toHaveBeenCalled());
-    writeFiles(operationId, { owner: 'worker' });
+    await exportSilent(operationId, 1);
+    const names = writeFiles(operationId, { owner: 'worker' });
 
     const [accepted] = harness.nativeMessages as { requestId: string }[];
     harness.cancel(accepted!.requestId);
+    void harness.command(silentExport(operationId));
+    await settle();
+    expect(remaining()).toEqual([...retryable, ...names]);
+    expect(harness.browser.windows.create).toHaveBeenCalledTimes(1);
 
-    await vi.waitFor(() => expect(remaining()).toEqual(retryable));
-    expect(harness.browser.windows.remove).toHaveBeenCalledWith(2);
+    closing.resolve(undefined);
+    await vi.waitFor(() => expect(harness.browser.windows.create).toHaveBeenCalledTimes(2));
+    expect(remaining()).toEqual(retryable);
+    expect(harness.browser.windows.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the files of a retry that reuses the ID of a finished export', async () => {
+    const operationId = OperationId.make('00000000-0000-4000-8000-000000000002');
+    harness.browser.tabs.sendMessage.mockResolvedValueOnce({
+      _tag: 'ExportResult',
+      outcomes: [],
+    });
+    await exportSilent(operationId, 1);
+    harness.browser.tabs.sendMessage.mockReturnValue(new Promise(() => {}));
+    await exportSilent(operationId, 2);
+    const names = writeFiles(operationId, { owner: 'worker' });
+
+    await wake();
+    expect(remaining()).toEqual(names);
   });
 });

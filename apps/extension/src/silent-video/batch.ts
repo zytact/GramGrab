@@ -19,7 +19,7 @@ import type { AttemptOperation } from '../download/attempt.ts';
 import { revokeWhenSettled } from '../rotation/executor.ts';
 import { SilentVideoClient } from './client.ts';
 import {
-  assertStorageAvailable,
+  claimTemporaryFiles,
   readInput,
   readOutput,
   transferInputToDownload,
@@ -311,9 +311,10 @@ export async function runSilentVideoBatch(
   originKind: 'source' | 'instants' = 'source'
 ): Promise<OperationBatchOutcome> {
   const client = new SilentVideoClient();
+  let releaseFiles = () => {};
   for (const operation of operations) onProgress(operation.requestId, 'queued', 0);
   try {
-    await assertStorageAvailable();
+    releaseFiles = await claimTemporaryFiles();
     const results = operations.map<DownloadOperationResult | undefined>(() => undefined);
     const queue = serialQueue();
     const budget = inputBudget(INPUT_BUFFER_LIMIT);
@@ -398,5 +399,6 @@ export async function runSilentVideoBatch(
   } finally {
     onPreflightComplete();
     client.close();
+    releaseFiles();
   }
 }

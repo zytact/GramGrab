@@ -29,6 +29,52 @@ class MemoryFileHandle {
   }
 }
 
+export function createMemoryLocks() {
+  const held = new Set<LockMode>();
+  const waiting: { mode: LockMode; grant: () => void }[] = [];
+  const admit = () => {
+    for (let next = waiting[0]; next; next = waiting[0]) {
+      if (held.has('exclusive') || (held.size > 0 && next.mode === 'exclusive')) return;
+      waiting.shift();
+      next.grant();
+    }
+  };
+  let readers = 0;
+  return {
+    async request<T>(
+      _name: string,
+      { mode = 'exclusive', signal }: { mode?: LockMode; signal?: AbortSignal },
+      use: () => Promise<T>
+    ): Promise<T> {
+      await new Promise<void>((resolve, reject) => {
+        const request = {
+          mode,
+          grant: () => {
+            held.add(mode);
+            if (mode === 'shared') readers++;
+            resolve();
+          },
+        };
+        waiting.push(request);
+        signal?.addEventListener('abort', () => {
+          const index = waiting.indexOf(request);
+          if (index < 0) return;
+          waiting.splice(index, 1);
+          reject(signal.reason);
+          admit();
+        });
+        admit();
+      });
+      try {
+        return await use();
+      } finally {
+        if (mode === 'exclusive' || --readers === 0) held.delete(mode);
+        admit();
+      }
+    },
+  };
+}
+
 export function createMemoryDirectory() {
   const files = new Map<string, BlobPart[]>();
   const locked = new Set<string>();

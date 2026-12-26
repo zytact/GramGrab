@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { OperationFailure } from '../errors/contracts.ts';
 import { cleanFailedOutput } from './engine.ts';
+import { createMemoryLocks } from '../test/silent-browser.ts';
 import { cacheInput, createOutput, removeUnusedFiles } from './opfs.ts';
 
 class MemoryWritable extends WritableStream<BlobPart> {
@@ -76,6 +77,7 @@ describe('silent video OPFS cleanup', () => {
     directory = new LockingDirectory();
     vi.stubGlobal('navigator', {
       storage: { getDirectory: () => Promise.resolve(directory) },
+      locks: createMemoryLocks(),
     });
   });
 
@@ -106,7 +108,7 @@ describe('silent video OPFS cleanup', () => {
     directory.locked.clear();
     vi.useFakeTimers();
     vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
-    await removeUnusedFiles(new Set(), () =>
+    await removeUnusedFiles([], () =>
       Promise.resolve({ ids: new Set(), readsExtensionFile: false })
     );
     expect(directory.files.has(`${requestId}.source.mp4`)).toBe(false);
