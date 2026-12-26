@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.11.10](https://github.com/zytact/GramGrab/compare/v4.11.9...v4.11.10) (2026-12-26)
+
+
+### Bug Fixes
+
+* **avatar:** load profile pictures in browsers without URL.parse ([#516](https://github.com/zytact/GramGrab/issues/516)) ([35a716b](https://github.com/zytact/GramGrab/commit/35a716b4de5d36def3d9940de7b16ebb54f9be4c))
+* **cli:** reject missing plan paths before exporting media ([#513](https://github.com/zytact/GramGrab/issues/513)) ([3ef0421](https://github.com/zytact/GramGrab/commit/3ef04217af274f1863d75de85df310e8270ba9b5))
+* **export:** preserve login and rate limit failures in processed exports ([#514](https://github.com/zytact/GramGrab/issues/514)) ([a0df092](https://github.com/zytact/GramGrab/commit/a0df092bd2cbf6bef33a51b803dee0257097e87a))
+* **whatsapp:** reload the captured video on frame retry ([#517](https://github.com/zytact/GramGrab/issues/517)) ([1d2463d](https://github.com/zytact/GramGrab/commit/1d2463dd75a133eaf9c488ff98450872a012eb6b))
+* **workspace:** clear remove audio when replacing fetched media ([#515](https://github.com/zytact/GramGrab/issues/515)) ([9e0b149](https://github.com/zytact/GramGrab/commit/9e0b149cedbdfc7046193cae2bd4a9e5b25ca7f0))
+
 ## [4.11.9](https://github.com/zytact/GramGrab/compare/v4.11.8...v4.11.9) (2026-12-26)
 
 
