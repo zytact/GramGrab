@@ -287,6 +287,8 @@ function EntrySummary({ entry, ...account }: { entry: DiscoverySummary } & Entry
 /** One collected entry with its thumbnail, selection, download and removal. */
 const InboxRow = memo(function InboxRow({
   entry,
+  position,
+  total,
   selected,
   busy,
   row,
@@ -296,6 +298,8 @@ const InboxRow = memo(function InboxRow({
   ...account
 }: {
   entry: DiscoverySummary;
+  position: number;
+  total: number;
   selected: boolean;
   busy: boolean;
   row: RowState | undefined;
@@ -305,7 +309,7 @@ const InboxRow = memo(function InboxRow({
 } & EntryAccount) {
   const disabled = busy || row?._tag === 'saving';
   return (
-    <>
+    <li className="opt-line opt-row opt-top" aria-setsize={total} aria-posinset={position}>
       <input
         type="checkbox"
         aria-label="Select inbox item"
@@ -340,7 +344,7 @@ const InboxRow = memo(function InboxRow({
           Remove
         </button>
       )}
-    </>
+    </li>
   );
 });
 
@@ -372,24 +376,20 @@ function InboxList({
       </div>
       <ul ref={list} className="opt-entries">
         {loaded.map((entry, index) => (
-          <li
+          <InboxRow
             key={entry.entryId}
-            className="opt-line opt-row opt-top"
-            aria-setsize={shown.length}
-            aria-posinset={index + 1}
-          >
-            <InboxRow
-              entry={entry}
-              showAccount={avatars !== undefined}
-              avatar={avatars?.[entry.watchId]}
-              selected={exporter.selected.has(entry.entryId)}
-              busy={exporter.busy}
-              row={exporter.rows.get(entry.entryId)}
-              outcome={exporter.outcomes.get(entry.entryId) ?? entry.manualExport}
-              thumbnails={exporter.thumbnails}
-              actions={actions}
-            />
-          </li>
+            entry={entry}
+            position={index + 1}
+            total={shown.length}
+            showAccount={avatars !== undefined}
+            avatar={avatars?.[entry.watchId]}
+            selected={exporter.selected.has(entry.entryId)}
+            busy={exporter.busy}
+            row={exporter.rows.get(entry.entryId)}
+            outcome={exporter.outcomes.get(entry.entryId) ?? entry.manualExport}
+            thumbnails={exporter.thumbnails}
+            actions={actions}
+          />
         ))}
       </ul>
       {loaded.length < shown.length && (

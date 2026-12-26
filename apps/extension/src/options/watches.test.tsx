@@ -346,6 +346,16 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       await act(async () => removal.resolve());
     });
 
+    it('loads every row and scrolls to the last one when End is pressed', async () => {
+      const { user, rows } = await openLongInbox();
+      const feed = rows()[0]!.closest('.opt-feed')!;
+      vi.spyOn(feed, 'scrollHeight', 'get').mockReturnValue(5000);
+      act(() => within(rows()[0]!).getByRole('checkbox').focus());
+      await user.keyboard('{End}');
+      await waitFor(() => expect(rows()).toHaveLength(TOTAL));
+      expect(feed.scrollTop).toBe(5000);
+    });
+
     it('reaches every row from the keyboard when the observer never reports', async () => {
       const { user, rows } = await openLongInbox();
       act(() => screen.getByText(/^Show more/).focus());
