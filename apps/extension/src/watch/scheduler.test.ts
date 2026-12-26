@@ -123,6 +123,35 @@ describe('Watch scheduling', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it('resumes only the pending actions and notifications between rounds', async () => {
+    await add(TARGET.username);
+    await add(OTHER.username);
+    await wake(4);
+    const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+    const discovery = {
+      id: '00000000-0000-4000-8000-000000000001',
+      checkId: '00000000-0000-4000-8000-000000000002',
+      ref: { _tag: 'Avatar', pictureId: 'p' },
+      discoveredAt: Date.now(),
+      collect: { status: 'pending' },
+      notify: { status: 'pending' },
+    } as const;
+    harness.local.write('watch-store', {
+      ...store,
+      watches: store.watches.map(watch =>
+        watch.targetId === OTHER.id ? { ...watch, discoveries: [discovery] } : watch
+      ),
+    });
+    const requested = storyRequests().length;
+
+    await wake();
+    const resumed = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
+    const [entry] = resumed.watches.find(watch => watch.targetId === OTHER.id)!.discoveries;
+    expect(entry?.collect).toEqual({ at: expect.any(Number) });
+    expect(entry?.notify?.status).not.toBe('pending');
+    expect(storyRequests()).toHaveLength(requested);
+  });
+
   it('orders single-kind Watches by their selected-kind success time', async () => {
     await add(TARGET.username);
     await add(OTHER.username);
