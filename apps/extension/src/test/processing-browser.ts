@@ -76,10 +76,11 @@ export async function processingBrowser(
 
 export function silentBrowser() {
   const directory = createMemoryDirectory();
+  const locks = createMemoryLocks();
   vi.stubGlobal('Worker', workerAdapter.Worker);
   vi.stubGlobal('navigator', {
     storage: { getDirectory: () => Promise.resolve(directory) },
-    locks: createMemoryLocks(),
+    locks,
   });
   workerAdapter.onCreate = worker => {
     worker.onRequest = raw => {
@@ -111,4 +112,5 @@ export function silentBrowser() {
       });
     };
   };
+  return { locks };
 }

@@ -1,7 +1,13 @@
 import { Effect, Layer } from 'effect';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { executorFor, processesVideo, type AttemptOperation } from './attempt.ts';
-import { DownloadAcceptedResult, DownloadMediaResponse } from './contracts.ts';
+import {
+  DownloadAcceptedResult,
+  DownloadMediaResponse,
+  OperationBatchOutcome,
+  type DownloadOperation,
+  type DownloadOperationResult,
+} from './contracts.ts';
 import {
   executeExportPlan,
   ExportCandidate,
@@ -23,6 +29,9 @@ const candidate = (overrides: Partial<ExportCandidate> = {}) =>
     removeAudio: false,
     ...overrides,
   });
+
+const started = ({ operationId, requestId }: DownloadOperation) =>
+  DownloadAcceptedResult.make({ operationId, requestId, status: 'started' });
 
 describe('export coordinator planning', () => {
   it('routes each crop to the executor that can make it', () => {
@@ -85,22 +94,61 @@ describe('export coordinator planning', () => {
     expect(operation?.filename).toMatch(/^post_frame_/u);
   });
 
-  it('continues a mixed plan when silent preflight rejects', async () => {
+  it('hands over every other item while a video is still being prepared', async () => {
+    const operations = planExportOperations([
+      candidate({ removeAudio: true }),
+      candidate({ index: 1, type: 'image' }),
+      candidate({ index: 2, frameEnabled: true, frameDurationSeconds: 8 }),
+      candidate({ index: 3, rotation: 90 }),
+    ]);
+    const video = Promise.withResolvers<OperationBatchOutcome>();
+    const settled: DownloadOperationResult[] = [];
+    const execution = Layer.succeed(ExportExecution, {
+      frame: async operation => started(operation),
+      direct: async direct => DownloadMediaResponse.make({ results: direct.map(started) }),
+      modified: async operation => started(operation),
+      video: () => video.promise,
+    });
+    const events = Layer.succeed(ExportEvents, {
+      progress: vi.fn(),
+      settle: results => settled.push(...results),
+    });
+
+    const finished = Effect.runPromise(
+      executeExportPlan(ExportPlan.make({ operations }), new Set()).pipe(
+        Effect.provide(Layer.merge(execution, events))
+      )
+    );
+    const [silent, ...others] = operations.map(started);
+    if (!silent) throw new Error('Expected a silent operation.');
+
+    await vi.waitFor(() => expect(settled).toHaveLength(others.length));
+    expect(settled).toEqual(expect.arrayContaining(others));
+
+    video.resolve(OperationBatchOutcome.make({ outcomes: [silent] }));
+    await finished;
+    expect(settled).toHaveLength(operations.length);
+    expect(settled.at(-1)).toEqual(silent);
+  });
+
+  it('keeps a photo result when the video batch rejects', async () => {
     const operations = planExportOperations([
       candidate({ removeAudio: true }),
       candidate({ index: 1, type: 'image' }),
     ]);
-    const direct = vi.fn(async () => DownloadMediaResponse.make({ results: [] }));
-    const settle = vi.fn();
+    const settled: DownloadOperationResult[] = [];
     const execution = Layer.succeed(ExportExecution, {
       frame: vi.fn(),
-      direct,
+      direct: async direct => DownloadMediaResponse.make({ results: direct.map(started) }),
       modified: vi.fn(),
-      video: vi.fn(async () => {
-        throw new Error('preflight failed');
-      }),
+      video: async () => {
+        throw new Error('inspection failed');
+      },
     });
-    const events = Layer.succeed(ExportEvents, { progress: vi.fn(), settle });
+    const events = Layer.succeed(ExportEvents, {
+      progress: vi.fn(),
+      settle: results => settled.push(...results),
+    });
 
     await Effect.runPromise(
       executeExportPlan(ExportPlan.make({ operations }), new Set()).pipe(
@@ -108,8 +156,48 @@ describe('export coordinator planning', () => {
       )
     );
 
-    expect(direct).toHaveBeenCalledOnce();
-    expect(settle).toHaveBeenCalledTimes(2);
+    expect(
+      operations.map(operation =>
+        settled.filter(result => result.operationId === operation.operationId)
+      )
+    ).toMatchObject([
+      [{ status: 'failed', failure: { code: 'SILENT_UNEXPECTED_FAILURE' } }],
+      [{ status: 'started' }],
+    ]);
+  });
+
+  it('settles each frame as soon as it is ready', async () => {
+    const operations = planExportOperations([
+      candidate({ frameEnabled: true, frameDurationSeconds: 8 }),
+      candidate({ index: 1, frameEnabled: true, frameDurationSeconds: 8 }),
+    ]);
+    const [quick, slow] = operations;
+    if (!quick || !slow) throw new Error('Expected two frame operations.');
+    const waiting = Promise.withResolvers<void>();
+    const settled: DownloadOperationResult[] = [];
+    const execution = Layer.succeed(ExportExecution, {
+      frame: async operation => {
+        if (operation.requestId === slow.requestId) await waiting.promise;
+        return started(operation);
+      },
+      direct: vi.fn(),
+      modified: vi.fn(),
+    });
+    const events = Layer.succeed(ExportEvents, {
+      progress: vi.fn(),
+      settle: results => settled.push(...results),
+    });
+
+    const finished = Effect.runPromise(
+      executeExportPlan(ExportPlan.make({ operations }), new Set()).pipe(
+        Effect.provide(Layer.merge(execution, events))
+      )
+    );
+    await vi.waitFor(() => expect(settled).toEqual([started(quick)]));
+
+    waiting.resolve();
+    await finished;
+    expect(settled).toEqual([started(quick), started(slow)]);
   });
 
   it('hands modified direct items to the modified executor and the rest to one direct batch', async () => {
@@ -120,10 +208,8 @@ describe('export coordinator planning', () => {
       candidate({ index: 3, type: 'image', crop: { x: 0, y: 0, width: 0.5, height: 0.5 } }),
     ]);
     const direct = vi.fn(async () => DownloadMediaResponse.make({ results: [] }));
-    const started = async ({ operationId, requestId }: AttemptOperation) =>
-      DownloadAcceptedResult.make({ operationId, requestId, status: 'started' });
-    const modified = vi.fn(started);
-    const frame = vi.fn(started);
+    const modified = vi.fn(async (operation: AttemptOperation) => started(operation));
+    const frame = vi.fn(async (operation: AttemptOperation) => started(operation));
     const execution = Layer.succeed(ExportExecution, { frame, direct, modified });
     const events = Layer.succeed(ExportEvents, { progress: vi.fn(), settle: vi.fn() });
 

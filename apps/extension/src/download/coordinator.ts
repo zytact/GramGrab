@@ -5,7 +5,6 @@ import { clampFrameSecond, frameFilename } from '../frame-export/timestamp.ts';
 import { isOperationFailure, OperationFailure, instagramFailure } from '../errors/contracts.ts';
 import {
   decodeDownloadMediaResponse,
-  DownloadFailedResult,
   failedResults,
   validateCorrelatedResults,
   type DownloadOperation,
@@ -109,7 +108,6 @@ export class ExportExecution extends Context.Tag('gramgrab/ExportExecution')<
     readonly video?: (
       operations: readonly AttemptOperation[],
       onProgress: (requestId: string, phase: string, progress: number) => void,
-      onPreflightComplete: () => void,
       approvedOperationIds: Set<string>
     ) => Promise<OperationBatchOutcome>;
   }
@@ -126,22 +124,6 @@ export class ExportEvents extends Context.Tag('gramgrab/ExportEvents')<
   }
 >() {}
 
-function operationResult(
-  operation: AttemptOperation,
-  result: DownloadOperationResult | undefined,
-  fallback: OperationFailure
-): DownloadOperationResult {
-  return (
-    result ??
-    DownloadFailedResult.make({
-      requestId: operation.requestId,
-      operationId: operation.operationId,
-      status: 'failed',
-      failure: fallback,
-    })
-  );
-}
-
 export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function* (
   plan: ExportPlan,
   approvedOperationIds: Set<string>
@@ -151,16 +133,12 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
   const operations = plan.operations;
 
   yield* Effect.promise(async () => {
-    const tasks: Promise<void>[] = [];
+    const tasks: Promise<unknown>[] = [];
     const videos = operations.filter(operation => executorFor(operation) === 'video');
     if (videos.length > 0 && execution.video) {
-      let completePreflight = () => {};
-      const preflight = new Promise<void>(resolve => {
-        completePreflight = resolve;
-      });
       tasks.push(
         execution
-          .video(videos, events.progress, completePreflight, approvedOperationIds)
+          .video(videos, events.progress, approvedOperationIds)
           .then(outcome => events.settle(outcome.outcomes, outcome.failure))
           .catch(cause =>
             events.settle(
@@ -170,43 +148,28 @@ export const executeExportPlan = Effect.fn('ExportCoordinator.execute')(function
               )
             )
           )
-          .finally(completePreflight)
       );
-      await preflight;
     }
 
     const frames = operations.filter(operation => executorFor(operation) === 'frame');
     if (frames.length > 0) {
       tasks.push(
-        (async () => {
-          const outcomes = new Map<string, DownloadOperationResult>();
-          const batch = await runFrameExportBatch(
-            frames.map(operation => operation.displayIndex),
-            async displayIndex => {
-              const operation = frames.find(candidate => candidate.displayIndex === displayIndex);
-              if (!operation) return;
-              const result = await execution.frame(operation);
-              outcomes.set(operation.requestId, result);
-              if (result.status === 'failed') throw result.failure;
-            }
-          );
+        runFrameExportBatch([...frames.keys()], async position => {
+          const operation = frames[position];
+          if (!operation) return;
           events.settle(
-            frames.map(operation => {
-              const batchResult = batch.find(result => result.index === operation.displayIndex);
-              return operationResult(
-                operation,
-                outcomes.get(operation.requestId),
-                isOperationFailure(batchResult?.failure)
-                  ? batchResult.failure
-                  : instagramFailure(
-                      'FRAME_UNEXPECTED_FAILURE',
-                      'frame-export',
-                      batchResult?.failure
-                    )
-              );
-            })
+            await execution.frame(operation).then(
+              result => [result],
+              cause =>
+                failedResults(
+                  [operation],
+                  isOperationFailure(cause)
+                    ? cause
+                    : instagramFailure('FRAME_UNEXPECTED_FAILURE', 'frame-export', cause)
+                )
+            )
           );
-        })()
+        })
       );
     }
 
