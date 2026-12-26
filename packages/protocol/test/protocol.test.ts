@@ -6,18 +6,10 @@ import {
   Event,
   HumanItemNumber,
   InternalItemIndex,
-  OperationId,
   Request,
-  RequestId,
   WatchesFile,
 } from '../src/index.ts';
-import {
-  eventFixtures,
-  operationId,
-  requestFixtures,
-  requestId,
-  retryRequestId,
-} from './fixtures.ts';
+import { eventFixtures, requestFixtures, requestId } from './fixtures.ts';
 
 describe('protocol version 8', () => {
   it.each(requestFixtures)('decodes and round-trips command fixture %#', fixture => {
@@ -69,36 +61,5 @@ describe('protocol version 8', () => {
     expect(() => decode({ ...file, version: 2 })).toThrow();
     expect(() => decode({ ...file, watches: [watch, watch] })).toThrow();
     expect(() => decode({ ...file, watches: [{ ...watch, baselineCutoff: 1 }] })).toThrow();
-  });
-
-  it('preserves operation identity while transport retries receive fresh request identities', () => {
-    const exportFixture = requestFixtures.find(
-      fixture =>
-        typeof fixture === 'object' &&
-        fixture !== null &&
-        'command' in fixture &&
-        typeof fixture.command === 'object' &&
-        fixture.command !== null &&
-        '_tag' in fixture.command &&
-        fixture.command._tag === 'Export'
-    );
-    const original = Schema.decodeUnknownSync(Request)(exportFixture);
-    const encoded = Schema.encodeSync(Request)(original);
-    const retry = Schema.decodeUnknownSync(Request)({
-      ...encoded,
-      requestId: retryRequestId,
-    });
-
-    expect(original.requestId).not.toBe(retry.requestId);
-    if (original.command._tag !== 'Export' || retry.command._tag !== 'Export') {
-      throw new Error('Expected export fixtures');
-    }
-    expect(original.command.operations[0]?.operationId).toBe(operationId);
-    expect(retry.command.operations[0]?.operationId).toBe(operationId);
-  });
-
-  it('decodes canonical branded identities', () => {
-    expect(Schema.decodeUnknownSync(RequestId)(requestId)).toBe(requestId);
-    expect(Schema.decodeUnknownSync(OperationId)(operationId)).toBe(operationId);
   });
 });

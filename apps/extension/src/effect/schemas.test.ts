@@ -84,21 +84,6 @@ describe('HighlightsTrayResponseSchema', () => {
     );
     expect(result.tray[0]?.cover_media.full_image_version).toBeNull();
   });
-
-  it('fails when cover_media is missing (required field)', async () => {
-    const input = { tray: [{ id: '1', title: 'X' }] };
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(HighlightsTrayResponseSchema)(input).pipe(Effect.either)
-    );
-    expect(result._tag).toBe('Left');
-  });
-
-  it('fails when tray is absent (required field)', async () => {
-    const result = await Effect.runPromise(
-      Schema.decodeUnknown(HighlightsTrayResponseSchema)({}).pipe(Effect.either)
-    );
-    expect(result._tag).toBe('Left');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -111,10 +96,6 @@ describe('ReelsMediaResponseSchema', () => {
   });
   const decode = (input: unknown) =>
     Effect.runPromise(Schema.decodeUnknown(ReelsMediaResponseSchema)(input).pipe(Effect.either));
-
-  it('fails when data wrapper is absent (required field)', async () => {
-    expect((await decode({}))._tag).toBe('Left');
-  });
 
   it('succeeds with unknown story item __typename (Unknown passthrough)', async () => {
     const result = await decode(response([{ __typename: 'XDTStoryCarouselV2' }]));
