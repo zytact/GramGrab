@@ -123,33 +123,58 @@ describe('Watch scheduling', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  it('resumes only the pending actions and notifications between rounds', async () => {
-    await add(TARGET.username);
-    await add(OTHER.username);
-    await wake(4);
-    const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
-    const discovery = {
-      id: '00000000-0000-4000-8000-000000000001',
-      checkId: '00000000-0000-4000-8000-000000000002',
-      ref: { _tag: 'Avatar', pictureId: 'p' },
-      discoveredAt: Date.now(),
-      collect: { status: 'pending' },
-      notify: { status: 'pending' },
-    } as const;
-    harness.local.write('watch-store', {
-      ...store,
-      watches: store.watches.map(watch =>
-        watch.targetId === OTHER.id ? { ...watch, discoveries: [discovery] } : watch
-      ),
-    });
-    const requested = storyRequests().length;
+  describe('between rounds', () => {
+    const watchStore = () =>
+      Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
 
-    await wake();
-    const resumed = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
-    const [entry] = resumed.watches.find(watch => watch.targetId === OTHER.id)!.discoveries;
-    expect(entry?.collect).toEqual({ at: expect.any(Number) });
-    expect(entry?.notify?.status).not.toBe('pending');
-    expect(storyRequests()).toHaveLength(requested);
+    function seedPending(idleEnabled = true) {
+      const store = watchStore();
+      const discovery = {
+        id: '00000000-0000-4000-8000-000000000001',
+        checkId: '00000000-0000-4000-8000-000000000002',
+        ref: { _tag: 'Avatar', pictureId: 'p' },
+        discoveredAt: Date.now(),
+        collect: { status: 'pending' },
+        notify: { status: 'pending' },
+      } as const;
+      harness.local.write('watch-store', {
+        ...store,
+        watches: store.watches.map(watch =>
+          watch.targetId === OTHER.id
+            ? { ...watch, discoveries: [discovery] }
+            : { ...watch, enabled: idleEnabled }
+        ),
+      });
+    }
+
+    beforeEach(async () => {
+      await harness.browser.permissions.request({ permissions: ['notifications'] });
+      await add(TARGET.username);
+      await add(OTHER.username);
+      await wake(4);
+    });
+
+    it('resumes only the pending actions and notifications', async () => {
+      seedPending();
+      const requested = storyRequests().length;
+      await wake();
+      const [entry] = watchStore().watches.find(watch => watch.targetId === OTHER.id)!.discoveries;
+      expect(entry?.collect).toEqual({ at: expect.any(Number) });
+      expect(entry?.notify?.status).toBe('done');
+      expect(storyRequests()).toHaveLength(requested);
+    });
+
+    it('reads the store no more often for an idle Watch than for a paused one', async () => {
+      const readsWhile = async (idleEnabled: boolean) => {
+        seedPending(idleEnabled);
+        harness.local.get.mockClear();
+        await wake();
+        return harness.local.get.mock.calls.filter(([key]) => key === 'watch-store').length;
+      };
+      const paused = await readsWhile(false);
+      expect(paused).toBeGreaterThan(0);
+      expect(await readsWhile(true)).toBe(paused);
+    });
   });
 
   it('orders single-kind Watches by their selected-kind success time', async () => {
