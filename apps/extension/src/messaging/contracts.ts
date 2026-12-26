@@ -3,6 +3,7 @@ import {
   Export as ProtocolExport,
   InstantsExport as ProtocolInstantsExport,
   HumanItemNumber,
+  ItemOutcome,
   OperationId as ProtocolOperationId,
   AccountId,
   InstagramLogin,
@@ -196,6 +197,11 @@ const RunnerProgress = Schema.Struct({
   progress: Schema.optional(Schema.Number),
 });
 
+const RunnerSettled = Schema.Struct({
+  type: Schema.Literal('RUNNER_SETTLED'),
+  outcomes: Schema.Array(ItemOutcome),
+});
+
 /** Every message the extension sends itself, discriminated by the wire `type`. */
 const MessageSchema = Schema.Union(
   FetchMedia,
@@ -222,7 +228,8 @@ const MessageSchema = Schema.Union(
   LoginNames,
   RunExport,
   RunnerReady,
-  RunnerProgress
+  RunnerProgress,
+  RunnerSettled
 );
 
 export type Message = Schema.Schema.Type<typeof MessageSchema>;
@@ -230,7 +237,7 @@ export type MessageType = Message['type'];
 export type MessageOf<T extends MessageType> = Extract<Message, { type: T }>;
 
 /** Messages that travel one way and are never answered. */
-export type NotificationType = 'RUNNER_READY' | 'RUNNER_PROGRESS';
+export type NotificationType = 'RUNNER_READY' | 'RUNNER_PROGRESS' | 'RUNNER_SETTLED';
 
 /** Messages the background worker answers. `RUN_EXPORT` is answered by the runner document. */
 export type BackgroundMessageType = Exclude<MessageType, NotificationType | 'RUN_EXPORT'>;
@@ -371,6 +378,7 @@ interface MessageResponses extends Record<MessageType, unknown> {
   RUN_EXPORT: ExportResult;
   RUNNER_READY: void;
   RUNNER_PROGRESS: void;
+  RUNNER_SETTLED: void;
 }
 
 export type MessageResponse<T extends MessageType> = MessageResponses[T];

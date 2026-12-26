@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Effect, Layer } from 'effect';
 import {
   type DownloadOperation,
@@ -23,6 +23,7 @@ import { type OperationFailure } from '../errors/contracts.ts';
 import { executeExportPlan, ExportEvents, ExportExecution, ExportPlan } from './coordinator.ts';
 
 interface UseDownloadAttemptOptions {
+  questionOpen: boolean;
   executeFrame: (operation: AttemptOperation) => Promise<DownloadOperationResult>;
   executeDirect: (operations: readonly DownloadOperation[]) => Promise<unknown>;
   executeModified: (operation: ModifiedOperation) => Promise<DownloadOperationResult>;
@@ -36,6 +37,7 @@ interface UseDownloadAttemptOptions {
 }
 
 export function useDownloadAttempt({
+  questionOpen,
   executeFrame,
   executeDirect,
   executeModified,
@@ -47,6 +49,7 @@ export function useDownloadAttempt({
   const attemptRef = useRef<DownloadAttempt | undefined>(undefined);
   const summaryRef = useRef<HTMLElement>(null);
   const approvedReencodes = useRef(new Set<string>());
+  const failureUnannounced = useRef(false);
 
   const commit = useCallback((next: DownloadAttempt | undefined): DownloadAttempt | undefined => {
     attemptRef.current = next;
@@ -73,12 +76,16 @@ export function useDownloadAttempt({
       );
       onAccepted?.(accepted);
       onSettled?.(next);
-      const { pending, failed } = summarizeAttempt(next);
-      if (pending === 0 && (next.batchFailure || failed > 0))
-        queueMicrotask(() => summaryRef.current?.focus());
+      if (next.batchFailure || summarizeAttempt(next).failed > 0) failureUnannounced.current = true;
     },
     [commit, onAccepted, onSettled]
   );
+
+  useEffect(() => {
+    if (questionOpen || !failureUnannounced.current) return;
+    failureUnannounced.current = false;
+    summaryRef.current?.focus();
+  }, [attempt, questionOpen]);
 
   const submit = useCallback(
     async (operations: readonly AttemptOperation[]) => {

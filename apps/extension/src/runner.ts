@@ -155,7 +155,7 @@ async function run({
         : sendMessage({ type: 'FETCH_MEDIA', url: sourceUrl, login }));
   const operations: AttemptOperation[] = [];
   const operationsByRequestId = new Map<string, AttemptOperation>();
-  const invalid: ItemOutcome[] = [];
+  const outcomes: ItemOutcome[] = [];
   const requestedById = new Map<string, ExportOperation>();
   const approved = new Set<string>();
   const required = new Set<string>();
@@ -163,7 +163,7 @@ async function run({
   for (const requested of command.operations) {
     const item = resolveMedia(requested);
     if (!item) {
-      invalid.push(
+      outcomes.push(
         ItemFailed.make({
           operationId: requested.operationId,
           itemNumber: requested.itemNumber,
@@ -179,7 +179,6 @@ async function run({
     operationsByRequestId.set(operation.requestId, operation);
     requestedById.set(requested.operationId, requested);
   }
-  const results: DownloadOperationResult[] = [];
   const execution = Layer.succeed(ExportExecution, {
     frame: operation =>
       executeFrameExport(operation, sourceUrl, {
@@ -234,7 +233,14 @@ async function run({
         progress,
       });
     },
-    settle: settled => results.push(...settled),
+    settle: results => {
+      const settled = results.flatMap(result => {
+        const requested = requestedById.get(result.operationId);
+        return requested ? [toOutcome(requested, result)] : [];
+      });
+      outcomes.push(...settled);
+      notify({ type: 'RUNNER_SETTLED', outcomes: settled });
+    },
   });
   if (operations.length > 0)
     await Effect.runPromise(
@@ -242,15 +248,7 @@ async function run({
         Effect.provide(Layer.merge(execution, events))
       )
     );
-  return ExportResult.make({
-    outcomes: [
-      ...invalid,
-      ...results.flatMap(result => {
-        const requested = requestedById.get(result.operationId);
-        return requested ? [toOutcome(requested, result)] : [];
-      }),
-    ],
-  });
+  return ExportResult.make({ outcomes });
 }
 
 browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {

@@ -1653,96 +1653,118 @@ describe('Popup', () => {
     window.history.replaceState({}, '', '/popup.html');
   });
 
-  it('keeps the re-encode question open and focused while a photo settles', async () => {
-    window.history.replaceState(
-      {},
-      '',
-      '/popup.html?surface=workspace&source=https%3A%2F%2Fwww.instagram.com%2Fp%2Fabc123%2F'
-    );
-    const photo = Promise.withResolvers<void>();
-    mockBrowser.runtime.sendMessage.mockImplementation(
-      async (message: {
-        type: string;
-        operations?: { operationId: string; requestId: string }[];
-      }) => {
-        if (message.type === 'FETCH_MEDIA')
+  describe('a photo that fails beside a video still being prepared', () => {
+    async function startMixedBatch() {
+      window.history.replaceState(
+        {},
+        '',
+        '/popup.html?surface=workspace&source=https%3A%2F%2Fwww.instagram.com%2Fp%2Fabc123%2F'
+      );
+      const photo = Promise.withResolvers<void>();
+      const inspection = Promise.withResolvers<void>();
+      const processing = Promise.withResolvers<void>();
+      mockBrowser.runtime.sendMessage.mockImplementation(
+        async (message: {
+          type: string;
+          operations?: { operationId: string; requestId: string }[];
+        }) => {
+          if (message.type === 'FETCH_MEDIA')
+            return {
+              media: [
+                { url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' },
+                { url: 'https://instagram.com/photo.jpg', type: 'image', filenameHint: 'photo' },
+              ],
+            };
+          if (message.type !== 'DOWNLOAD_MEDIA') return {};
+          await photo.promise;
           return {
-            media: [
-              { url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' },
-              { url: 'https://instagram.com/photo.jpg', type: 'image', filenameHint: 'photo' },
-            ],
-          };
-        if (message.type !== 'DOWNLOAD_MEDIA') return {};
-        await photo.promise;
-        return {
-          results: message.operations?.map(({ operationId, requestId }) => ({
-            operationId,
-            requestId,
-            status: 'failed',
-            failure: {
-              code: 'DOWNLOAD_UNEXPECTED_FAILURE',
-              phase: 'browser-download',
-              scope: 'item',
-            },
-          })),
-        };
-      }
-    );
-    const user = userEvent.setup();
-    await act(async () => render(<Popup />));
-    const video = vi
-      .spyOn(silentBatch, 'runSilentVideoBatch')
-      .mockImplementation(async (operations, approveReencode) => {
-        await approveReencode(
-          operations.map(operation => ({
-            operation,
-            preflight: SilentPreflight.make({
-              operationId: operation.operationId,
-              requestId: operation.requestId,
-              audioTrackCount: 1,
-              videoCodec: 'av1',
-              durationSeconds: 1,
-              width: 16,
-              height: 16,
-              copyCompatible: false,
-            }),
-          }))
-        );
-        return OperationBatchOutcome.make({
-          outcomes: operations.map(({ operationId, requestId }) =>
-            DownloadSkippedResult.make({
+            results: message.operations?.map(({ operationId, requestId }) => ({
               operationId,
               requestId,
-              status: 'skipped',
-              code: 'SILENT_REENCODE_DECLINED',
-            })
-          ),
+              status: 'failed',
+              failure: {
+                code: 'DOWNLOAD_UNEXPECTED_FAILURE',
+                phase: 'browser-download',
+                scope: 'item',
+              },
+            })),
+          };
+        }
+      );
+      const video = vi
+        .spyOn(silentBatch, 'runSilentVideoBatch')
+        .mockImplementation(async (operations, approveReencode) => {
+          await inspection.promise;
+          await approveReencode(
+            operations.map(operation => ({
+              operation,
+              preflight: SilentPreflight.make({
+                operationId: operation.operationId,
+                requestId: operation.requestId,
+                audioTrackCount: 1,
+                videoCodec: 'av1',
+                durationSeconds: 1,
+                width: 16,
+                height: 16,
+                copyCompatible: false,
+              }),
+            }))
+          );
+          await processing.promise;
+          return OperationBatchOutcome.make({
+            outcomes: operations.map(({ operationId, requestId }) =>
+              DownloadSkippedResult.make({
+                operationId,
+                requestId,
+                status: 'skipped',
+                code: 'SILENT_REENCODE_DECLINED',
+              })
+            ),
+          });
         });
+      onTestFinished(() => {
+        video.mockRestore();
+        window.history.replaceState({}, '', '/popup.html');
       });
-    onTestFinished(() => {
-      video.mockRestore();
-      window.history.replaceState({}, '', '/popup.html');
+      const user = userEvent.setup();
+      await act(async () => render(<Popup />));
+      await user.click(screen.getByText('Fetch Media'));
+      await user.click(screen.getByLabelText('Remove audio'));
+      await user.click(screen.getByRole('button', { name: 'Download selected' }));
+      const summary = document.querySelector('.download-attempt-summary');
+      if (!summary) throw new Error('Expected the attempt summary.');
+      return { user, summary, photo, inspection, processing };
+    }
+
+    it('is announced at once', async () => {
+      const { summary, photo } = await startMixedBatch();
+
+      await act(async () => photo.resolve());
+
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 0 skipped/));
+      expect(document.activeElement).toBe(summary);
+      expect(summary.getAttribute('aria-busy')).toBe('true');
     });
-    await user.click(screen.getByText('Fetch Media'));
-    await user.click(screen.getByLabelText('Remove audio'));
-    await user.click(screen.getByRole('button', { name: 'Download selected' }));
 
-    const approve = await screen.findByRole('button', { name: 'Re-encode affected videos' });
-    await act(async () => photo.resolve());
-    const summary = await screen.findByText(/0 started, 1 failed, 0 skipped/);
-    expect(screen.getByRole('alertdialog')).toBeDefined();
-    expect(document.activeElement).toBe(approve);
-    expect(screen.getByRole('button', { name: 'Retry 1 failed' })).toHaveProperty('disabled', true);
+    it('waits for an open re-encode question, then is announced', async () => {
+      const { user, summary, photo, inspection, processing } = await startMixedBatch();
+      await act(async () => inspection.resolve());
+      const approve = await screen.findByRole('button', { name: 'Re-encode affected videos' });
 
-    await user.click(screen.getByRole('button', { name: 'Skip affected videos' }));
-    await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(summary.closest('.download-attempt-summary'))
-    );
-    expect(screen.getByRole('button', { name: 'Retry 1 failed' })).toHaveProperty(
-      'disabled',
-      false
-    );
+      await act(async () => photo.resolve());
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 0 skipped/));
+      expect(document.activeElement).toBe(approve);
+      const retry = screen.getByRole('button', { name: 'Retry 1 failed' });
+      expect(retry).toHaveProperty('disabled', true);
+
+      await user.click(screen.getByRole('button', { name: 'Skip affected videos' }));
+      expect(document.activeElement).toBe(summary);
+      expect(summary.getAttribute('aria-busy')).toBe('true');
+
+      await act(async () => processing.resolve());
+      await waitFor(() => expect(summary.textContent).toMatch(/0 started, 1 failed, 1 skipped/));
+      expect(retry).toHaveProperty('disabled', false);
+    });
   });
 
   it('previews diagnostics before copying and restores focus to the trigger', async () => {

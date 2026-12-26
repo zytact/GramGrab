@@ -4,12 +4,13 @@ import { startNativeBridge } from './native-bridge.ts';
 import {
   CommandFailure,
   Completed,
-  CommandResult,
+  type CommandResult,
   DebugExportResult,
   DebugGetResult,
   Export as ProtocolExport,
   ExportOperation as ProtocolExportOperation,
   ExportResult as ProtocolExportResult,
+  type ItemOutcome,
   DirectExport,
   FrameExport,
   HistoryClearResult,
@@ -665,6 +666,7 @@ let runnerWindowId: number | undefined;
 let runnerReady: Promise<number> | undefined;
 let resolveRunnerReady: ((tabId: number) => void) | undefined;
 let runnerProgress: ((event: Progress) => void) | undefined;
+let runnerSettled: ((outcomes: readonly ItemOutcome[]) => void) | undefined;
 let exportQueue: Promise<void> = Promise.resolve();
 
 function cancellationError(): Error {
@@ -751,7 +753,6 @@ async function withRunner<T>(signal: AbortSignal, use: () => Promise<T>): Promis
 }
 
 const decodeProtocolExportResult = Schema.decodeUnknownSync(ProtocolExportResult);
-const decodeCommandResult = Schema.decodeUnknownSync(CommandResult);
 
 async function runPreparedInDocument(
   request: Omit<MessageOf<'RUN_EXPORT'>, 'type'>
@@ -763,16 +764,28 @@ async function runPreparedInDocument(
   );
 }
 
-/** Sends one export to the runner, retrying once in a fresh runner. Call it inside `withRunner`. */
+const withOperations = (
+  command: ProtocolExportCommand,
+  operations: ProtocolExportCommand['operations']
+): ProtocolExportCommand =>
+  command._tag === 'InstantsExport'
+    ? ProtocolInstantsExport.make({ operations })
+    : ProtocolExport.make({ sourceUrl: command.sourceUrl, operations });
+
+/**
+ * Sends one export to the runner. If the runner dies, a fresh one retries once with the items the
+ * dead one had not reported as handed over. Call it inside `withRunner`.
+ */
 async function exportInRunner(
   command: ProtocolExportCommand,
   emit: (event: EventPayload) => void,
   signal: AbortSignal,
   login: InstagramLogin | undefined,
   preparedMedia?: readonly MediaItem[]
-): Promise<CommandResult> {
-  const send = async () =>
-    decodeCommandResult(
+): Promise<ProtocolExportResult> {
+  const handedOver: ItemOutcome[] = [];
+  const send = async (pending: ProtocolExportCommand) =>
+    decodeProtocolExportResult(
       await abortable(
         getRunner().then(tabId =>
           sendTabMessage(tabId, {
@@ -780,7 +793,7 @@ async function exportInRunner(
             sourceUrl: command._tag === 'Export' ? command.sourceUrl : '',
             originKind: command._tag === 'InstantsExport' ? 'instants' : 'source',
             ...(login ? { login } : {}),
-            command,
+            command: pending,
             ...(preparedMedia ? { preparedMedia } : {}),
           })
         ),
@@ -789,13 +802,21 @@ async function exportInRunner(
     );
   runnerProgress = emit;
   try {
-    return await send().catch(() => {
+    runnerSettled = outcomes =>
+      handedOver.push(...outcomes.filter(outcome => outcome._tag === 'ItemSucceeded'));
+    return await send(command).catch(async () => {
       if (signal.aborted) throw cancellationError();
       discardRunner();
-      return send();
+      const kept = [...handedOver];
+      const keptIds = new Set(kept.map(outcome => outcome.operationId));
+      const pending = command.operations.filter(({ operationId }) => !keptIds.has(operationId));
+      if (pending.length === 0) return ProtocolExportResult.make({ outcomes: kept });
+      const retried = await send(withOperations(command, pending));
+      return ProtocolExportResult.make({ outcomes: [...kept, ...retried.outcomes] });
     });
   } finally {
     runnerProgress = undefined;
+    runnerSettled = undefined;
   }
 }
 
@@ -985,8 +1006,7 @@ async function redownloadEntry(
       : 'MEDIA_NOT_FOUND';
   }
   const result = await exportInRunner(historyExport(entry, item), emit, signal, login, [item]);
-  return result._tag === 'ExportResult' &&
-    result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
+  return result.outcomes.some(outcome => outcome._tag !== 'ItemSucceeded')
     ? 'DOWNLOAD_UNEXPECTED_FAILURE'
     : undefined;
 }
@@ -1283,6 +1303,11 @@ function acceptRunnerProgress(message: MessageOf<'RUNNER_PROGRESS'>): false {
   return false;
 }
 
+function acceptRunnerSettled({ outcomes }: MessageOf<'RUNNER_SETTLED'>): false {
+  runnerSettled?.(outcomes);
+  return false;
+}
+
 browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const decoded = decodeMessage(msg);
   if (decoded.kind === 'foreign') return false;
@@ -1296,6 +1321,7 @@ browser.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (message.type === 'RUN_EXPORT') return false;
   if (message.type === 'RUNNER_READY') return acceptRunnerReady(sender.tab?.id);
   if (message.type === 'RUNNER_PROGRESS') return acceptRunnerProgress(message);
+  if (message.type === 'RUNNER_SETTLED') return acceptRunnerSettled(message);
   void answer(message.type, message).then(sendResponse);
   return true;
 });

@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
+import {
+  DirectExport,
+  ExportOperation,
+  FrameExport,
+  HumanItemNumber,
+  InstantsExport,
+  OperationId,
+  SilentExport,
+  type ExportMode,
+} from '@gramgrab/protocol';
+import { createExtensionHarness, json, type ExtensionHarness } from './test/extension-harness.ts';
+import { silentBrowser } from './test/processing-browser.ts';
+import { workerAdapter } from './test/silent-browser.ts';
+import type { MessageResponse } from './messaging/contracts.ts';
+
+const readFeed = (name: string): { data: { xdt_get_quick_snaps: Record<string, unknown> } } =>
+  JSON.parse(readFileSync(`apps/extension/src/effect/__fixtures__/${name}`, 'utf8'));
+
+function feedOf(...names: readonly string[]) {
+  const feed = readFeed('instants-video.json');
+  feed.data.xdt_get_quick_snaps.items_ordered_by_time = names.map((name, index) => {
+    const items = readFeed(name).data.xdt_get_quick_snaps.items_ordered_by_time;
+    if (!Array.isArray(items)) throw new Error('Expected fixture items.');
+    return { ...items[0], id: `media-${index}`, strong_id__: `media-${index}` };
+  });
+  return feed;
+}
+
+const exportOf = (...modes: readonly ExportMode[]) =>
+  InstantsExport.make({
+    operations: modes.map((mode, index) =>
+      ExportOperation.make({
+        operationId: OperationId.make(`00000000-0000-4000-8000-00000000000${index}`),
+        itemNumber: HumanItemNumber.make(index + 1),
+        mode,
+      })
+    ),
+  });
+
+const silent = SilentExport.make({ reencode: 'allow' });
+const direct = DirectExport.make({});
+
+describe('an export whose runner dies', () => {
+  let harness: ExtensionHarness;
+
+  beforeEach(async () => {
+    vi.unstubAllGlobals();
+    harness = createExtensionHarness();
+    await harness.loadWorker();
+    harness.browser.windows.create.mockImplementation(async () => {
+      await harness.loadRunner();
+      return { id: 2, tabs: [{ id: 1 }] };
+    });
+  });
+
+  function killFirstRunner() {
+    const death = Promise.withResolvers<never>();
+    const deliver = harness.browser.tabs.sendMessage.getMockImplementation();
+    if (!deliver) throw new Error('Expected the harness runner.');
+    harness.browser.tabs.sendMessage.mockImplementationOnce((tabId, message) =>
+      Promise.race([deliver(tabId, message), death.promise])
+    );
+    return () => death.reject(new Error('The message channel closed.'));
+  }
+
+  async function historyItems() {
+    const { entries } = await harness.send<MessageResponse<'GET_DOWNLOAD_HISTORY'>>({
+      type: 'GET_DOWNLOAD_HISTORY',
+    });
+    return entries.flatMap(entry => ('itemIndex' in entry ? [entry.itemIndex] : [])).toSorted();
+  }
+
+  const succeeded = (itemNumber: number) =>
+    expect.objectContaining({ _tag: 'ItemSucceeded', itemNumber });
+
+  it('retries only what was not handed over, and still reports every item', async () => {
+    harness.setFetch(() =>
+      json(feedOf('instants-video.json', 'instants-photo.json', 'instants-photo.json'))
+    );
+    silentBrowser();
+    const answering = workerAdapter.onCreate;
+    workerAdapter.onCreate = () => {
+      workerAdapter.onCreate = answering;
+    };
+    const kill = killFirstRunner();
+
+    const finished = harness.command(exportOf(silent, direct, direct));
+    await vi.waitFor(async () => expect(await historyItems()).toEqual([1, 2]));
+    kill();
+
+    const event = await finished;
+    expect(event).toMatchObject({ _tag: 'Completed', result: { _tag: 'ExportResult' } });
+    if (event._tag !== 'Completed' || event.result._tag !== 'ExportResult') return;
+    expect(event.result.outcomes).toEqual([succeeded(2), succeeded(3), succeeded(1)]);
+    expect(harness.downloads).toHaveLength(3);
+    expect(await historyItems()).toEqual([0, 1, 2]);
+    expect(harness.browser.windows.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens no second runner when everything was handed over', async () => {
+    harness.setFetch(() => json(feedOf('instants-photo.json', 'instants-photo.json')));
+    const kill = killFirstRunner();
+    const deliver = harness.browser.runtime.sendMessage.getMockImplementation();
+    if (!deliver) throw new Error('Expected the harness worker.');
+    harness.browser.runtime.sendMessage.mockImplementation(message => {
+      const answered = deliver(message);
+      if (JSON.stringify(message).includes('RUNNER_SETTLED')) kill();
+      return answered;
+    });
+
+    const event = await harness.command(
+      exportOf(FrameExport.make({ timestampSeconds: 1 }), direct)
+    );
+
+    expect(event).toMatchObject({
+      _tag: 'Completed',
+      result: { outcomes: [{ itemNumber: 1 }, { itemNumber: 2 }] },
+    });
+    expect(harness.downloads).toHaveLength(2);
+    expect(await historyItems()).toEqual([0, 1]);
+    expect(harness.browser.windows.create).toHaveBeenCalledOnce();
+  });
+
+  it('retries the whole command when nothing had started', async () => {
+    harness.setFetch(() => json(feedOf('instants-video.json', 'instants-photo.json')));
+    silentBrowser();
+    harness.browser.tabs.sendMessage.mockRejectedValueOnce(new Error('No receiver.'));
+    const command = exportOf(silent, direct);
+
+    const event = await harness.command(command);
+
+    expect(event).toMatchObject({
+      _tag: 'Completed',
+      result: { outcomes: [{ _tag: 'ItemSucceeded' }, { _tag: 'ItemSucceeded' }] },
+    });
+    expect(harness.browser.tabs.sendMessage).toHaveBeenCalledTimes(2);
+    expect(harness.browser.tabs.sendMessage).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        command: expect.objectContaining({
+          operations: command.operations.map(({ operationId }) =>
+            expect.objectContaining({ operationId })
+          ),
+        }),
+      })
+    );
+    expect(harness.downloads).toHaveLength(2);
+    expect(await historyItems()).toEqual([0, 1]);
+  });
+});
