@@ -1223,6 +1223,9 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     const homePageReads = instagram.state.homePageReads;
 
     const nextRoundAt = now + 12 * 60 * 60_000;
+    await harness.local.set({ 'watch-scheduler': schedule(nextRoundAt, []) });
+    expect(await screen.findByText(/^Checking, 1 first check left · /)).toBeDefined();
+
     await harness.local.set({
       'watch-store': {
         version: 2,

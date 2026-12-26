@@ -6,6 +6,7 @@ import {
   WatchCheck,
   WatchList,
   WatchLifecycle,
+  WatchSet,
   type WatchCommand,
   type WatchResult,
 } from '@gramgrab/protocol';
@@ -102,6 +103,134 @@ async function wake(minutes = 3) {
 const schedule = async () => (await run(WatchList.make(), 'WatchListResult')).schedule;
 
 describe('Watch scheduling', () => {
+  describe('first checks between rounds', () => {
+    const watchOf = (targetId: string) =>
+      Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store')).watches.find(
+        watch => watch.targetId === targetId
+      )!;
+    const selector = (accountId: string) => AccountIdSelector.make({ accountId });
+    const lifecycle = (operation: 'pause' | 'resume') =>
+      run(
+        WatchLifecycle.make({ operation, watches: [selector(OTHER.id)] }),
+        'WatchLifecycleResult'
+      );
+    const otherChecks = () => storyRequests().filter(id => id === OTHER.id).length;
+
+    beforeEach(async () => {
+      await add(TARGET.username);
+      await wake();
+      await vi.advanceTimersByTimeAsync(HOUR);
+    });
+
+    async function nextRoundFinds(targetId: string) {
+      await vi.advanceTimersByTimeAsync((await schedule()).nextRoundAt! - Date.now());
+      await wake(5);
+      return watchOf(targetId).discoveries.map(({ ref }) => ref._tag);
+    }
+
+    it('checks a new Watch without waiting for the round, so the round finds later media', async () => {
+      const before = (await schedule()).nextRoundAt;
+      await add(OTHER.username);
+      await wake();
+      expect(otherChecks()).toBe(1);
+      expect((await schedule()).nextRoundAt).toBe(before);
+
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      instagram.state.stories[OTHER.id] = storyResponse(OTHER.id, [
+        { id: '777', takenAt: Math.floor(Date.now() / 1000) },
+      ]);
+      expect(await nextRoundFinds(OTHER.id)).toEqual(['Story']);
+    });
+
+    it('checks only the kind turned on later, so the round finds its later media', async () => {
+      await run(
+        WatchSet.make({ watch: selector(TARGET.id), kinds: ['stories', 'posts'] }),
+        'WatchSetResult'
+      );
+      await wake();
+      expect(storyRequests()).toHaveLength(1);
+      expect(watchOf(TARGET.id).tracking.posts?.baselineCutoff).toBeTypeOf('number');
+
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      instagram.state.posts = {
+        '': postsPage([{ id: '888', takenAt: Math.floor(Date.now() / 1000) }]),
+      };
+      expect(await nextRoundFinds(TARGET.id)).toEqual(['Post']);
+    });
+
+    it('gives a failed first check the usual single retry an hour later', async () => {
+      await add(OTHER.username);
+      instagram.state.storyStatus = 500;
+      await wake();
+      await wake();
+      const failed = otherChecks();
+      await vi.advanceTimersByTimeAsync(HOUR);
+      await wake();
+      const retried = otherChecks();
+      await vi.advanceTimersByTimeAsync(2 * HOUR);
+      await wake();
+
+      expect(failed).toBe(1);
+      expect(retried).toBe(2);
+      expect(otherChecks()).toBe(2);
+    });
+
+    it('does not repeat a first check the store could not record, even after a restart', async () => {
+      await add(OTHER.username);
+      harness.local.failWrites = true;
+      await wake();
+      await wake();
+      await harness.loadWorker();
+      await wake();
+      expect(otherChecks()).toBe(1);
+
+      harness.local.failWrites = false;
+      await nextRoundFinds(OTHER.id);
+      expect(otherChecks()).toBe(2);
+      expect(watchOf(OTHER.id).tracking.stories?.baselineCutoff).toBeTypeOf('number');
+    });
+
+    it('leaves a paused Watch alone until it is resumed', async () => {
+      await add(OTHER.username);
+      await lifecycle('pause');
+      await wake();
+      expect(otherChecks()).toBe(0);
+
+      await lifecycle('resume');
+      await wake();
+      expect(otherChecks()).toBe(1);
+    });
+
+    it('reads the viewer once, not every wake, while another login is signed in', async () => {
+      await add(OTHER.username);
+      instagram.state.viewer = { id: '4004', username: 'instagram' };
+      const reads = instagram.state.homePageReads;
+      for (let minute = 0; minute < 10; minute++) await wake(1);
+      expect(otherChecks()).toBe(0);
+      expect(instagram.state.homePageReads).toBe(reads + 1);
+    });
+
+    it('shares one Instants feed and lets a manual check go before the first checks left', async () => {
+      instagram.state.accounts['target.three'] = { id: '4005' };
+      harness.setFetch((url, init) => {
+        const body = init?.body instanceof URLSearchParams ? init.body : undefined;
+        if (body?.get('doc_id') !== '28036671149327607') return instagram.handle(url, init);
+        const id = JSON.parse(body.get('variables') ?? '{}').id as string;
+        return json({ data: { user: { id, username: `target.${id}` } } });
+      });
+      await add(OTHER.username, ['stories', 'instants']);
+      await add('target.three', ['stories', 'instants']);
+      harness.fireAlarm('watch-pump');
+      while (otherChecks() === 0) await vi.advanceTimersByTimeAsync(1_000);
+      await run(WatchCheck.make({ watches: [selector(TARGET.id)] }), 'WatchCheckResult');
+      expect(storyRequests()).toEqual([OTHER.id, TARGET.id]);
+
+      await wake();
+      expect(storyRequests()).toEqual([OTHER.id, TARGET.id, '4005']);
+      expect(instagram.state.instantsRequests).toBe(1);
+    });
+  });
+
   it('makes no idle requests between rounds or while all Watches are paused', async () => {
     await add(TARGET.username);
     await wake();
