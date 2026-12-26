@@ -44,8 +44,12 @@ export async function claimTemporaryFiles(operationIds: readonly string[]) {
       )
     )
   );
+  const unfinished = [...operationIds];
   return {
-    release: (operationId: string) => claims.get(operationId)?.(),
+    release: (operationId: string) => {
+      unfinished.splice(unfinished.indexOf(operationId), 1);
+      if (!unfinished.includes(operationId)) claims.get(operationId)?.();
+    },
     releaseAll: () => claims.forEach(release => release()),
   };
 }

@@ -170,6 +170,20 @@ describe('temporary file cleanup', () => {
     expect(remaining()).toEqual(names);
   });
 
+  it('keeps the files of a video that a batch lists twice until both are finished', async () => {
+    const names = writeFiles('twice', { owner: 'worker', updatedAt: Date.now() - 25 * HOUR });
+    const retryable = writeFiles('retryable', { owner: 'worker' });
+    const files = await claimTemporaryFiles(['twice', 'twice']);
+
+    files.release('twice');
+    await wake();
+    expect(remaining()).toEqual([...names, ...retryable]);
+
+    files.release('twice');
+    await wake();
+    expect(remaining()).toEqual(retryable);
+  });
+
   it('keeps a download that starts while a pass is running', async () => {
     const { downloadId, names } = await startDownload('retried');
     settleDownload(downloadId, 'complete');

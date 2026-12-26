@@ -38,7 +38,7 @@ function operation(index: number): AttemptOperation {
   };
 }
 
-function inspected(operationId: OperationId, requestId: RequestId) {
+function inspected(operationId: OperationId, requestId: RequestId, copyCompatible = true) {
   return SilentInspected.make({
     preflight: SilentPreflight.make({
       requestId,
@@ -48,7 +48,7 @@ function inspected(operationId: OperationId, requestId: RequestId) {
       durationSeconds: 1,
       width: 16,
       height: 16,
-      copyCompatible: true,
+      copyCompatible,
     }),
   });
 }
@@ -194,11 +194,12 @@ describe('silent video batch', () => {
       if (!request.requestId || !request.operationId) return;
       if (request._tag === 'inspect') {
         directory.files.set(`${request.operationId}.source.mp4`, ['input']);
-        const response = inspected(request.operationId, request.requestId);
         worker.respond(
-          request.operationId === waiting.operationId
-            ? { ...response, preflight: { ...response.preflight, copyCompatible: false } }
-            : response
+          inspected(
+            request.operationId,
+            request.requestId,
+            request.operationId !== waiting.operationId
+          )
         );
       }
       if (request._tag === 'process')
