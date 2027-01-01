@@ -396,7 +396,7 @@ function ReencodeConsent({
       <button className="opt-btn opt-ghost" onClick={onDecline}>
         {decline}
       </button>
-      <button className="opt-btn" onClick={onApprove}>
+      <button className="opt-btn opt-primary" onClick={onApprove}>
         {approve}
       </button>
     </section>

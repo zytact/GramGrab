@@ -773,11 +773,14 @@ function WatchRow({
   const enabled = watch.enabled && !item.held;
   return (
     <button
-      className={`opt-item ${active ? 'active' : ''} ${enabled ? '' : 'opt-dim'}`}
+      className={`opt-item ${active ? 'active' : ''}`}
       aria-labelledby={`watch-account-${watch.watchId}`}
       onClick={onOpen}
     >
-      <Ring remaining={expiresAt === undefined ? 0 : storyRemaining(expiresAt, now)}>
+      <Ring
+        remaining={expiresAt === undefined ? 0 : storyRemaining(expiresAt, now)}
+        muted={!enabled}
+      >
         <Avatar
           src={avatar}
           username={watch.username}

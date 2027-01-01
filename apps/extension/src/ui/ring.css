@@ -20,9 +20,19 @@
       var(--bg) calc(100% - var(--ring-width)),
       transparent calc(100% - var(--ring-width) + 0.6px)
     ),
-    conic-gradient(var(--ring) var(--remaining), var(--track) 0);
+    conic-gradient(var(--ring) var(--remaining), var(--ring-track, var(--track)) 0);
   transition: --remaining 0.9s var(--settle);
   animation: ring-sweep 0.9s var(--settle);
+}
+
+.ring.urgent {
+  --ring-track: color-mix(in srgb, var(--ring) 32%, var(--bg));
+}
+
+.ring.urgent ~ small,
+.item-expiry.urgent {
+  color: var(--ring);
+  font-weight: 600;
 }
 
 .ring.muted img {
