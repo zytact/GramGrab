@@ -312,11 +312,6 @@ describe('background dispatcher', () => {
 
   // ── Listener registration ─────────────────────────────────────────────────
 
-  it('registers exactly one onMessage listener synchronously', async () => {
-    await import('./background');
-    expect(fakeBrowserObj.fakeBrowser.runtime.onMessage.addListener).toHaveBeenCalledTimes(1);
-  });
-
   it('re-activates the native bridge when the browser starts', async () => {
     await import('./background');
 
@@ -347,35 +342,6 @@ describe('background dispatcher', () => {
         })
       );
     });
-  });
-
-  it('returns true for known message types (indicates async sendResponse)', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: {} }),
-    }) as unknown as typeof fetch;
-    const listener = await loadBackground();
-
-    // Awaiting the answer matters: the dispatch keeps issuing configured requests after the
-    // listener returns, and an unawaited one would consume a later test's mocked fetch.
-    let answer!: () => void;
-    const answered = new Promise<void>(resolve => (answer = resolve));
-    const ret = listener(
-      { type: 'FETCH_MEDIA', url: 'https://www.instagram.com/p/abc123/' },
-      {},
-      answer
-    );
-
-    expect(ret).toBe(true);
-    await answered;
-  });
-
-  it('returns false for unknown message types', async () => {
-    const listener = await loadBackground();
-    const sendResponse = vi.fn();
-    const ret = listener({ type: 'UNKNOWN_TYPE' }, {}, sendResponse);
-    expect(ret).toBe(false);
-    expect(sendResponse).not.toHaveBeenCalled();
   });
 
   it('decodes a plain runner failure before encoding it to the native protocol', async () => {

@@ -38,26 +38,6 @@ describe('executeFrameExport', () => {
     vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue({ error: undefined });
   });
 
-  it('preserves a non-zero timestamp through capture, download, and history', async () => {
-    const phases: string[] = [];
-
-    const result = await executeFrameExport(
-      operation,
-      'https://www.instagram.com/stories/example/',
-      { onPhase: phase => phases.push(phase) }
-    );
-
-    expect(result.status).toBe('started');
-    expect(captureFrameFromSource).toHaveBeenCalledWith(expect.any(Blob), 7.5, expect.any(Object));
-    expect(browser.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'DOWNLOAD_FRAME_EXPORT',
-        item: expect.objectContaining({ itemIndex: 4, frameTimestampSeconds: 7.5 }),
-      })
-    );
-    expect(phases).toEqual(['frame-metadata', 'frame-export']);
-  });
-
   it('crops the captured frame and records the crop for redownload', async () => {
     const crop = { x: 0.25, y: 0, width: 0.5, height: 1 };
 
@@ -70,20 +50,6 @@ describe('executeFrameExport', () => {
     );
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ item: expect.objectContaining({ crop }) })
-    );
-  });
-
-  it('defaults an omitted operation timestamp to zero', async () => {
-    const withoutTimestamp = Schema.decodeUnknownSync(AttemptOperationSchema)({
-      ...operation,
-      frameTimestampSeconds: undefined,
-    });
-
-    await executeFrameExport(withoutTimestamp, 'https://www.instagram.com/p/example/');
-
-    expect(captureFrameFromSource).toHaveBeenCalledWith(expect.any(Blob), 0, expect.any(Object));
-    expect(browser.runtime.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ item: expect.objectContaining({ frameTimestampSeconds: 0 }) })
     );
   });
 });

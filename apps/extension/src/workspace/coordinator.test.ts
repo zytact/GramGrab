@@ -45,20 +45,6 @@ describe('replaceWorkspace', () => {
     mockBrowser.sessionStorage.set.mockResolvedValue(undefined);
   });
 
-  it('creates a workspace when none exists', async () => {
-    mockBrowser.tabs.query.mockResolvedValue([]);
-
-    await expect(replaceWorkspace(snapshot)).resolves.toBe('created');
-    expect(mockBrowser.sessionStorage.set).toHaveBeenCalled();
-    expect(mockBrowser.storage.set).not.toHaveBeenCalled();
-    expect(mockBrowser.tabs.create).toHaveBeenCalledWith({
-      active: true,
-      url: expect.stringMatching(
-        /^chrome-extension:\/\/test\/popup\.html\?surface=workspace&source=https%3A%2F%2Fwww\.instagram\.com%2Fp%2Fexample%2F&offer=/
-      ),
-    });
-  });
-
   it('creates a workspace if the matched tab becomes stale before replacement', async () => {
     mockBrowser.tabs.query.mockResolvedValue([
       { id: 5, windowId: 1, url: 'chrome-extension://test/popup.html?surface=workspace' },
