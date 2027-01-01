@@ -43,6 +43,17 @@ Before opening a pull request, run an adversarial code review against your diff 
 
 Pull request titles must follow [Conventional Commits](https://www.conventionalcommits.org/), such as `fix:`, `feat:`, `refactor:`, `docs:`, or `chore:`. [release-please](https://github.com/googleapis/release-please) reads merged titles to bump the version, write `CHANGELOG.md`, and create the GitHub release, which triggers the release workflow to build and sign assets. See [docs/releasing.md](docs/releasing.md) for details.
 
+## Extension icon
+
+`apps/extension/icons/icon.svg` is the source. After editing it, regenerate the PNGs with ImageMagick and commit them together:
+
+```bash
+cd apps/extension/icons
+for size in 16 48 96 128; do
+  magick -background none -density 1152 icon.svg -filter Box -resize "${size}x${size}" -strip "PNG32:icon-${size}.png"
+done
+```
+
 ## Dependency policy
 
 The committed `pnpm-lock.yaml` is authoritative for reproducible installs. CI uses `vp install --frozen-lockfile` and fails when dependency declarations and the lockfile drift.
