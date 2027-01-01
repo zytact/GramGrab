@@ -298,6 +298,29 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     );
   });
 
+  it('keeps the toast while it is still focused after the pointer leaves, and undoes once', async () => {
+    seedWatchWithProblemAndEntry();
+    const user = withUndoClock();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    await user.click(await screen.findByRole('button', { name: /^Remove / }));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    await user.hover(undo);
+    act(() => undo.focus());
+    await user.unhover(undo);
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+    expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
+
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+
+    await screen.findByRole('checkbox', { name: /^Select inbox item/ });
+    const restores = harness.browser.runtime.sendMessage.mock.calls.filter(([message]) =>
+      JSON.stringify(message).includes('WATCH_INBOX_RESTORE')
+    );
+    expect(restores).toHaveLength(1);
+  });
+
   it('offers no Undo for an entry already removed elsewhere', async () => {
     seedWatchWithProblemAndEntry();
     const user = withUndoClock();

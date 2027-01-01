@@ -24,11 +24,12 @@ function ModalDialog({
       className="quality-dialog"
       role={role}
       aria-labelledby={titleId}
-      onCancel={event => {
+      onClose={onClose}
+      onMouseDown={event => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        onClose();
+        event.currentTarget.close();
       }}
-      onMouseDown={event => event.target === event.currentTarget && onClose()}
     >
       <div className="quality-dialog-body">{children}</div>
     </dialog>

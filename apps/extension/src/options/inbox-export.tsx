@@ -94,37 +94,76 @@ const available = (selection: ReadonlyMap<string, DiscoverySummary>) =>
 const fileCount = (entry: DiscoverySummary) =>
   entry.unavailable ? 0 : (entry.childCount ?? 1) - (entry.missingChildren ?? 0);
 
-function useUndoWindow() {
-  const [removed, setRemoved] = useState<ReadonlyMap<string, DiscoverySummary>>(new Map());
-  const ticked = useRef<ReadonlySet<string>>(new Set());
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const close = () => {
-    clearTimeout(timer.current);
-    setRemoved(new Map());
-    ticked.current = new Set();
+async function restoreEntries(
+  entries: readonly DiscoverySummary[],
+  loginOf: (watchId: string) => InstagramLogin
+) {
+  let code: FailureCode | undefined;
+  for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
+    const { failure } = await sendMessage({
+      type: 'WATCH_INBOX_RESTORE',
+      entryIds: group.map(entry => entry.entryId),
+      login,
+    });
+    if (failure?._tag === 'CommandFailure') code = failure.failure.code;
+  }
+  return code;
+}
+
+function useRestoredFocus() {
+  const [restored, setRestored] = useState<string>();
+  const turn = useRef(0);
+  const clearRestored = useCallback(() => {
+    turn.current++;
+    setRestored(undefined);
+  }, []);
+  const trackRestored = () => {
+    const started = turn.current;
+    return (entryId: string | undefined) => {
+      if (started === turn.current) setRestored(entryId);
+    };
   };
-  const restart = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(close, UNDO_MS);
+  return { restored, clearRestored, trackRestored };
+}
+
+interface RemovedEntry {
+  readonly entry: DiscoverySummary;
+  readonly ticked: boolean;
+}
+
+const tickedOnly = (items: readonly RemovedEntry[]) =>
+  items.filter(item => item.ticked).map(({ entry }) => [entry.entryId, entry] as const);
+
+function useUndoWindow() {
+  const removed = useRef<ReadonlyMap<string, RemovedEntry>>(new Map());
+  const withdrawn = useRef<ReadonlySet<string>>(new Set());
+  const [size, setSize] = useState(0);
+  const update = (next: ReadonlyMap<string, RemovedEntry>) => {
+    removed.current = next;
+    setSize(next.size);
   };
   return {
-    size: removed.size,
-    hold: () => clearTimeout(timer.current),
-    restart,
-    offer: (entries: readonly DiscoverySummary[], isTicked: (id: string) => boolean) => {
-      const ids = entries.map(entry => entry.entryId);
-      setRemoved(new Map([...removed, ...entries.map(entry => [entry.entryId, entry] as const)]));
-      ticked.current = new Set([...ticked.current, ...ids.filter(isTicked)]);
-      restart();
+    size,
+    close: () => update(new Map()),
+    offer: (added: readonly RemovedEntry[]) => {
+      const ids = new Set(added.map(({ entry }) => entry.entryId));
+      withdrawn.current = new Set([...withdrawn.current].filter(id => !ids.has(id)));
+      update(
+        new Map([...removed.current, ...added.map(item => [item.entry.entryId, item] as const)])
+      );
     },
-    withdraw: (ids: ReadonlySet<string>) => setRemoved(current => withoutIds(current, ids)),
+    withdraw: (ids: ReadonlySet<string>) => {
+      withdrawn.current = new Set([...withdrawn.current, ...ids]);
+      update(withoutIds(removed.current, ids));
+    },
+    untick: () =>
+      update(new Map([...removed.current].map(([id, item]) => [id, { ...item, ticked: false }]))),
     take: () => {
-      const entries = [...removed.values()];
-      const reselect = entries.filter(entry => ticked.current.has(entry.entryId));
-      close();
-      return { entries, reselect };
+      const taken = [...removed.current.values()];
+      update(new Map());
+      return taken;
     },
+    isWithdrawn: (id: string) => withdrawn.current.has(id),
   };
 }
 
@@ -145,8 +184,7 @@ function useInboxExport(
   /** Entries removed or being removed, hidden until Undo brings them back. */
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
   const pending = useUndoWindow();
-  const [restored, setRestored] = useState<string>();
-  const clearRestored = useCallback(() => setRestored(undefined), []);
+  const { restored, clearRestored, trackRestored } = useRestoredFocus();
   /** Settles once every removal sent so far has, so Undo never overtakes one. */
   const removals = useRef<Promise<unknown>>(Promise.resolve());
   const [editing, setEditing] = useState(false);
@@ -266,28 +304,23 @@ function useInboxExport(
   };
   /** Puts the entries of the pending Undo back, once every removal sent so far has settled. */
   const undoRemove = async () => {
-    const { entries, reselect } = pending.take();
+    const taken = pending.take();
+    if (taken.length === 0) return;
+    const focusRestored = trackRestored();
     await removals.current;
+    const back = taken.filter(({ entry }) => !pending.isWithdrawn(entry.entryId));
+    const entries = back.map(({ entry }) => entry);
     try {
-      for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
-        const { failure } = await sendMessage({
-          type: 'WATCH_INBOX_RESTORE',
-          entryIds: group.map(entry => entry.entryId),
-          login,
-        });
-        if (failure?._tag === 'CommandFailure')
-          setFailure(FAILURE_PRESENTATION[failure.failure.code].title);
-      }
+      const code = await restoreEntries(entries, loginOf);
+      if (code) setFailure(FAILURE_PRESENTATION[code].title);
     } catch {
       setFailure(FAILURE_PRESENTATION.DOWNLOAD_UNEXPECTED_FAILURE.title);
     } finally {
       await onChanged().catch(() => {});
       const ids = new Set(entries.map(entry => entry.entryId));
       setRemoving(current => new Set([...current].filter(id => !ids.has(id))));
-      setPicked(
-        current => new Map([...current, ...reselect.map(entry => [entry.entryId, entry] as const)])
-      );
-      setRestored(entries[0]?.entryId);
+      setPicked(current => new Map([...current, ...tickedOnly(back)]));
+      focusRestored(entries[0]?.entryId);
     }
   };
   return {
@@ -328,7 +361,7 @@ function useInboxExport(
       const ids = new Set(targets.map(entry => entry.entryId));
       select(withoutIds(selected, ids));
       setRemoving(current => new Set([...current, ...ids]));
-      pending.offer(targets, id => selected.has(id));
+      pending.offer(targets.map(entry => ({ entry, ticked: selected.has(entry.entryId) })));
       const removal = execute(
         perLogin(
           targets,
@@ -344,8 +377,7 @@ function useInboxExport(
       removals.current = Promise.all([removals.current, removal]);
     },
     undoRemove: () => void undoRemove(),
-    holdUndo: pending.hold,
-    expireUndo: pending.restart,
+    expireUndo: pending.close,
     restored,
     clearRestored,
     selectAll: (targets: readonly DiscoverySummary[]) =>
@@ -366,6 +398,8 @@ function useInboxExport(
       setEditing(false);
       setPicked(new Map());
       setFailure(undefined);
+      pending.untick();
+      clearRestored();
     },
     toggle: (entry: DiscoverySummary) => {
       const next = new Map(selected);
@@ -536,15 +570,22 @@ const isTextField = (target: EventTarget | null) =>
 function UndoToast({
   count,
   onUndo,
-  onHold,
-  onRelease,
+  onExpire,
 }: {
   count: number;
   onUndo: () => void;
-  onHold: () => void;
-  onRelease: () => void;
+  onExpire: () => void;
 }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const undo = useLatest(onUndo);
+  const expire = useLatest(onExpire);
+  const held = hovered || focused;
+  useEffect(() => {
+    if (held) return;
+    const timer = setTimeout(() => expire.current(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [held, count, expire]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === 'z';
@@ -559,10 +600,10 @@ function UndoToast({
     <div
       className="opt-toast"
       role="status"
-      onMouseEnter={onHold}
-      onMouseLeave={onRelease}
-      onFocus={onHold}
-      onBlur={onRelease}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       Removed {plural(count, 'entry', 'entries')}.
       <button
@@ -592,12 +633,7 @@ export function InboxActionBar() {
       )}
       <div className="opt-action-dock">
         {value.undoable > 0 && (
-          <UndoToast
-            count={value.undoable}
-            onUndo={value.undoRemove}
-            onHold={value.holdUndo}
-            onRelease={value.expireUndo}
-          />
+          <UndoToast count={value.undoable} onUndo={value.undoRemove} onExpire={value.expireUndo} />
         )}
         {chosen.length > 0 && (
           <div className="opt-selection-bar" role="toolbar" aria-label="Selected inbox entries">

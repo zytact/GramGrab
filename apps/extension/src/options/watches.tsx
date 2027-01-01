@@ -1725,8 +1725,10 @@ function Console({
   };
   const run: Run = async (command, login) => {
     const response = await send(command, login);
-    if (!response.failure && response.result._tag === 'WatchAddResult')
+    if (!response.failure && response.result._tag === 'WatchAddResult') {
+      exporter.clearRestored();
       setView({ watchId: response.result.watch.watchId });
+    }
     return response.failure;
   };
 
