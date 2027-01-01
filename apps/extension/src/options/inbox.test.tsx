@@ -231,7 +231,10 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
         return send(message);
       });
       await user.click(within(rows()[0]!).getByText('Remove'));
-      expect(within(rows()[0]!).getByText('Download')).toHaveProperty('disabled', true);
+      expect(within(rows()[0]!).getByRole('button', { name: 'Download' })).toHaveProperty(
+        'disabled',
+        true
+      );
       for (const shown of [ROW_CHUNK, ROW_CHUNK * 2]) {
         act(() => screen.getByText(/^Show more/).focus());
         await user.keyboard('{Enter}');
@@ -748,6 +751,25 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
       login: 'main',
     });
     expect(screen.getByText('Pick a Watch on the left to change it.')).toBeDefined();
+  });
+
+  it('shows a clicked entry larger beside the list until another view opens', async () => {
+    seedWatchWithProblemAndEntry();
+    const user = userEvent.setup();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    await user.click(await screen.findByRole('button', { name: 'Preview @instagram' }));
+
+    const peek = screen.getByRole('region', { name: 'Preview of @instagram' });
+    expect(within(peek).getByRole('link', { name: 'Open in Instagram' })).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: /^Needs you/ }));
+    expect(screen.queryByRole('region', { name: 'Preview of @instagram' })).toBeNull();
+
+    await user.click(await findSidebarButton(/^@instagram/));
+    await user.click(await screen.findByRole('button', { name: 'Preview @instagram' }));
+    expect(screen.getByRole('region', { name: 'Preview of @instagram' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Pause checks' })).toBeDefined();
   });
 
   it('reuses a thumbnail kept in session storage when the page opens again', async () => {
