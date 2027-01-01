@@ -144,6 +144,33 @@ function CaptureButton({ capture, disabled }: Pick<PanelProps, 'capture' | 'disa
   );
 }
 
+function CaptureDetail({
+  capture: { failure, state },
+  onCopyDiagnostics,
+}: Pick<PanelProps, 'capture' | 'onCopyDiagnostics'>) {
+  if (!failure)
+    return (
+      <>
+        <p>{state.message}</p>
+        <p className="capture-note">
+          One click captures only the already-visible photo or video. GramGrab holds it until you
+          download it or close the popup.
+        </p>
+      </>
+    );
+  const { explanation, actions } = presentationForFailure(failure);
+  return (
+    <>
+      <p>{explanation}</p>
+      <CaptureFailure
+        failure={failure}
+        canCopyDiagnostics={actions.includes('copy-diagnostics')}
+        onCopyDiagnostics={onCopyDiagnostics}
+      />
+    </>
+  );
+}
+
 function WhatsAppCaptureReady({
   capture,
   disabled,
@@ -163,19 +190,7 @@ function WhatsAppCaptureReady({
         )
       }
     >
-      <p>{presentation?.explanation ?? state.message}</p>
-      {capture.failure ? (
-        <CaptureFailure
-          failure={capture.failure}
-          canCopyDiagnostics={presentation?.actions.includes('copy-diagnostics') ?? false}
-          onCopyDiagnostics={onCopyDiagnostics}
-        />
-      ) : (
-        <p className="capture-note">
-          One click captures only the already-visible photo or video. GramGrab holds it until you
-          download it or close the popup.
-        </p>
-      )}
+      <CaptureDetail capture={capture} onCopyDiagnostics={onCopyDiagnostics} />
     </CaptureShell>
   );
 }
