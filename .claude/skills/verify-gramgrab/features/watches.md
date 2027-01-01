@@ -73,7 +73,7 @@ size.
 ## Watch inbox
 
 An open Watch shows its health, then an `Inbox (N)` heading and its collected
-entries with `Select inbox item` checkboxes. Entries it found but never
+entries with `Select inbox item` checkboxes, each control named after its entry. Entries it found but never
 collected, or that were removed, do not appear. A notification click opens
 `options.html#watch=<id>`, which lands on the same view.
 
@@ -271,7 +271,10 @@ selection and removes them in the worker at once: each discovery's
 `collect.removedAt` is set before the toast fades. A `[role=status]` toast
 `Removed N entries.` with `Undo` stands 5 seconds; a second removal joins the
 first and restarts it. `Undo` puts back only the entries this page removed,
-clearing their `removedAt`. Closing the page while the toast stands keeps the
+clearing their `removedAt`, ticks the ones that were ticked and focuses the first.
+`Ctrl+Z` does the same from anywhere but a text field, and the 5 seconds wait
+while the toast is hovered or focused. A row's `Remove` moves focus to the next
+row's preview button. Closing the page while the toast stands keeps the
 removal.
 
 1. In All inbox and in a Watch's Inbox tab, `Select all` ticks every
