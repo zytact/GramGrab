@@ -2,7 +2,7 @@
 
 **GramGrab** is a Manifest V3 browser extension for Chromium browsers and Firefox. It downloads media through your own browser session, with no third-party service in between. It handles Instagram posts, carousels, reels, stories, highlights, Instants, and profile pictures, plus the WhatsApp Web Status you are viewing. An optional `gramgrab` CLI drives the same operations from a terminal.
 
-![GramGrab popup showing rings for watched accounts, a grid of carousel results, and one photo open for editing.](docs/assets/gramgrab-popup.webp)
+![GramGrab popup showing rings for watched accounts, a grid of results from one post, and a video open with its frame picker.](docs/assets/gramgrab-popup.webp)
 
 Operation failures use stable symbolic codes and action-led recovery. See [the error model](docs/error-model.md) for the canonical registry and diagnostics policy.
 
