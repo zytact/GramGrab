@@ -225,11 +225,11 @@ function useInboxExport(
   const select = (next: ReadonlyMap<string, DiscoverySummary>) => {
     setPicked(next);
     const previewable = available(next);
-    if (editing && previewable.length > 0) void media.sync(previewable);
-    else {
+    if (previewable.length === 0) {
       media.clear();
       setEditing(false);
-    }
+    } else if (editing) void media.sync(previewable);
+    else media.keepOnly(new Set(previewable.map(entry => entry.entryId)));
   };
   /** Puts the entries of the pending Undo back, once every removal sent so far has settled. */
   const undoRemove = async () => {
@@ -320,7 +320,7 @@ function useInboxExport(
       void media.sync(entries);
     },
     closeEditor: () => {
-      media.clear();
+      media.suspend();
       setCropConsent(false);
       setEditing(false);
     },
@@ -528,21 +528,23 @@ export function InboxActionBar() {
               Remove
             </button>
             {!value.editing && (
-              <button
-                className="opt-btn opt-ghost"
-                disabled={value.busy || value.entries.length === 0}
-                onClick={value.edit}
-              >
-                Edit before download
-              </button>
+              <>
+                <button
+                  className="opt-btn opt-ghost"
+                  disabled={value.busy || value.entries.length === 0}
+                  onClick={value.edit}
+                >
+                  {value.media.edited ? 'Continue editing' : 'Edit before download'}
+                </button>
+                <button
+                  className="opt-btn opt-primary"
+                  disabled={value.busy || files === 0}
+                  onClick={value.downloadSelected}
+                >
+                  Download {value.media.edited ? plural(files, 'original', 'originals') : files}
+                </button>
+              </>
             )}
-            <button
-              className="opt-btn"
-              disabled={value.busy || files === 0}
-              onClick={value.downloadSelected}
-            >
-              Download {files}
-            </button>
           </div>
         )}
       </div>

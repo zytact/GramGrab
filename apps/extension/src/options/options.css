@@ -693,13 +693,13 @@
   background: color-mix(in srgb, var(--bg) 18%, transparent);
 }
 
-.opt-selection-bar .opt-btn:last-child {
+.opt-selection-bar .opt-primary {
   padding-inline: 20px;
   background: var(--action);
   color: #fff;
 }
 
-.opt-selection-bar .opt-btn:last-child:hover:not(:disabled) {
+.opt-selection-bar .opt-primary:hover:not(:disabled) {
   background: var(--action-hover);
 }
 

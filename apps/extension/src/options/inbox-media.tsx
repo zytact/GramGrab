@@ -213,6 +213,17 @@ export function useInboxMedia(
     clearPreview();
     setNotices(new Map());
   };
+  const keepOnly = (kept: ReadonlySet<string>) => {
+    const { requested } = loaderRef.current;
+    for (const id of requested.keys()) if (!kept.has(id)) requested.delete(id);
+    setItems(previous => previous.filter(item => kept.has(item.entryId)));
+    setNotices(previous => new Map([...previous].filter(([id]) => kept.has(id))));
+  };
+  const suspend = () => {
+    keepOnly(new Set(items.map(item => item.entryId)));
+    loaderRef.current.refusal = undefined;
+    setCropIndex(undefined);
+  };
   /**
    * Shows previews for exactly `entries`. Loaded ones keep their edits; the rest load a few at a
    * time, and once one is refused for a rate limit or sign-out the others are not sent.
@@ -220,10 +231,7 @@ export function useInboxMedia(
   const sync = async (entries: readonly DiscoverySummary[]) => {
     const current = generation.current;
     const loader = loaderRef.current;
-    const ids = new Set(entries.map(entry => entry.entryId));
-    for (const id of loader.requested.keys()) if (!ids.has(id)) loader.requested.delete(id);
-    setItems(previous => previous.filter(item => ids.has(item.entryId)));
-    setNotices(previous => new Map([...previous].filter(([id]) => ids.has(id))));
+    keepOnly(new Set(entries.map(entry => entry.entryId)));
     const missing = entries.filter(entry => !loader.requested.has(entry.entryId));
     if (missing.length === 0) return;
     const tokens = missing.map(entry => {
@@ -375,6 +383,14 @@ export function useInboxMedia(
     progress,
     notices: [...notices.values()].flat(),
     selections,
+    edited: items.some(
+      item =>
+        !item.selected ||
+        item.rotation ||
+        item.crop ||
+        frames[item.index]?.enabled ||
+        silent.has(item.index)
+    ),
     /** A selected video export is cropped, which re-encodes it, so it needs consent first. */
     cropsVideo: chosen.some(
       item => item.type === 'video' && item.crop && !frames[item.index]?.enabled
@@ -390,6 +406,8 @@ export function useInboxMedia(
       ),
     clear,
     clearPreview,
+    keepOnly,
+    suspend,
     sync,
     actions: {
       onToggle: (index: number) =>
