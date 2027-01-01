@@ -1,0 +1,117 @@
+import { useState } from 'react';
+import type { AttemptEntry } from '../download/attempt';
+import { formatFrameTimestamp } from '../frame-export/timestamp';
+import { Icon, type IconName } from '../ui/icon';
+import { itemNumber, type ItemRuntime, type MediaItem } from './media-item';
+
+type GridItemProps = {
+  item: MediaItem;
+  runtime: ItemRuntime;
+  order: number | undefined;
+  current: boolean;
+  disabled: boolean;
+  attemptEntry: AttemptEntry | undefined;
+  onOpen: (source: HTMLElement) => void;
+  onToggle: () => void;
+  onPreviewError: () => void;
+};
+
+const OUTCOME: Record<AttemptEntry['outcome']['status'], { label: string; icon?: IconName }> = {
+  pending: { label: 'downloading' },
+  started: { label: 'download started', icon: 'check' },
+  failed: { label: 'failed', icon: 'alert' },
+  skipped: { label: 'skipped', icon: 'close' },
+  'not-attempted': { label: 'not attempted', icon: 'close' },
+};
+
+function OutcomeBadge({ entry, number }: { entry: AttemptEntry; number: string }) {
+  const { status } = entry.outcome;
+  const { label, icon } = OUTCOME[status];
+  const progress = entry.outcome.status === 'pending' ? entry.outcome.progress : undefined;
+  return (
+    <span
+      className={`outcome-badge ${status}`}
+      role="img"
+      aria-label={`Item ${number} ${label}`}
+      data-measured={progress !== undefined}
+      style={{ '--progress': `${(progress ?? 0) * 100}%` }}
+    >
+      {icon && <Icon name={icon} />}
+    </span>
+  );
+}
+
+function VideoThumbnail({ item }: { item: MediaItem }) {
+  const [posterFailed, setPosterFailed] = useState(false);
+  return item.previewUrl && !posterFailed ? (
+    <img src={item.previewUrl} alt="" loading="lazy" onError={() => setPosterFailed(true)} />
+  ) : (
+    <video src={item.url} crossOrigin="anonymous" muted playsInline preload="metadata" />
+  );
+}
+
+function Thumbnail({
+  item,
+  runtime,
+  onPreviewError,
+}: Pick<GridItemProps, 'item' | 'runtime' | 'onPreviewError'>) {
+  if (runtime.preview === 'failed') return <Icon name="image" />;
+  if (item.type === 'video') return <VideoThumbnail item={item} />;
+  return (
+    <img
+      src={item.previewUrl ?? item.url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={onPreviewError}
+    />
+  );
+}
+
+export function GridItem({
+  item,
+  runtime,
+  order,
+  current,
+  disabled,
+  attemptEntry,
+  onOpen,
+  onToggle,
+  onPreviewError,
+}: GridItemProps) {
+  const number = itemNumber(item);
+  const duration = runtime.frame.durationSeconds;
+  return (
+    <div className={`media-item${current ? ' current' : ''}`}>
+      <button
+        type="button"
+        className="media-open"
+        aria-label={`Open item ${number}`}
+        aria-current={current ? 'true' : undefined}
+        data-instant={item.sharedAt !== undefined}
+        style={{ '--turn': `${item.rotation ?? 0}deg` }}
+        onClick={event => onOpen(event.currentTarget)}
+      >
+        <Thumbnail item={item} runtime={runtime} onPreviewError={onPreviewError} />
+        {item.type === 'video' && (
+          <span className="media-duration">
+            {duration === undefined ? <Icon name="play" /> : formatFrameTimestamp(duration)}
+          </span>
+        )}
+      </button>
+      {attemptEntry && <OutcomeBadge entry={attemptEntry} number={number} />}
+      <input
+        className="item-checkbox"
+        type="checkbox"
+        aria-label={`Select item ${number}`}
+        data-order={order}
+        checked={item.selected}
+        onChange={onToggle}
+        disabled={disabled}
+        aria-describedby={
+          attemptEntry?.outcome.status === 'failed' ? `download-result-${item.index}` : undefined
+        }
+      />
+    </div>
+  );
+}

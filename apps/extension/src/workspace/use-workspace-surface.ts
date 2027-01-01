@@ -5,7 +5,6 @@ import { useLatest } from '../lib/use-latest';
 import {
   claimWorkspaceTransfer,
   findWorkspaceTab,
-  handOffToWorkspace,
   openWorkspace,
   replaceWorkspace,
 } from './coordinator';
@@ -46,6 +45,7 @@ interface WorkspaceSurfaceOptions {
   setFrameExportSettings: Dispatch<SetStateAction<Record<number, FrameExportSetting>>>;
   removeAudioIndexes: Set<number>;
   setRemoveAudioIndexes: Dispatch<SetStateAction<Set<number>>>;
+  cropIndex: number | undefined;
   setCropIndex: Dispatch<SetStateAction<number | undefined>>;
   setAutoDetected: Dispatch<SetStateAction<boolean>>;
 }
@@ -66,6 +66,7 @@ function workspaceSnapshot({
   mediaItems,
   frameExportSettings,
   removeAudioIndexes,
+  cropIndex,
   acquisition,
   login,
 }: Pick<
@@ -78,6 +79,7 @@ function workspaceSnapshot({
   | 'mediaItems'
   | 'frameExportSettings'
   | 'removeAudioIndexes'
+  | 'cropIndex'
   | 'acquisition'
 >): WorkspaceSnapshot {
   const createdAt = Date.now();
@@ -108,36 +110,8 @@ function workspaceSnapshot({
     mediaItems,
     frameExportSettings,
     removeAudioIndexes: [...removeAudioIndexes],
+    ...(cropIndex === undefined ? {} : { cropIndex }),
   };
-}
-
-/** The workspace crops in place; the popup's thumbnails are too small, so it hands off. */
-function useCropAction(
-  workspaceMode: boolean,
-  busy: boolean,
-  snapshot: () => WorkspaceSnapshot,
-  { setCropIndex, setMessage }: Pick<WorkspaceSurfaceOptions, 'setCropIndex' | 'setMessage'>
-) {
-  return useCallback(
-    (index: number) => {
-      if (workspaceMode) setCropIndex(current => (current === index ? undefined : index));
-      else if (!busy) void handOffCrop(snapshot(), index, setMessage);
-    },
-    [busy, setCropIndex, setMessage, snapshot, workspaceMode]
-  );
-}
-
-async function handOffCrop(
-  snapshot: WorkspaceSnapshot,
-  index: number,
-  setMessage: (message: string) => void
-): Promise<void> {
-  const outcome = await handOffToWorkspace(
-    { ...snapshot, cropIndex: index },
-    'Replace the current workspace session to crop this item?'
-  );
-  if (outcome === 'busy') setMessage(WORKSPACE_BUSY_MESSAGE);
-  if (outcome === 'moved') setMessage('Crop opened in the GramGrab workspace.');
 }
 
 export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
@@ -149,7 +123,6 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
   const optionsRef = useLatest(options);
   const snapshot = useCallback(() => workspaceSnapshot(options), [options]);
   const busy = isBusy(options.status);
-  const handleCrop = useCropAction(workspaceMode, busy, snapshot, options);
   const requestFetch = useCallback((target: FetchTarget) => {
     setFetchIntent(current => ({ id: (current?.id ?? 0) + 1, target }));
   }, []);
@@ -251,7 +224,6 @@ export function useWorkspaceSurface(options: WorkspaceSurfaceOptions) {
 
   return {
     workspaceMode,
-    handleCrop,
     workspaceExists,
     confirmReplace,
     setConfirmReplace,

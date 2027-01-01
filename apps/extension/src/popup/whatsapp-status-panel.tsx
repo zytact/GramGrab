@@ -80,15 +80,7 @@ export function WhatsAppStatusPanel({
           the download starts or you close GramGrab.
         </p>
       </section>
-      <MediaListSection
-        model={model}
-        actions={actions}
-        workspaceMode={false}
-        disabled={disabled}
-        allowSilent
-        showPreview
-        layout="hero"
-      />
+      <MediaListSection model={model} actions={actions} layout="solo" disabled={disabled} />
       <div className="ext-section">
         <button
           type="button"

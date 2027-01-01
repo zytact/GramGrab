@@ -563,7 +563,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await user.click(video!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     const frame = await screen.findByRole('checkbox', { name: 'Frame' });
-    expect(document.querySelector('.media-item video')).not.toBeNull();
+    expect(document.querySelector('.stage-media video')).not.toBeNull();
     expect(harness.downloads).toHaveLength(0);
     expect(harness.browser.tabs.create).not.toHaveBeenCalled();
     await user.click(frame);
@@ -694,7 +694,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     if (!(row instanceof HTMLElement)) throw new Error('Missing Sidecar entry');
     await user.click(within(row).getByRole('checkbox', { name: 'Select inbox item' }));
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
-    await screen.findByAltText('Preview');
+    await screen.findByRole('button', { name: 'Open item 02' });
     expect(document.querySelectorAll('.media-item')).toHaveLength(2);
     expect(harness.downloads).toHaveLength(0);
     const second = document.querySelectorAll('.media-item')[1];

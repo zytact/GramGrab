@@ -439,7 +439,7 @@ export function InboxMediaPreview({
         </p>
       ))}
       <MediaListSection
-        workspaceMode
+        layout="compact"
         disabled={disabled}
         model={{
           mediaItems: value.items,

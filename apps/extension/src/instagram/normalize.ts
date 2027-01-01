@@ -69,6 +69,7 @@ export interface MediaItem {
   takenAt?: number;
   filenameHint: string;
   creatorUsername?: string;
+  sharedAt?: string;
   expiresAt?: string;
 }
 
@@ -500,6 +501,7 @@ function normalizeInstantPhoto(item: InstantPhoto): MediaItem | undefined {
     takenAt: item.taken_at,
     filenameHint: instantFilename(username, item.id, item.taken_at),
     creatorUsername: username,
+    sharedAt: new Date(item.taken_at * 1000).toISOString(),
   };
 }
 
@@ -523,6 +525,7 @@ function normalizeInstantVideo(
     takenAt: item.taken_at,
     filenameHint: instantFilename(username, item.id, item.taken_at),
     creatorUsername: username,
+    sharedAt: new Date(item.taken_at * 1000).toISOString(),
   });
 }
 

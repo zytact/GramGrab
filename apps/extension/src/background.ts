@@ -214,6 +214,7 @@ async function mediaWithHistory(
       history: markerFor(item),
       ...(hasValidMediaDimensions(item) ? { width: item.width, height: item.height } : {}),
       ...(item.creatorUsername ? { creatorUsername: item.creatorUsername } : {}),
+      ...(item.sharedAt ? { sharedAt: item.sharedAt } : {}),
       ...(item.expiresAt ? { expiresAt: item.expiresAt } : {}),
     })),
   };

@@ -184,15 +184,15 @@ describe('Popup', () => {
     expect(screen.queryByRole('button', { name: 'Capture Visible Status' })).toBeNull();
     expect(screen.queryByLabelText('Remove audio')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Open in tab' })).toBeNull();
-    expect(document.querySelector('.whatsapp-result-hero')).not.toBeNull();
-    const preview = document.querySelector('.whatsapp-result-hero video');
+    expect(document.querySelector('.media-section.solo')).not.toBeNull();
+    const preview = document.querySelector('.stage-media video');
     expect(preview).not.toBeNull();
     if (!(preview instanceof HTMLVideoElement)) throw new Error('Expected a video preview.');
     expect(preview?.getAttribute('controls')).toBeNull();
     expect(preview.muted).toBe(true);
     expect(preview.autoplay).toBe(false);
     expect(preview.paused).toBe(true);
-    expect(document.querySelector('.whatsapp-result-hero .play-overlay')).not.toBeNull();
+    expect(document.querySelector('.play-overlay')).not.toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Download Visible Status' }));
     await waitFor(() => expect(download).toHaveBeenCalledOnce());
@@ -234,7 +234,7 @@ describe('Popup', () => {
     await act(async () => render(<Popup />));
 
     await user.click(await screen.findByRole('button', { name: 'Capture Visible Status' }));
-    const heroVideo = document.querySelector('.whatsapp-result-hero video');
+    const heroVideo = document.querySelector('.stage-media video');
     if (!(heroVideo instanceof HTMLVideoElement)) throw new Error('Expected the hero video.');
     const media = fakeVideoMedia(heroVideo, 12);
     fireEvent.loadedMetadata(heroVideo);
@@ -244,11 +244,11 @@ describe('Popup', () => {
     expect(slider.getAttribute('max')).toBe('11');
     expect(slider.getAttribute('aria-valuetext')).toBe('5 seconds');
     expect(media.currentTime()).toBe(5);
-    expect(document.querySelectorAll('.whatsapp-result-hero video')).toHaveLength(1);
+    expect(document.querySelectorAll('.stage-media video')).toHaveLength(1);
 
     fireEvent.change(slider, { target: { value: '9' } });
     await waitFor(() => expect(media.currentTime()).toBe(9));
-    expect(document.querySelector('.whatsapp-result-hero video')).toBe(heroVideo);
+    expect(document.querySelector('.stage-media video')).toBe(heroVideo);
 
     await user.click(screen.getByRole('button', { name: 'Download Visible Status' }));
     await waitFor(() => expect(frameExport).toHaveBeenCalledOnce());
@@ -424,7 +424,7 @@ describe('Popup', () => {
     await act(async () => render(<Popup />));
 
     await user.click(await screen.findByRole('button', { name: 'Capture Visible Status' }));
-    const heroVideo = document.querySelector('.whatsapp-result-hero video');
+    const heroVideo = document.querySelector('.stage-media video');
     if (!(heroVideo instanceof HTMLVideoElement)) throw new Error('Expected the hero video.');
     fakeVideoMedia(heroVideo, 12);
     fireEvent.loadedMetadata(heroVideo);
@@ -481,7 +481,7 @@ describe('Popup', () => {
     await act(async () => render(<Popup />));
 
     await user.click(await screen.findByRole('button', { name: 'Capture Visible Status' }));
-    const heroVideo = document.querySelector('.whatsapp-result-hero video');
+    const heroVideo = document.querySelector('.stage-media video');
     if (!(heroVideo instanceof HTMLVideoElement)) throw new Error('Expected the hero video.');
     const load = vi.fn();
     Object.defineProperty(heroVideo, 'load', { configurable: true, value: load });
@@ -496,7 +496,7 @@ describe('Popup', () => {
     expect(load).toHaveBeenCalledOnce();
     expect(await screen.findByText('Loading…')).toBeDefined();
 
-    const retriedHeroVideo = document.querySelector('.whatsapp-result-hero video');
+    const retriedHeroVideo = document.querySelector('.stage-media video');
     if (!(retriedHeroVideo instanceof HTMLVideoElement))
       throw new Error('Expected the retried hero video.');
     fakeVideoMedia(retriedHeroVideo, 12);
@@ -531,7 +531,7 @@ describe('Popup', () => {
       release: vi.fn(),
     } as never);
     const heroVideo = () => {
-      const video = document.querySelector('.whatsapp-result-hero video');
+      const video = document.querySelector('.stage-media video');
       if (!(video instanceof HTMLVideoElement)) throw new Error('Expected the hero video.');
       return video;
     };
@@ -584,7 +584,7 @@ describe('Popup', () => {
     const preview = await screen.findByAltText('Preview');
     expect(preview.tagName).toBe('IMG');
     expect(preview.getAttribute('src')).toBe('blob:visible-status');
-    expect(document.querySelector('.whatsapp-result-hero .play-overlay')).toBeNull();
+    expect(document.querySelector('.play-overlay')).toBeNull();
     capture.mockRestore();
   });
 
@@ -912,7 +912,7 @@ describe('Popup', () => {
     });
   });
 
-  it('moves the whole batch to the workspace to crop, naming the item to crop', async () => {
+  it('crops in the popup and keeps the open crop when the session moves to a tab', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       media: [
@@ -926,7 +926,11 @@ describe('Popup', () => {
     await user.click(screen.getByText('Fetch Media'));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('2 items found'));
 
+    await user.click(screen.getByRole('button', { name: 'Open item 02' }));
     await user.click(screen.getByRole('button', { name: 'Crop item 02' }));
+    await user.click(screen.getByRole('button', { name: '1:1' }));
+    expect(screen.getByRole('group', { name: /Crop area for item 02/ })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Open in tab' }));
 
     await waitFor(() =>
       expect(mockBrowser.sessionStorage.set).toHaveBeenLastCalledWith(
@@ -935,7 +939,7 @@ describe('Popup', () => {
             cropIndex: 1,
             mediaItems: [
               expect.objectContaining({ index: 0 }),
-              expect.objectContaining({ index: 1 }),
+              expect.objectContaining({ index: 1, crop: expect.any(Object) }),
             ],
           }),
         })
@@ -1065,6 +1069,7 @@ describe('Popup', () => {
             type: 'image',
             filenameHint: 'creator_instant_1',
             creatorUsername: 'creator',
+            sharedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
           },
         ],
       });
@@ -1081,6 +1086,7 @@ describe('Popup', () => {
         login: 'main',
       });
       expect(screen.getByText('@creator')).toBeDefined();
+      expect(screen.getByText('12m ago')).toBeDefined();
     });
   });
 
@@ -1931,7 +1937,7 @@ describe('Popup', () => {
     expect(copied).not.toContain('technical detail');
   });
 
-  it('toggles video selection when its preview is clicked without toggling Frame', async () => {
+  it('plays a video preview without changing its selection or Frame', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       media: [{ url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' }],
@@ -1947,19 +1953,13 @@ describe('Popup', () => {
       expect(screen.getByText('Frame')).toBeDefined();
     });
 
-    const row = screen.getByText('clip').closest('.media-item');
-    const preview = row?.querySelector('video');
-    const frameCheckbox = screen.getByLabelText('Frame') as HTMLInputElement;
-    const selectionCheckbox = row?.querySelector('.item-checkbox') as HTMLInputElement;
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    onTestFinished(() => play.mockRestore());
+    await user.click(screen.getByRole('button', { name: 'Play item 01' }));
 
-    expect(preview).not.toBeNull();
-    expect(frameCheckbox.checked).toBe(false);
-    expect(selectionCheckbox.checked).toBe(true);
-
-    await user.click(preview!);
-
-    expect(frameCheckbox.checked).toBe(false);
-    expect(selectionCheckbox.checked).toBe(false);
+    expect(play).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText<HTMLInputElement>('Frame').checked).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>('Select all').checked).toBe(true);
   });
 
   it('fetches a video without preview metadata in the popup and reports a refused link', async () => {
