@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.14.0](https://github.com/zytact/GramGrab/compare/v4.13.0...v4.14.0) (2027-01-01)
+
+
+### Features
+
+* **popup:** mark edited items and make History entries clear and undoable ([62b5645](https://github.com/zytact/GramGrab/commit/62b5645e9778ecd2bf488e22a7ad3096ab40f4b3))
+* show what was edited, undo History removals, and keep selections across filters ([06106bf](https://github.com/zytact/GramGrab/commit/06106bf148a0b83015fb7343216958596ed63788))
+* **watches:** keep the selection across filters and give the editor room ([347cd65](https://github.com/zytact/GramGrab/commit/347cd65503863683528ef6a62756a4e5096c436b))
+
+
+### Bug Fixes
+
+* make Undo, fetching and dialogs work from the keyboard ([4ef6759](https://github.com/zytact/GramGrab/commit/4ef67599a0960f5c52c0472fd562d09fef170236))
+* **native-host:** clean up the socket when stopped right after starting ([c9d6dc3](https://github.com/zytact/GramGrab/commit/c9d6dc3ff67545313cf3df7e49dc7736358408aa))
+* **native-host:** clean up the socket when stopped right after starting ([a1d5270](https://github.com/zytact/GramGrab/commit/a1d5270945be4d0bea699755c5af275080f2ce66))
+* **popup:** drop History Undo after Clear, and let the editor close while loading ([1c6c98d](https://github.com/zytact/GramGrab/commit/1c6c98d9a0d1755d6ce6f11be2b72882d49d5e0c))
+* **popup:** keep focus and clear stale errors around a fetch ([5bd60ba](https://github.com/zytact/GramGrab/commit/5bd60bab709226dc0f9da1cd41a0174e9e4ab107))
+* **popup:** use native dialogs so Escape and Tab behave ([8533966](https://github.com/zytact/GramGrab/commit/853396619e629b2635fd59e8febe17d975404e2d))
+* **watches:** give the Undo toast one record and its own timer ([73410c9](https://github.com/zytact/GramGrab/commit/73410c981fb1bae4346c2babe60bb9d03ca15583))
+* **watches:** keep the Undo countdown and ticks honest ([60e21f3](https://github.com/zytact/GramGrab/commit/60e21f31713d384fa209bf9706edb9f8229d4b03))
+* **watches:** name inbox controls and make Undo work from the keyboard ([bf2370d](https://github.com/zytact/GramGrab/commit/bf2370da6c0950ce5824c978157254e2dc9aea39))
+* **watches:** never move focus after a filter change ([3fffc73](https://github.com/zytact/GramGrab/commit/3fffc73358ccee1c88afab5295fa931bb86aac54))
+* **watches:** undo what each login can restore ([6dc83d7](https://github.com/zytact/GramGrab/commit/6dc83d706a9632436f39402e4f9c2e7b09be9ce7))
+
 ## [4.13.0](https://github.com/zytact/GramGrab/compare/v4.12.0...v4.13.0) (2027-01-01)
 
 
