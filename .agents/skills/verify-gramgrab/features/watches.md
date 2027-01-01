@@ -216,10 +216,11 @@ retention notice remains a separate deadline.
    JPEG, and `gramgrab history redownload` of that receipt saves the same size.
    The receipt's `mediaId` is `profile-avatar:instagram:<pictureId>` with the
    picture the entry recorded; save that equality as a boolean, not the ID.
-5. Navigate to another view and back, then reload once. The editor closes and
-   its preview media and settings clear without becoming a Workspace draft;
-   navigation keeps the selection, the reload drops it. `Close` also closes
-   the editor and keeps the selection. Actual downloads create ordinary
+5. Rotate an item, then navigate to another view and back. The editor closes,
+   the selection and the edit stay, and the bar offers `Continue editing` and
+   `Download N originals`. `Continue editing` shows the item still rotated.
+   `Close` does the same. Unticking the entry drops its edits, and a reload
+   drops the selection too. Nothing becomes a Workspace draft. Actual downloads create ordinary
    History receipts and keep discoveries in the inbox. A verified-login change
    clears the previous owner's preview, including late asynchronous replies.
    Exercise this only when a natural account switch occurs.
@@ -233,7 +234,8 @@ raw store or CLI dumps for these checks.
 Ticking an entry pins `[role=toolbar][aria-label="Selected inbox entries"]`
 (`.opt-selection-bar`) to the bottom of the middle column:
 `N selected · M files` (`1 file` in the singular), plus ` across K Watches` when the selection spans Watches, then `Clear`, `Remove`,
-`Edit before download` and `Download M`. M counts each entry's available
+`Edit before download` and `Download M`. While the editor is open the bar has
+neither, so only the editor downloads. M counts each entry's available
 children, and an unavailable entry adds none. The right column keeps the
 Watch's settings until `Edit before download` opens the editor. The selection
 survives switching Watches and moving between a Watch and All inbox; `Select
@@ -480,8 +482,10 @@ account.
 ## Add and delete
 
 `+ Add` opens Add Watch. `Find account` looks the target up, and creating the Watch
-selects it in the sidebar. `Delete Watch` on a selected Watch asks again in a
-`.opt-banner-error` with a second `Delete Watch` and `Keep`. Confirming removes the
+selects it in the sidebar. `Delete Watch` on a selected Watch turns into a
+`.opt-banner-error[role=alertdialog]` with a second `Delete Watch` and a focused
+`Keep`, on screen even in a 680px tall window. `Keep` or Escape brings the
+button back with focus. Confirming removes the
 Watch and returns to Inbox. Both follow the store without a reload, and so does a
 Watch the worker or CLI writes while the page is open.
 

@@ -630,6 +630,40 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     ]);
   });
 
+  it('keeps edits when the editor closes, and only the editor downloads while it is open', async () => {
+    seedWatchWithProblemAndEntry([
+      {
+        id: '2d0a5f7e-4c6b-4d8e-9f3a-9b0c1d2e3f4a',
+        checkId: '1c9f4e6d-3b5a-4f7c-8d2e-8a9b0c1d2e3f',
+        ref: { _tag: 'Post', mediaId: '200', shortcode: 'C200', mediaType: 'image', takenAt: 2 },
+        discoveredAt: Date.now() - 120_000,
+        collect: { at: Date.now() - 120_000 },
+      },
+    ]);
+    instagram.state.media.C200 = restMedia({ id: '200', video: false, takenAt: 2 });
+    await processingBrowser(harness, instagram);
+    const user = userEvent.setup();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    const [, photo] = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    await user.click(photo!);
+    const bar = () => within(screen.getByRole('toolbar', { name: 'Selected inbox entries' }));
+    await user.click(bar().getByRole('button', { name: 'Edit before download' }));
+    await user.click(await screen.findByRole('button', { name: /Rotate item 01/ }));
+    expect(bar().queryByRole('button', { name: /^Download/ })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(bar().getByRole('button', { name: 'Download 1 original' })).toBeDefined();
+    await user.click(bar().getByRole('button', { name: 'Continue editing' }));
+    await user.click(screen.getByRole('button', { name: 'Download selected (1)' }));
+
+    await waitFor(() => expect(harness.downloads).toHaveLength(1));
+    const history = await harness.send<MessageResponse<'GET_DOWNLOAD_HISTORY'>>({
+      type: 'GET_DOWNLOAD_HISTORY',
+    });
+    expect(history.entries).toMatchObject([{ rotation: 90 }]);
+  });
+
   it('asks before a cropped video re-encodes and records the crop', async () => {
     seedWatchWithProblemAndEntry([
       {

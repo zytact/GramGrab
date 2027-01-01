@@ -98,6 +98,28 @@ function WatchAction() {
   );
 }
 
+export function ReturnToResults({
+  count,
+  busy,
+  onReturn,
+}: {
+  count: number;
+  busy: boolean;
+  onReturn: () => void;
+}) {
+  return (
+    <div className="home-actions">
+      <button type="button" className="home-action" onClick={onReturn} disabled={busy}>
+        <Icon name="image" />
+        <span>
+          Back to {count === 1 ? 'your item' : `your ${count} items`}
+          <small>Your edits stay until you fetch something else</small>
+        </span>
+      </button>
+    </div>
+  );
+}
+
 export function HomeScreen({
   url,
   detected,

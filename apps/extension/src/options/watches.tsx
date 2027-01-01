@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -642,28 +643,40 @@ function WatchSettings({
 }
 
 function DeleteWatch({ username, onDelete }: { username: string; onDelete: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <>
-      <button className="opt-btn opt-danger" onClick={() => setConfirming(true)}>
+  const [step, setStep] = useState<'idle' | 'confirming' | 'kept'>('idle');
+  const message = useId();
+  const keep = () => setStep('kept');
+  if (step !== 'confirming')
+    return (
+      <button
+        className="opt-btn opt-danger"
+        autoFocus={step === 'kept'}
+        onClick={() => setStep('confirming')}
+      >
         Delete Watch
       </button>
-      {confirming && (
-        <div className="opt-banner opt-banner-error">
-          Delete the Watch for @{username}? Its settings, seen media, Watch inbox, and pending
-          actions go away. Downloaded files and History stay. Adding it again starts a fresh
-          baseline.
-          <div className="opt-row">
-            <button className="opt-btn opt-danger" onClick={onDelete}>
-              Delete Watch
-            </button>
-            <button className="opt-btn opt-ghost" onClick={() => setConfirming(false)}>
-              Keep
-            </button>
-          </div>
-        </div>
-      )}
-    </>
+    );
+  return (
+    <div
+      className="opt-banner opt-banner-error"
+      role="alertdialog"
+      aria-label="Delete Watch"
+      aria-describedby={message}
+      onKeyDown={event => event.key === 'Escape' && keep()}
+    >
+      <p id={message}>
+        Delete the Watch for @{username}? Its settings, seen media, Watch inbox, and pending actions
+        go away. Downloaded files and History stay. Adding it again starts a fresh baseline.
+      </p>
+      <div className="opt-row">
+        <button className="opt-btn opt-danger" onClick={onDelete}>
+          Delete Watch
+        </button>
+        <button className="opt-btn opt-ghost" autoFocus onClick={keep}>
+          Keep
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -1669,7 +1682,12 @@ function Console({
 }) {
   const page = usePageModel(lists);
   const { main, ownerOf, ownerTagOf, attention } = page;
-  const exporter = useInboxConsole(refresh, page.loginOf, watchId => !!ownerOf(watchId));
+  const exporter = useInboxConsole(
+    page.lists.map(({ list }) => list.viewer.accountId).join(),
+    refresh,
+    page.loginOf,
+    watchId => !!ownerOf(watchId)
+  );
   const { images: avatars, loaded: avatarsLoaded } = useWatchAvatars(
     main.viewer.accountId,
     version

@@ -58,6 +58,20 @@ export function updateItemRuntime(
   return next === current ? runtimes : { ...runtimes, [index]: next };
 }
 
+function settledFrame({ status, durationSeconds, error }: FrameRuntime): FrameRuntime {
+  if (durationSeconds) return { status: 'ready', durationSeconds };
+  if (status === 'idle') return { status };
+  return { status: 'failed', error: error ?? 'Loading the video stopped.' };
+}
+
+export const settledRuntimes = (runtimes: ItemRuntimes): ItemRuntimes =>
+  Object.fromEntries(
+    Object.entries(runtimes).map(([index, { frame, intrinsic }]) => [
+      index,
+      { frame: settledFrame(frame), preview: 'idle', ...(intrinsic ? { intrinsic } : {}) },
+    ])
+  );
+
 export function withFrame(runtime: ItemRuntime, frame: FrameRuntime): ItemRuntime {
   return { ...runtime, frame };
 }

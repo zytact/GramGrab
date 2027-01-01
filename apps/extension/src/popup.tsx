@@ -40,6 +40,7 @@ import type { HistoryEntry } from './history/contracts';
 import { LoadingButtonLabel } from './popup/loading-button-label';
 import {
   itemRuntimeAt,
+  settledRuntimes,
   updateItemRuntime,
   withFrame,
   type ItemRuntime,
@@ -64,7 +65,7 @@ import type {
 import { Icon } from './ui/icon';
 import { DiagnosticsDialog, ReencodeDialog, ReplaceWorkspaceDialog } from './popup/dialogs';
 import { HistoryView } from './popup/history-view';
-import { HomeScreen } from './popup/home-screen';
+import { HomeScreen, ReturnToResults } from './popup/home-screen';
 import { AppNavigation, type PopupScreen } from './popup/app-navigation';
 import { SourceProblem } from './popup/source-problem';
 
@@ -230,6 +231,17 @@ function diagnosticsForAttempt(
   });
 }
 
+interface SetAsideResults {
+  readonly url: string;
+  readonly fetchedUrl: string;
+  readonly acquisition: 'source' | 'instants';
+  readonly login: InstagramLogin;
+  readonly mediaItems: MediaItem[];
+  readonly itemRuntimes: ItemRuntimes;
+  readonly frameExportSettings: Record<number, FrameExportSetting>;
+  readonly removeAudioIndexes: Set<number>;
+}
+
 // fallow-ignore-next-line complexity
 export default function Popup() {
   const initialWorkspaceMode =
@@ -250,6 +262,7 @@ export default function Popup() {
   const [itemRuntimes, setItemRuntimes] = useState<ItemRuntimes>({});
   const [removeAudioIndexes, setRemoveAudioIndexes] = useState<Set<number>>(new Set());
   const [cropIndex, setCropIndex] = useState<number>();
+  const [setAside, setSetAside] = useState<SetAsideResults>();
   const [autoDetected, setAutoDetected] = useState(false);
   const [screen, setScreen] = useState<PopupScreen>('home');
   const [whatsappActive, setWhatsappActive] = useState(false);
@@ -316,6 +329,11 @@ export default function Popup() {
       setItemRuntimes(previous => updateItemRuntime(previous, index, update)),
     []
   );
+
+  const trackResults = useCallback(() => {
+    const generation = resultsGeneration.current;
+    return () => generation === resultsGeneration.current;
+  }, []);
 
   const replaceMediaItems = useCallback<typeof setMediaItems>(action => {
     resultsGeneration.current++;
@@ -389,7 +407,7 @@ export default function Popup() {
 
   const loadFrameMetadata = useCallback(
     async (index: number) => {
-      const generation = resultsGeneration.current;
+      const sameResults = trackResults();
       const itemUrl = mediaItems[index]?.url;
       if (!itemUrl) return;
       const video = videosRef.current[index];
@@ -399,14 +417,14 @@ export default function Popup() {
       }
       patchRuntime(index, current => withFrame(current, { status: 'loading' }));
       const loaded = await loadVideoDuration(itemUrl);
-      if (generation !== resultsGeneration.current || mediaItems[index]?.url !== itemUrl) return;
+      if (!sameResults() || mediaItems[index]?.url !== itemUrl) return;
       if ('error' in loaded)
         patchRuntime(index, current =>
           withFrame(current, { status: 'failed', error: loaded.error })
         );
       else setFrameDuration(index, loaded.durationSeconds);
     },
-    [mediaItems, patchRuntime, setFrameDuration]
+    [mediaItems, patchRuntime, setFrameDuration, trackResults]
   );
 
   const toggleExportFrame = useCallback(
@@ -464,9 +482,11 @@ export default function Popup() {
 
   const requestFallbackPreview = useCallback(
     async (index: number, itemUrl: string) => {
+      const sameResults = trackResults();
       patchRuntime(index, current => ({ ...current, preview: 'loading' }));
       try {
         const res = await sendMessage({ type: 'GET_PREVIEW_URL', url: itemUrl });
+        if (!sameResults()) return;
 
         if (res?.previewUrl) {
           setMediaItems(prev =>
@@ -483,10 +503,10 @@ export default function Popup() {
           }));
         }
       } catch {
-        patchRuntime(index, current => ({ ...current, preview: 'failed' }));
+        if (sameResults()) patchRuntime(index, current => ({ ...current, preview: 'failed' }));
       }
     },
-    [patchRuntime]
+    [patchRuntime, trackResults]
   );
 
   const executeFrameAttempt = useCallback(
@@ -499,12 +519,14 @@ export default function Popup() {
           status: 'failed',
           failure: normalizeFrameFailure('no-duration'),
         });
+      const sameResults = trackResults();
       patchRuntime(index, current =>
         withFrame(current, { ...current.frame, status: 'exporting', error: undefined })
       );
       const result = await executeFrameExport(operation, fetchedUrl || url, {
         originKind: acquisition,
       });
+      if (!sameResults()) return result;
       patchRuntime(index, current =>
         withFrame(
           current,
@@ -521,7 +543,7 @@ export default function Popup() {
       );
       return result;
     },
-    [acquisition, fetchedUrl, patchRuntime, url]
+    [acquisition, fetchedUrl, patchRuntime, trackResults, url]
   );
 
   const executeDirect = useCallback(
@@ -728,6 +750,30 @@ export default function Popup() {
     setStatus('idle');
     setMessage('Ready to fetch media.');
   }, [replaceMediaItems]);
+  const leaveResults = () => {
+    setSetAside({
+      url,
+      fetchedUrl,
+      acquisition,
+      login,
+      mediaItems,
+      itemRuntimes: settledRuntimes(itemRuntimes),
+      frameExportSettings,
+      removeAudioIndexes,
+    });
+    clearResults();
+  };
+  const returnToResults = (results: SetAsideResults) => {
+    clearResults();
+    setUrl(results.url);
+    setFetchedUrl(results.fetchedUrl);
+    setAcquisition(results.acquisition);
+    setLogin(results.login);
+    replaceMediaItems(results.mediaItems);
+    setItemRuntimes(results.itemRuntimes);
+    setFrameExportSettings(results.frameExportSettings);
+    setRemoveAudioIndexes(results.removeAudioIndexes);
+  };
 
   const switchAcquisition = useCallback(
     (next: 'source' | 'instants') => {
@@ -1053,7 +1099,7 @@ export default function Popup() {
         actions={mediaListActions}
         layout={workspaceMode ? 'wide' : 'compact'}
         disabled={isBusy}
-        onLeave={clearResults}
+        onLeave={leaveResults}
         headerAction={openInTabButton}
       />
       <div className={workspaceMode ? 'workspace-dock' : 'popup-dock'}>
@@ -1092,6 +1138,13 @@ export default function Popup() {
       headerAction={openInTabButton}
     >
       {problem || attemptSummary}
+      {setAside && (
+        <ReturnToResults
+          count={setAside.mediaItems.length}
+          busy={isBusy}
+          onReturn={() => returnToResults(setAside)}
+        />
+      )}
       {status === 'done' && (
         <p className="home-note" role="status">
           {message}
@@ -1125,7 +1178,11 @@ export default function Popup() {
       )}
     </HistoryView>
   );
-  const screens = { home: mediaItems.length > 0 ? results : home, whatsapp: whatsApp, history };
+  const screens = {
+    home: mediaItems.length > 0 ? results : home,
+    whatsapp: whatsApp,
+    history,
+  };
 
   return (
     <div className={`app ${workspaceMode ? 'workspace' : 'popup'}`}>
