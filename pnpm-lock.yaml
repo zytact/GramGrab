@@ -6,6 +6,12 @@ settings:
 
 catalogs:
   default:
+    tsrs:
+      specifier: 7.1.0-rc.1
+      version: 7.1.0-rc.1
+    vite:
+      specifier: npm:@voidzero-dev/vite-plus-core@8.4.2000
+      version: 8.4.2000
     vite-plus:
       specifier: 1.10.0
       version: 1.10.0
@@ -98,8 +104,8 @@ importers:
         specifier: ^3.22.0
         version: 3.22.0
       mediabunny:
-        specifier: ^1.51.0
-        version: 1.51.0
+        specifier: ^1.66.8
+        version: 1.66.8
       react:
         specifier: ^19.2.5
         version: 19.2.7
@@ -1350,8 +1356,8 @@ packages:
   mdn-data@2.27.1:
     resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
 
-  mediabunny@1.51.0:
-    resolution: {integrity: sha512-u327374xU8Ho0gCaMII7fUK8t0PnqkabCox1k8uUwvgvGb9o6YQGZEG2Qr4DTe7nTMpzfL7ukgnHDvDROySZ+Q==}
+  mediabunny@1.66.8:
+    resolution: {integrity: sha512-/1FZuI/nWLOxvDSNTyTh5dYaVenQvAzfBm3c+jkVCiaPeuR1rSoEKS5plM8l8cJxp2TLD3BhNNtYVp4lHkh4Og==}
 
   minimatch@3.1.5:
     resolution: {integrity: sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==}
@@ -2576,7 +2582,7 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  mediabunny@1.51.0:
+  mediabunny@1.66.8:
     dependencies:
       '@types/dom-mediacapture-transform': 0.1.12
       '@types/dom-webcodecs': 0.1.13

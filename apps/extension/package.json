@@ -6,7 +6,7 @@
     "@fontsource-variable/gabarito": "^6.0.1",
     "@gramgrab/protocol": "workspace:*",
     "effect": "^3.22.0",
-    "mediabunny": "^1.51.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
