@@ -654,6 +654,7 @@
   flex-wrap: wrap;
   align-self: center;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   margin-top: auto;
   padding: 8px 8px 8px 22px;
@@ -665,9 +666,9 @@
 }
 
 .opt-selection-bar .opt-grow {
+  flex-basis: auto;
   margin-right: 12px;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .opt-selection-bar .opt-btn {
