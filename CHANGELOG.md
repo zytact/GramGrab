@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.15.0](https://github.com/zytact/GramGrab/compare/v4.14.0...v4.15.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** give the extension a new icon of a hand grabbing a photo ([4f561c4](https://github.com/zytact/GramGrab/commit/4f561c4cf76566fc9622fbd774fd835b77c5bc7d))
+* **ui:** give the extension an icon that matches the redesign ([c46ea95](https://github.com/zytact/GramGrab/commit/c46ea955af075d5b0a49e15872b5a28a9ef01d85))
+
 ## [4.14.0](https://github.com/zytact/GramGrab/compare/v4.13.0...v4.14.0) (2027-01-01)
 
 
