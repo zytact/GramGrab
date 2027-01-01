@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.12.0](https://github.com/zytact/GramGrab/compare/v4.11.10...v4.12.0) (2027-01-01)
+
+
+### Features
+
+* **editor:** edit photos and videos at full size, and crop without leaving the popup ([#525](https://github.com/zytact/GramGrab/issues/525)) ([3c0e3a2](https://github.com/zytact/GramGrab/commit/3c0e3a20d8aaaddebc86c2c91efbdaf8650ae346))
+* **popup:** see what is about to expire from a simpler 400x600 popup ([#526](https://github.com/zytact/GramGrab/issues/526)) ([fe1cd36](https://github.com/zytact/GramGrab/commit/fe1cd3620e90382d6a6fd8bb2537b0801005f04d))
+* **ui:** give every screen the new Rings look in light and dark ([#524](https://github.com/zytact/GramGrab/issues/524)) ([bdcaf9e](https://github.com/zytact/GramGrab/commit/bdcaf9e4d3c0a8123313e6030a1a15356ef73d45))
+* **watches:** sort the inbox faster with a list and a large preview ([#527](https://github.com/zytact/GramGrab/issues/527)) ([1c117e9](https://github.com/zytact/GramGrab/commit/1c117e92920ee2cb145b150218bf330e9570b5c2))
+
 ## [4.11.10](https://github.com/zytact/GramGrab/compare/v4.11.9...v4.11.10) (2026-12-26)
 
 
