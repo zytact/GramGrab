@@ -65,6 +65,7 @@ import {
   clearHistory,
   getHistory,
   removeHistoryEntries,
+  restoreHistoryEntry,
   removeWhatsAppHistoryReceipt,
 } from './history/repository.ts';
 import {
@@ -1301,6 +1302,7 @@ const messageHandlers: MessageHandlers = {
   RECORD_WHATSAPP_HISTORY: handleRecordWhatsAppHistory,
   DELETE_WHATSAPP_HISTORY_RECEIPT: handleDeleteWhatsAppHistoryReceipt,
   DELETE_HISTORY_ENTRY: message => historyAfter(() => removeHistoryEntries([message.entryId])),
+  RESTORE_HISTORY_ENTRY: message => historyAfter(() => restoreHistoryEntry(message.entry)),
   CLEAR_DOWNLOAD_HISTORY: async () => {
     try {
       await clearHistory();

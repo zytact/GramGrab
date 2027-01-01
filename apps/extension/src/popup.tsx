@@ -269,6 +269,7 @@ export default function Popup() {
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
   const [historyNotice, setHistoryNotice] = useState<HistoryNotice>();
+  const [removedHistory, setRemovedHistory] = useState<HistoryEntry>();
   const [sourceFailure, setSourceFailure] = useState<OperationFailure>();
   const [reencodeChoice, setReencodeChoice] = useState<{
     candidates: readonly ReencodeCandidate[];
@@ -279,6 +280,7 @@ export default function Popup() {
     trigger: HTMLButtonElement;
   }>();
   const videosRef = useRef<VideoElements>({});
+  const mainRef = useRef<HTMLElement>(null);
   const resultsGeneration = useRef(0);
   const [resultsKey, setResultsKey] = useState(0);
   const clearAttemptRef = useRef<() => void>(() => {});
@@ -873,6 +875,7 @@ export default function Popup() {
   const openHistory = useCallback(() => {
     setScreen('history');
     setHistoryNotice(undefined);
+    setRemovedHistory(undefined);
     void loadHistory();
   }, [loadHistory]);
   const redownloadHistory = useCallback(
@@ -888,14 +891,26 @@ export default function Popup() {
   );
   const removeHistoryEntry = useCallback(async (entry: HistoryEntry) => {
     setHistoryNotice(undefined);
+    setRemovedHistory(undefined);
     const response = await ('source' in entry
       ? sendMessage({ type: 'DELETE_WHATSAPP_HISTORY_RECEIPT', receipt: entry })
       : sendMessage({ type: 'DELETE_HISTORY_ENTRY', entryId: entry.id }));
     if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
-    else setHistoryEntries([...response.entries]);
+    else {
+      setHistoryEntries([...response.entries]);
+      setRemovedHistory(entry);
+    }
   }, []);
+  const restoreHistoryEntry = async (entry: HistoryEntry) => {
+    setRemovedHistory(undefined);
+    mainRef.current?.focus();
+    const response = await sendMessage({ type: 'RESTORE_HISTORY_ENTRY', entry });
+    if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
+    else setHistoryEntries([...response.entries]);
+  };
   const clearDownloadHistory = useCallback(async () => {
     if (!window.confirm('Clear all download history?')) return;
+    setRemovedHistory(undefined);
     setHistoryNotice(undefined);
     const response = await sendMessage({ type: 'CLEAR_DOWNLOAD_HISTORY' });
     if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
@@ -1009,7 +1024,6 @@ export default function Popup() {
     </button>
   );
 
-  const mainRef = useRef<HTMLElement>(null);
   const focusAfterFetch = useRef(false);
   useEffect(() => {
     if (status === 'fetching') {
@@ -1186,6 +1200,7 @@ export default function Popup() {
       onRedownload={redownloadHistory}
       onRemove={removeHistoryEntry}
       onClear={clearDownloadHistory}
+      onUndoRemove={removedHistory && (() => void restoreHistoryEntry(removedHistory))}
     >
       {historyNotice && (
         <p className={`status-message ${historyNotice.tone}`} role="status" aria-live="polite">

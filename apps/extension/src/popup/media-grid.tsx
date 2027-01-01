@@ -2,13 +2,20 @@ import { useState } from 'react';
 import type { AttemptEntry } from '../download/attempt';
 import { formatFrameTimestamp } from '../frame-export/timestamp';
 import { Icon, type IconName } from '../ui/icon';
-import { itemNumber, type ItemRuntime, type MediaItem } from './media-item';
+import {
+  describeEdits,
+  itemNumber,
+  type ItemEdits,
+  type ItemRuntime,
+  type MediaItem,
+} from './media-item';
 import { SharedBy } from './media-stage';
 import { StoryExpiry } from './story-expiry';
 
 type GridItemProps = {
   item: MediaItem;
   runtime: ItemRuntime;
+  edits: ItemEdits;
   order: number | undefined;
   current: boolean;
   disabled: boolean;
@@ -39,6 +46,23 @@ function OutcomeBadge({ entry, number }: { entry: AttemptEntry; number: string }
       style={{ '--progress': `${(progress ?? 0) * 100}%` }}
     >
       {icon && <Icon name={icon} />}
+    </span>
+  );
+}
+
+function EditMarks({ edits }: { edits: ItemEdits }) {
+  const marks: IconName[] = [
+    ...(edits.frameSecond === undefined ? [] : ['frame' as const]),
+    ...(edits.silent ? ['mute' as const] : []),
+    ...(edits.cropped ? ['crop' as const] : []),
+    ...(edits.rotation ? ['rotate' as const] : []),
+  ];
+  if (marks.length === 0) return null;
+  return (
+    <span className="media-edits" title={describeEdits(edits).join(', ')}>
+      {marks.map(mark => (
+        <Icon key={mark} name={mark} />
+      ))}
     </span>
   );
 }
@@ -81,6 +105,7 @@ function Thumbnail({
 export function GridItem({
   item,
   runtime,
+  edits,
   order,
   current,
   disabled,
@@ -96,7 +121,7 @@ export function GridItem({
       <button
         type="button"
         className="media-open"
-        aria-label={`Open item ${number}`}
+        aria-label={[`Open item ${number}`, ...describeEdits(edits)].join(', ')}
         aria-current={current ? 'true' : undefined}
         data-instant={item.sharedAt !== undefined}
         style={{ '--turn': `${item.rotation ?? 0}deg` }}
@@ -108,6 +133,7 @@ export function GridItem({
             {duration === undefined ? <Icon name="play" /> : formatFrameTimestamp(duration)}
           </span>
         )}
+        <EditMarks edits={edits} />
       </button>
       {(item.sharedAt ?? item.expiresAt) && (
         <span className="media-note">

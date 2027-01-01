@@ -192,6 +192,23 @@
   line-height: 1;
 }
 
+.media-edits {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  display: flex;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: var(--radius-s);
+  background: rgb(0 0 0 / 0.65);
+  color: #fff;
+}
+
+.media-edits .icon {
+  width: 13px;
+  height: 13px;
+}
+
 .media-duration .icon {
   width: 12px;
   height: 12px;

@@ -1256,6 +1256,64 @@ describe('Popup', () => {
     expect(screen.queryByText(/SOURCE_USERNAME_UNRESOLVED/)).toBeNull();
   });
 
+  it('names the edits of each item in the grid', async () => {
+    const user = userEvent.setup();
+    const video = (name: string) => ({
+      url: `https://media.example/${name}.mp4`,
+      type: 'video',
+      filenameHint: name,
+    });
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({ media: [video('a'), video('b')] });
+    await act(async () => render(<Popup />));
+    const source = screen.getByLabelText('Instagram source URL');
+    await user.clear(source);
+    await user.type(source, 'https://www.instagram.com/p/first/{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Open item 01' }));
+    await user.click(screen.getByLabelText('Remove audio'));
+    await user.click(screen.getByRole('button', { name: /^Rotate item 01/ }));
+
+    expect(
+      screen.getByRole('button', { name: 'Open item 01, No audio, Rotated 90°' })
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Open item 02' })).toBeDefined();
+  });
+
+  it('puts a removed History entry back with Undo', async () => {
+    const user = userEvent.setup();
+    const entry = {
+      id: 'frame-1',
+      origin: {
+        kind: 'source',
+        sourceUrl: 'https://www.instagram.com/p/first/',
+        sourceKind: 'post',
+      },
+      itemIndex: 0,
+      mediaType: 'video',
+      filenameHint: 'first',
+      exportMode: 'frame',
+      frameTimestampSeconds: 5,
+      downloadedAt: 1,
+      outcome: 'accepted',
+    };
+    mockBrowser.runtime.sendMessage.mockImplementation(async (message: { type: string }) =>
+      message.type === 'DELETE_HISTORY_ENTRY' ? { entries: [] } : { entries: [entry] }
+    );
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    await screen.findByText('Frame at 00:05');
+    await user.click(screen.getByRole('button', { name: 'Remove item 1 from history' }));
+    await waitFor(() => expect(screen.queryByText('Frame at 00:05')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Frame at 00:05')).toBeDefined();
+    expect(mockBrowser.runtime.sendMessage).toHaveBeenLastCalledWith({
+      type: 'RESTORE_HISTORY_ENTRY',
+      entry,
+    });
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('displays error message from fetch', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({

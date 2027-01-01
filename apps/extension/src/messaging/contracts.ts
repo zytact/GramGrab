@@ -92,6 +92,11 @@ const DeleteHistoryEntry = Schema.Struct({
   entryId: Schema.String.pipe(Schema.nonEmptyString()),
 });
 
+const RestoreHistoryEntry = Schema.Struct({
+  type: Schema.Literal('RESTORE_HISTORY_ENTRY'),
+  entry: Schema.Unknown,
+});
+
 const RedownloadHistoryEntry = Schema.Struct({
   type: Schema.Literal('REDOWNLOAD_HISTORY_ENTRY'),
   entryId: Schema.String.pipe(Schema.nonEmptyString()),
@@ -210,6 +215,7 @@ const MessageSchema = Schema.Union(
   GetDownloadHistory,
   ClearDownloadHistory,
   DeleteHistoryEntry,
+  RestoreHistoryEntry,
   RedownloadHistoryEntry,
   RecordWhatsAppHistory,
   DeleteWhatsAppHistoryReceipt,
@@ -359,6 +365,7 @@ interface MessageResponses extends Record<MessageType, unknown> {
   GET_DOWNLOAD_HISTORY: HistoryEntriesResponse;
   CLEAR_DOWNLOAD_HISTORY: FailureOnlyResponse;
   DELETE_HISTORY_ENTRY: HistoryEntriesResponse;
+  RESTORE_HISTORY_ENTRY: HistoryEntriesResponse;
   REDOWNLOAD_HISTORY_ENTRY: RedownloadHistoryEntryResponse;
   RECORD_WHATSAPP_HISTORY: { saved?: true; warning?: 'HISTORY_SAVE_FAILED' };
   DELETE_WHATSAPP_HISTORY_RECEIPT: HistoryEntriesResponse;

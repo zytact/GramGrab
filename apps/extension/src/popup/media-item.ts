@@ -2,6 +2,7 @@ import type { MediaItem as ResolvedMediaItem } from '@gramgrab/protocol';
 import type { OperationFailure } from '../errors/contracts';
 import type { Crop } from '../crop/contracts';
 import type { Rotation } from '../rotation/contracts';
+import { formatFrameTimestamp } from '../frame-export/timestamp';
 
 /**
  * A resolved media item plus the display index, selection and Export modifiers the popup owns.
@@ -56,6 +57,22 @@ export function updateItemRuntime(
   const current = itemRuntimeAt(runtimes, index);
   const next = update(current);
   return next === current ? runtimes : { ...runtimes, [index]: next };
+}
+
+export type ItemEdits = {
+  rotation?: Rotation;
+  cropped: boolean;
+  frameSecond?: number;
+  silent: boolean;
+};
+
+export function describeEdits({ rotation, cropped, frameSecond, silent }: ItemEdits): string[] {
+  return [
+    ...(frameSecond === undefined ? [] : [`Frame at ${formatFrameTimestamp(frameSecond)}`]),
+    ...(silent ? ['No audio'] : []),
+    ...(cropped ? ['Cropped'] : []),
+    ...(rotation ? [`Rotated ${rotation}°`] : []),
+  ];
 }
 
 function settledFrame({ status, durationSeconds, error }: FrameRuntime): FrameRuntime {

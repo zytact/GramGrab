@@ -29,6 +29,7 @@ export const MESSAGE_REFUSALS: {
     }),
   GET_DOWNLOAD_HISTORY: () => ({ entries: [], failure: historyFailure('HISTORY_STORE_FAILED') }),
   CLEAR_DOWNLOAD_HISTORY: () => ({ failure: historyFailure('HISTORY_STORE_FAILED') }),
+  RESTORE_HISTORY_ENTRY: () => ({ entries: [], failure: historyFailure('HISTORY_STORE_FAILED') }),
   DELETE_HISTORY_ENTRY: () => ({ entries: [], failure: historyFailure('HISTORY_STORE_FAILED') }),
   REDOWNLOAD_HISTORY_ENTRY: () => ({ failure: historyFailure('HISTORY_STORE_FAILED') }),
   RECORD_WHATSAPP_HISTORY: () => ({ warning: 'HISTORY_SAVE_FAILED' }),

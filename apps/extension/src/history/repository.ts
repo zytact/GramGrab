@@ -216,6 +216,30 @@ export function appendWhatsAppHistoryReceipt(
   return append([receipt]);
 }
 
+const recordedAt = (entry: HistoryEntry) =>
+  'downloadedAt' in entry ? entry.downloadedAt : entry.timestamp;
+
+export function restoreHistoryEntry(value: unknown): Promise<HistoryEntry[]> {
+  return enqueue(async () => {
+    const restored = decodeEntry(value, DOWNLOAD_HISTORY_VERSION, new Map());
+    if (!restored) throw new Error('The removed history entry is unreadable.');
+    const current = await read();
+    if (current.kind === 'unknown-version')
+      throw new Error('Download history uses a newer version.');
+    const others = current.entries.filter(
+      entry => !('id' in entry && 'id' in restored && entry.id === restored.id)
+    );
+    const later = others.findIndex(entry => recordedAt(entry) > recordedAt(restored));
+    const entries = others
+      .toSpliced(later === -1 ? others.length : later, 0, restored)
+      .slice(-DOWNLOAD_HISTORY_LIMIT);
+    await browser.storage.set({
+      [DOWNLOAD_HISTORY_KEY]: { version: DOWNLOAD_HISTORY_VERSION, entries },
+    });
+    return entries;
+  });
+}
+
 export function removeHistoryEntries(ids: readonly string[]): Promise<HistoryEntry[]> {
   const removed = new Set(ids);
   return enqueue(async () => {

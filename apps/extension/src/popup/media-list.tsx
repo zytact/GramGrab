@@ -6,7 +6,7 @@ import type { Crop } from '../crop/contracts';
 import { Icon } from '../ui/icon';
 import { morphIntoStage } from '../ui/morph';
 import { GridItem } from './media-grid';
-import { itemRuntimeAt, type ItemRuntimes, type MediaItem } from './media-item';
+import { itemRuntimeAt, type ItemEdits, type ItemRuntimes, type MediaItem } from './media-item';
 import { MediaStage } from './media-stage';
 
 export type MediaListModel = {
@@ -44,6 +44,16 @@ function entriesByItem(attempt: DownloadAttempt | undefined) {
     if (!entries.has(entry.operation.displayIndex))
       entries.set(entry.operation.displayIndex, entry);
   return entries;
+}
+
+function editsOf(model: MediaListModel, { index, rotation, crop }: MediaItem): ItemEdits {
+  const frame = model.frameExportSettings[index];
+  return {
+    rotation,
+    cropped: crop !== undefined,
+    frameSecond: frame?.enabled ? frame.timestampSeconds : undefined,
+    silent: model.removeAudioIndexes.has(index),
+  };
 }
 
 function useOpenItem(
@@ -147,6 +157,7 @@ export function MediaListSection({
               key={item.index}
               item={item}
               runtime={itemRuntimeAt(itemRuntimes, item.index)}
+              edits={editsOf(model, item)}
               order={item.selected ? selected.indexOf(item.index) + 1 : undefined}
               current={item === openItem}
               disabled={disabled}
