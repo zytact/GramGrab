@@ -1069,6 +1069,16 @@ summary.opt-logins-summary {
   }
 }
 
+@media (max-width: 1000px) {
+  .opt-console.editing {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .opt-console.editing .opt-feed {
+    display: none;
+  }
+}
+
 @keyframes feed-in {
   from {
     opacity: 0;

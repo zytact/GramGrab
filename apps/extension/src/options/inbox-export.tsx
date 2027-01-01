@@ -440,8 +440,9 @@ export function useInboxConsole(loginKey: string, ...options: Parameters<typeof 
   });
   useEffect(() => forgetEdits.current(), [loginKey, forgetEdits]);
   const [entry, peek] = useState<DiscoverySummary>();
+  const [hidden, setHidden] = useState(0);
   const peeked = entry && !exporter.removing.has(entry.entryId) ? entry : undefined;
-  return { ...exporter, peeked, peek };
+  return { ...exporter, peeked, peek, hidden, setHidden };
 }
 
 type ExportState = ReturnType<typeof useInboxConsole>;
@@ -670,6 +671,7 @@ export function InboxActionBar() {
             <span className="opt-grow">
               {chosen.length} selected · {plural(files, 'file', 'files')}
               {watches > 1 && ` across ${watches} Watches`}
+              {value.hidden > 0 && ` · ${value.hidden} hidden by filters`}
             </span>
             <button className="opt-btn opt-ghost" disabled={value.busy} onClick={value.clear}>
               Clear
