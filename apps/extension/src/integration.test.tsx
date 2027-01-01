@@ -115,7 +115,7 @@ describe('integration: user-facing flows', () => {
     await user.click(screen.getByText('Fetch Media'));
 
     await waitFor(() => {
-      expect(screen.getAllByText(/Use an Instagram link/i)).toHaveLength(2);
+      expect(screen.getByText(/Use an Instagram link/i)).toBeDefined();
     });
 
     expect(getDownloadCalls()).toHaveLength(0);

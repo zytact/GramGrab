@@ -1,0 +1,56 @@
+@property --remaining {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
+.ring {
+  --ring-width: 5px;
+
+  position: relative;
+  display: block;
+  width: var(--ring-size, 80px);
+  aspect-ratio: 1;
+  flex: none;
+  padding: calc(var(--ring-width) + 2px);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      closest-side,
+      var(--bg) calc(100% - var(--ring-width)),
+      transparent calc(100% - var(--ring-width) + 0.6px)
+    ),
+    conic-gradient(var(--ring) var(--remaining), var(--track) 0);
+  transition: --remaining 0.9s var(--settle);
+  animation: ring-sweep 0.9s var(--settle);
+}
+
+.ring.muted img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.ring.busy::before {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring) 35%, transparent 0);
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - var(--ring-width)),
+    #000 calc(100% - var(--ring-width) + 0.6px)
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - var(--ring-width)),
+    #000 calc(100% - var(--ring-width) + 0.6px)
+  );
+  animation: spin 1s linear infinite;
+  content: '';
+}
+
+@keyframes ring-sweep {
+  from {
+    --remaining: 0%;
+  }
+}

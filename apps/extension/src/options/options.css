@@ -746,3 +746,12 @@ summary.opt-logins-summary {
   border: 1px solid var(--track);
   font: 400 14px var(--font);
 }
+.ext-logo {
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.ext-logo em {
+  color: var(--ring);
+  font-style: normal;
+}

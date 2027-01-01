@@ -82,6 +82,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-right: 4px;
   color: var(--soft);
   font-weight: 500;
   cursor: pointer;
@@ -619,6 +620,11 @@
   display: flex;
   flex: none;
   overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.compact.staged .media-grid::-webkit-scrollbar {
+  display: none;
 }
 
 .compact.staged .media-item {

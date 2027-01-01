@@ -1,6 +1,7 @@
 import { loadVideoDuration } from './popup/video-metadata';
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import './styles.css';
+import './popup/popup.css';
 import { browser } from './lib/browser';
 import {
   createOperationId,
@@ -51,7 +52,7 @@ import { MediaListSection } from './popup/media-list';
 import { useFrameSeekEffect } from './popup/use-frame-seek';
 import { useWhatsAppCapture } from './popup/use-whatsapp-capture';
 import { WhatsAppStatusPanel } from './popup/whatsapp-status-panel';
-import { LinkLoginEntry, LoginPicker, useLogins } from './popup/login-picker';
+import { useLogins } from './popup/login-picker';
 import type { InstagramLogin } from '@gramgrab/protocol';
 import { sendMessage } from './messaging/send';
 import type {
@@ -60,7 +61,12 @@ import type {
   RedownloadModified,
   RedownloadSilent,
 } from './messaging/contracts';
-import { attentionCount } from './watch/attention';
+import { Icon } from './ui/icon';
+import { DiagnosticsDialog, ReencodeDialog, ReplaceWorkspaceDialog } from './popup/dialogs';
+import { HistoryView } from './popup/history-view';
+import { HomeScreen } from './popup/home-screen';
+import { AppNavigation, type PopupScreen } from './popup/app-navigation';
+import { SourceProblem } from './popup/source-problem';
 
 type Status = 'idle' | 'fetching' | 'downloading' | 'done' | 'error';
 
@@ -245,9 +251,8 @@ export default function Popup() {
   const [removeAudioIndexes, setRemoveAudioIndexes] = useState<Set<number>>(new Set());
   const [cropIndex, setCropIndex] = useState<number>();
   const [autoDetected, setAutoDetected] = useState(false);
-  const [platform, setPlatform] = useState<'instagram' | 'whatsapp'>('instagram');
+  const [screen, setScreen] = useState<PopupScreen>('home');
   const [whatsappActive, setWhatsappActive] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyBusy, setHistoryBusy] = useState<string | null>(null);
   const [historyNotice, setHistoryNotice] = useState<HistoryNotice>();
@@ -296,7 +301,7 @@ export default function Popup() {
         const tab = tabs.length === 1 ? tabs[0] : undefined;
         const isEligible = tab?.id !== undefined && isWhatsAppWebUrl(tab.url);
         setWhatsappActive(isEligible);
-        if (isEligible && !initialWorkspaceMode) setPlatform('whatsapp');
+        if (isEligible && !initialWorkspaceMode) setScreen('whatsapp');
       })
       .catch(() => {
         if (!cancelled) setWhatsappActive(false);
@@ -568,31 +573,10 @@ export default function Popup() {
         )
       ),
     onSettled: next => {
-      const summary = next.entries.reduce(
-        (counts, entry) => ({
-          pending: counts.pending + Number(entry.outcome.status === 'pending'),
-          started: counts.started + Number(entry.outcome.status === 'started'),
-          failed: counts.failed + Number(entry.outcome.status === 'failed'),
-          skipped: counts.skipped + Number(entry.outcome.status === 'skipped'),
-          notAttempted: counts.notAttempted + Number(entry.outcome.status === 'not-attempted'),
-        }),
-        { pending: 0, started: 0, failed: 0, skipped: 0, notAttempted: 0 }
-      );
-      if (summary.pending > 0) {
-        setStatus('downloading');
-        setMessage('Downloading…');
-        return;
-      }
-      setStatus(summary.failed || next.batchFailure ? 'error' : 'done');
-      setMessage(
-        next.batchFailure
-          ? `${FAILURE_PRESENTATION[next.batchFailure.code].title}. ${summary.notAttempted} not attempted.`
-          : summary.failed
-            ? `${summary.started} started, ${summary.failed} failed, ${summary.skipped} skipped, ${summary.notAttempted} not attempted.`
-            : summary.skipped > 0
-              ? `${summary.started} started, ${summary.skipped} skipped.`
-              : `${summary.started} item${summary.started === 1 ? '' : 's'} started.`
-      );
+      const settling = next.entries.some(entry => entry.outcome.status === 'pending');
+      const failed = next.entries.some(entry => entry.outcome.status === 'failed');
+      setMessage('');
+      setStatus(settling ? 'downloading' : failed || next.batchFailure ? 'error' : 'done');
     },
   });
   useLayoutEffect(() => {
@@ -736,18 +720,22 @@ export default function Popup() {
   const selectedCount = mediaItems.filter(m => m.selected).length;
   const allSelected = mediaItems.length > 0 && selectedCount === mediaItems.length;
 
+  const clearResults = useCallback(() => {
+    setFetchedUrl('');
+    replaceMediaItems([]);
+    setSourceFailure(undefined);
+    clearAttemptRef.current();
+    setStatus('idle');
+    setMessage('Ready to fetch media.');
+  }, [replaceMediaItems]);
+
   const switchAcquisition = useCallback(
     (next: 'source' | 'instants') => {
       if (next === acquisition || isWorkspaceBusy(status)) return;
       setAcquisition(next);
-      setFetchedUrl('');
-      replaceMediaItems([]);
-      setSourceFailure(undefined);
-      clearAttemptRef.current();
-      setStatus('idle');
-      setMessage(next === 'instants' ? 'Ready to load active Instants.' : 'Awaiting URL.');
+      clearResults();
     },
-    [acquisition, replaceMediaItems, status]
+    [acquisition, clearResults, status]
   );
 
   const toggleAll = useCallback(() => {
@@ -835,7 +823,7 @@ export default function Popup() {
   }, []);
 
   const openHistory = useCallback(() => {
-    setShowHistory(true);
+    setScreen('history');
     setHistoryNotice(undefined);
     void loadHistory();
   }, [loadHistory]);
@@ -917,7 +905,6 @@ export default function Popup() {
     if (downloadIntent > 0) void handleDownloadRef.current();
   }, [downloadIntent]);
 
-  const emptyMessage = status === 'done' && mediaItems.length === 0 ? message : 'No media yet.';
   const mediaListModel = {
     mediaItems,
     itemRuntimes,
@@ -925,7 +912,6 @@ export default function Popup() {
     frameExportSettings,
     removeAudioIndexes,
     attempt: downloadAttempt.attempt,
-    emptyMessage,
     cropIndex,
   };
   const mediaListActions = {
@@ -949,7 +935,7 @@ export default function Popup() {
   const refetchSourceButton = canRefetchSource && (
     <button
       type="button"
-      className="workspace-secondary"
+      className="soft-button"
       onClick={() => void refetchAndRetry()}
       disabled={isBusy}
     >
@@ -959,7 +945,7 @@ export default function Popup() {
   const openInstagramButton = canOpenInstagram && (
     <button
       type="button"
-      className="workspace-secondary"
+      className="soft-button"
       onClick={() => void browser.tabs.create({ url: fetchedUrl || url })}
     >
       Open in Instagram
@@ -968,235 +954,199 @@ export default function Popup() {
   const copyDiagnosticsButton = canCopyDiagnostics && (
     <button
       type="button"
-      className="workspace-secondary"
+      className="soft-button"
       onClick={event => previewDiagnostics(event.currentTarget)}
     >
       Copy diagnostics
     </button>
   );
 
-  return (
-    <div className={`container${workspaceMode ? ' workspace-container' : ''}`}>
-      <header className="ext-header">
-        <PopupHeader
-          workspaceMode={workspaceMode}
-          workspaceExists={workspaceExists}
-          showWorkspace={platform === 'instagram'}
-          isBusy={isBusy}
-          showHistory={showHistory}
-          onToggleHistory={() => (showHistory ? setShowHistory(false) : openHistory())}
-          onOpenWorkspace={handleOpenWorkspace}
-        />
-      </header>
-
-      <div className="ext-body">
-        <div className="popup-layout">
-          {!workspaceMode && <PlatformNavigation platform={platform} onChange={setPlatform} />}
-          <div className="popup-content">
-            {platform === 'instagram' && status === 'error' && (
-              <p className="status-message error" role="status" aria-live="polite">
-                {message}
-              </p>
-            )}
-            {showHistory ? (
-              <>
-                {historyNotice && (
-                  <p
-                    className={`status-message ${historyNotice.tone}`}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    {historyNotice.text}
-                  </p>
-                )}
-                <HistoryView
-                  entries={
-                    workspaceMode
-                      ? historyEntries.filter(entry => !('source' in entry))
-                      : historyEntries
-                  }
-                  busyId={historyBusy}
-                  onRedownload={redownloadHistory}
-                  onRemove={removeHistoryEntry}
-                  onClear={clearDownloadHistory}
-                />
-              </>
-            ) : (
-              <>
-                {platform === 'whatsapp' && !workspaceMode ? (
-                  <WhatsAppStatusPanel
-                    eligible={whatsappActive}
-                    capture={whatsapp}
-                    onVideoRef={handleVideoRef}
-                    onCopyDiagnostics={previewWhatsAppDiagnostics}
-                    disabled={isBusy}
-                  />
-                ) : (
-                  <div className="ext-section fetch-section">
-                    <div className="fetch-row">
-                      <input
-                        id="source-url"
-                        className={`url-input${autoDetected ? ' detected' : ''}`}
-                        type="url"
-                        aria-label="Instagram source URL"
-                        placeholder="Paste an Instagram URL…"
-                        value={url}
-                        disabled={isBusy}
-                        onChange={e => handleUrlChange(e.currentTarget.value)}
-                        onBlur={() =>
-                          setUrl(current => canonicalizeInstagramUrl(current)?.url ?? current)
-                        }
-                        onKeyDown={e => {
-                          if (e.key === 'Enter' && !isBusy && url.trim()) triggerFetch('source');
-                        }}
-                      />
-                      <button
-                        className="btn"
-                        onClick={() => triggerFetch('source')}
-                        disabled={isBusy || !url.trim()}
-                        aria-busy={status === 'fetching' && acquisition === 'source'}
-                      >
-                        {renderFetchButtonLabel(status, acquisition)}
-                      </button>
-                    </div>
-                    {autoDetected && status === 'idle' && (
-                      <p className="detected-hint">Instagram URL detected. Ready to fetch.</p>
-                    )}
-                    <div className="instants-row">
-                      <LinkLoginEntry logins={logins} />
-                      <LoginPicker
-                        logins={logins}
-                        login={login}
-                        disabled={isBusy}
-                        onChange={setLogin}
-                      />
-                      <button
-                        type="button"
-                        className="instants-btn"
-                        onClick={() => triggerFetch('instants')}
-                        disabled={isBusy}
-                        aria-busy={status === 'fetching' && acquisition === 'instants'}
-                      >
-                        {renderInstantsButtonLabel(status, acquisition)}
-                      </button>
-                    </div>
-                    {sourceFailure && (
-                      <section className="download-attempt-summary" aria-live="polite">
-                        <strong>{FAILURE_PRESENTATION[sourceFailure.code].title}</strong>
-                        <span>{FAILURE_PRESENTATION[sourceFailure.code].explanation}</span>
-                        <code>{sourceFailure.code}</code>
-                        {refetchSourceButton}
-                        {openInstagramButton}
-                        {copyDiagnosticsButton}
-                      </section>
-                    )}
-                  </div>
-                )}
-
-                {(platform === 'instagram' || workspaceMode) && (
-                  <>
-                    <MediaListSection
-                      key={resultsKey}
-                      model={mediaListModel}
-                      actions={mediaListActions}
-                      layout={workspaceMode ? 'wide' : 'compact'}
-                      disabled={isBusy}
-                    />
-
-                    <div className="ext-section">
-                      {downloadAttempt.attempt && (
-                        <AttemptSummary
-                          ref={downloadAttempt.summaryRef}
-                          attempt={downloadAttempt.attempt}
-                          counts={downloadAttempt.summary}
-                          busy={downloadAttempt.busy}
-                        >
-                          {downloadAttempt.retryable.length > 0 && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void downloadAttempt.retry()}
-                              disabled={isBusy}
-                            >
-                              Retry {downloadAttempt.retryable.length} failed
-                            </button>
-                          )}
-                          {refetchSourceButton}
-                          {openInstagramButton}
-                          {canReloadWorkspace && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => window.location.reload()}
-                            >
-                              Reload workspace
-                            </button>
-                          )}
-                          {copyDiagnosticsButton}
-                          {canDownloadOriginal && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void downloadAttempt.downloadOriginals()}
-                              disabled={isBusy}
-                            >
-                              Download original
-                            </button>
-                          )}
-                          {canTryReencode && (
-                            <button
-                              type="button"
-                              className="workspace-secondary"
-                              onClick={() => void downloadAttempt.tryReencode()}
-                              disabled={isBusy}
-                            >
-                              Try re-encoding
-                            </button>
-                          )}
-                        </AttemptSummary>
-                      )}
-                      <button
-                        className="btn"
-                        onClick={handleDownload}
-                        disabled={selectedCount === 0 || isBusy}
-                        aria-busy={status === 'downloading'}
-                      >
-                        {renderDownloadButtonLabel(status, selectedCount)}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+  const isDownloading = status === 'downloading';
+  const openInTabButton = !workspaceMode && (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label={workspaceExists ? 'Go to tab' : 'Open in tab'}
+      title={
+        isBusy
+          ? 'Finish the current operation before opening the workspace.'
+          : workspaceExists
+            ? 'Go to tab'
+            : 'Open in tab'
+      }
+      onClick={() =>
+        workspaceExists && hasTransferableSession
+          ? setConfirmReplace(true)
+          : void handleOpenWorkspace()
+      }
+      disabled={isBusy}
+    >
+      <Icon name="tab" />
+    </button>
+  );
+  const problem = sourceFailure ? (
+    <SourceProblem failure={sourceFailure}>
+      {refetchSourceButton}
+      {openInstagramButton}
+      {copyDiagnosticsButton}
+    </SourceProblem>
+  ) : (
+    status === 'error' &&
+    message && (
+      <p className="status-message error" role="status" aria-live="polite">
+        {message}
+      </p>
+    )
+  );
+  const attemptSummary = downloadAttempt.attempt && (
+    <AttemptSummary
+      ref={downloadAttempt.summaryRef}
+      attempt={downloadAttempt.attempt}
+      counts={downloadAttempt.summary}
+      busy={downloadAttempt.busy}
+    >
+      {downloadAttempt.retryable.length > 0 && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.retry()}
+          disabled={isBusy}
+        >
+          Retry {downloadAttempt.retryable.length} failed
+        </button>
+      )}
+      {refetchSourceButton}
+      {openInstagramButton}
+      {canReloadWorkspace && (
+        <button type="button" className="soft-button" onClick={() => window.location.reload()}>
+          Reload workspace
+        </button>
+      )}
+      {copyDiagnosticsButton}
+      {canDownloadOriginal && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.downloadOriginals()}
+          disabled={isBusy}
+        >
+          Download original
+        </button>
+      )}
+      {canTryReencode && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.tryReencode()}
+          disabled={isBusy}
+        >
+          Try re-encoding
+        </button>
+      )}
+    </AttemptSummary>
+  );
+  const results = (
+    <>
+      <MediaListSection
+        key={resultsKey}
+        model={mediaListModel}
+        actions={mediaListActions}
+        layout={workspaceMode ? 'wide' : 'compact'}
+        disabled={isBusy}
+        onLeave={clearResults}
+        headerAction={openInTabButton}
+      />
+      <div className={workspaceMode ? 'workspace-dock' : 'popup-dock'}>
+        {problem}
+        {attemptSummary}
+        <button
+          type="button"
+          className="btn download-button"
+          onClick={() => void handleDownload()}
+          disabled={selectedCount === 0 || isBusy}
+          aria-busy={isDownloading}
+        >
+          {isDownloading ? (
+            <LoadingButtonLabel>Downloading…</LoadingButtonLabel>
+          ) : selectedCount > 0 ? (
+            `Download ${selectedCount} Selected`
+          ) : (
+            'Download Selected'
+          )}
+        </button>
       </div>
+    </>
+  );
+  const home = (
+    <HomeScreen
+      url={url}
+      detected={autoDetected && status === 'idle'}
+      busy={isBusy}
+      fetching={status === 'fetching' ? acquisition : undefined}
+      logins={logins}
+      login={login}
+      onLogin={setLogin}
+      onUrlChange={handleUrlChange}
+      onUrlSettled={() => setUrl(current => canonicalizeInstagramUrl(current)?.url ?? current)}
+      onFetch={triggerFetch}
+      headerAction={openInTabButton}
+    >
+      {problem || attemptSummary}
+      {status === 'done' && (
+        <p className="home-note" role="status">
+          {message}
+        </p>
+      )}
+    </HomeScreen>
+  );
+  const whatsApp = (
+    <WhatsAppStatusPanel
+      eligible={whatsappActive}
+      capture={whatsapp}
+      onVideoRef={handleVideoRef}
+      onCopyDiagnostics={previewWhatsAppDiagnostics}
+      disabled={isBusy}
+    />
+  );
+  const history = (
+    <HistoryView
+      entries={
+        workspaceMode ? historyEntries.filter(entry => !('source' in entry)) : historyEntries
+      }
+      busyId={historyBusy}
+      onRedownload={redownloadHistory}
+      onRemove={removeHistoryEntry}
+      onClear={clearDownloadHistory}
+    >
+      {historyNotice && (
+        <p className={`status-message ${historyNotice.tone}`} role="status" aria-live="polite">
+          {historyNotice.text}
+        </p>
+      )}
+    </HistoryView>
+  );
+  const screens = { home: mediaItems.length > 0 ? results : home, whatsapp: whatsApp, history };
 
-      {workspaceMode ? (
-        <WorkspaceSelectionActions
-          selectedCount={selectedCount}
-          mediaCount={mediaItems.length}
-          allSelected={allSelected}
-          isBusy={isBusy}
-          isDownloading={status === 'downloading'}
-          onToggleAll={toggleAll}
-          onDownload={handleDownload}
+  return (
+    <div className={`app ${workspaceMode ? 'workspace' : 'popup'}`}>
+      <main className="screen" key={screen}>
+        {screens[screen]}
+      </main>
+      <AppNavigation
+        screen={screen}
+        showWhatsApp={!workspaceMode}
+        onChange={next => (next === 'history' ? openHistory() : setScreen(next))}
+      />
+      {confirmReplace && (
+        <ReplaceWorkspaceDialog
+          onReplace={() => void handleReplaceWorkspace()}
+          onGoToTab={() => {
+            setConfirmReplace(false);
+            void handleOpenWorkspace();
+          }}
+          onClose={() => setConfirmReplace(false)}
         />
-      ) : platform === 'instagram' ? (
-        <WorkspaceReplacementAction
-          workspaceExists={workspaceExists}
-          hasTransferableSession={hasTransferableSession}
-          confirmReplace={confirmReplace}
-          isBusy={isBusy}
-          setConfirmReplace={setConfirmReplace}
-          onReplace={handleReplaceWorkspace}
-        />
-      ) : null}
-
-      <footer className="ext-footer">
-        <span className="footer-brand">GramGrab</span>
-        <span className="footer-tagline">Posts · Reels · Stories</span>
-      </footer>
+      )}
       {reencodeChoice && (
         <ReencodeDialog candidates={reencodeChoice.candidates} onChoice={settleReencodeChoice} />
       )}
@@ -1211,447 +1161,5 @@ export default function Popup() {
         />
       )}
     </div>
-  );
-}
-
-function PlatformNavigation({
-  platform,
-  onChange,
-}: {
-  platform: 'instagram' | 'whatsapp';
-  onChange: (platform: 'instagram' | 'whatsapp') => void;
-}) {
-  return (
-    <nav className="platform-navigation" aria-label="Download platform">
-      <button
-        type="button"
-        className={platform === 'instagram' ? 'active' : undefined}
-        aria-current={platform === 'instagram' ? 'page' : undefined}
-        onClick={() => onChange('instagram')}
-      >
-        Instagram
-      </button>
-      <button
-        type="button"
-        className={platform === 'whatsapp' ? 'active' : undefined}
-        aria-current={platform === 'whatsapp' ? 'page' : undefined}
-        onClick={() => onChange('whatsapp')}
-      >
-        WhatsApp Status
-      </button>
-    </nav>
-  );
-}
-
-function DiagnosticsDialog({ json, onClose }: { json: string; onClose: () => void }) {
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titleRef.current?.focus(), []);
-  return (
-    <div className="quality-dialog-backdrop" onMouseDown={onClose}>
-      <section
-        className="quality-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="diagnostics-dialog-title"
-        onMouseDown={event => event.stopPropagation()}
-      >
-        <h2 id="diagnostics-dialog-title" ref={titleRef} tabIndex={-1}>
-          Diagnostics preview
-        </h2>
-        <p>
-          This contains only the extension version, capture time, normalized browser and platform
-          details, structural media URL metadata, attempt counts, media kinds, outcomes, and
-          structured failure or warning codes. It excludes source and media URLs, filenames,
-          operation IDs, technical causes, and full user-agent strings. Share it only with someone
-          you trust.
-        </p>
-        <pre className="diagnostics-preview">{json}</pre>
-        <div className="quality-dialog-actions">
-          <button type="button" className="workspace-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => void navigator.clipboard.writeText(json).then(onClose)}
-          >
-            Copy diagnostics
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function ReencodeDialog({
-  candidates,
-  onChoice,
-}: {
-  candidates: readonly ReencodeCandidate[];
-  onChoice: (approved: boolean) => void;
-}) {
-  return (
-    <div className="quality-dialog-backdrop" onMouseDown={() => onChoice(false)}>
-      <section
-        className="quality-dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="quality-dialog-title"
-        onMouseDown={event => event.stopPropagation()}
-        onKeyDown={event => event.key === 'Escape' && onChoice(false)}
-      >
-        <button
-          type="button"
-          className="quality-dialog-close"
-          aria-label="Skip videos requiring re-encoding"
-          onClick={() => onChoice(false)}
-        >
-          ×
-        </button>
-        <h2 id="quality-dialog-title">Some videos require re-encoding</h2>
-        <p>
-          {candidates.every(candidate => candidate.operation.crop)
-            ? 'Cropping a video re-encodes it.'
-            : 'Lossless packet copying is unavailable.'}{' '}
-          Re-encoding may change video quality.
-        </p>
-        <ul>
-          {candidates.map(candidate => (
-            <li key={candidate.operation.requestId}>
-              <video
-                src={candidate.operation.url}
-                crossOrigin="anonymous"
-                muted
-                preload="metadata"
-                aria-hidden="true"
-              />
-              <span>Item {candidate.operation.displayIndex + 1}</span>
-              <strong>{candidate.operation.filename}</strong>
-              <small>
-                {candidate.operation.crop
-                  ? 'Cropping needs a re-encode'
-                  : (candidate.preflight.reason ?? candidate.preflight.videoCodec)}
-              </small>
-            </li>
-          ))}
-        </ul>
-        <div className="quality-dialog-actions">
-          <button type="button" onClick={() => onChoice(false)}>
-            Skip affected videos
-          </button>
-          <button type="button" onClick={() => onChoice(true)} autoFocus>
-            Re-encode affected videos
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function HistoryView({
-  entries,
-  busyId,
-  onRedownload,
-  onRemove,
-  onClear,
-}: {
-  entries: HistoryEntry[];
-  busyId: string | null;
-  onRedownload: (id: string) => void;
-  onRemove: (entry: HistoryEntry) => void;
-  onClear: () => void;
-}) {
-  if (!entries.length)
-    return (
-      <div className="ext-section media-empty">
-        No downloads recorded yet. Only future accepted downloads are recorded.
-      </div>
-    );
-  return (
-    <section className="history-view" aria-label="Download history">
-      <div className="history-heading">
-        <div>
-          <span className="history-eyebrow">Download history</span>
-          <h2>
-            {entries.length} saved download{entries.length === 1 ? '' : 's'}
-          </h2>
-        </div>
-        <button className="history-clear" type="button" onClick={onClear}>
-          Clear
-        </button>
-      </div>
-      <div className="history-list">
-        {entries.map(entry =>
-          'source' in entry ? (
-            <article
-              className="history-entry"
-              key={`whatsapp-${entry.timestamp}-${entry.savedFilename}`}
-            >
-              <div className="history-entry-topline">
-                <span className={`item-type-badge ${entry.mediaKind}`}>{entry.mediaKind}</span>
-                <span className="history-source-link">WhatsApp</span>
-                <time
-                  title={new Date(entry.timestamp).toLocaleString()}
-                  dateTime={new Date(entry.timestamp).toISOString()}
-                >
-                  {relativeHistoryTime(entry.timestamp)}
-                </time>
-              </div>
-              <span className="history-filename" title={entry.savedFilename}>
-                {entry.savedFilename}
-              </span>
-              <div className="history-entry-footer">
-                <span className="history-source-link">{entry.outcome}</span>
-                <button
-                  className="history-remove"
-                  type="button"
-                  onClick={() => onRemove(entry)}
-                  aria-label="Remove WhatsApp receipt from history"
-                  title="Remove from history"
-                >
-                  ×
-                </button>
-              </div>
-            </article>
-          ) : (
-            <article className="history-entry" key={entry.id}>
-              <div className="history-entry-topline">
-                <span className={`item-type-badge ${entry.mediaType}`}>{entry.mediaType}</span>
-                <span className="history-item-number">Item {entry.itemIndex + 1}</span>
-                <time
-                  title={new Date(entry.downloadedAt).toLocaleString()}
-                  dateTime={new Date(entry.downloadedAt).toISOString()}
-                >
-                  {relativeHistoryTime(entry.downloadedAt)}
-                </time>
-              </div>
-              <span className="history-filename" title={entry.filenameHint}>
-                {entry.filenameHint}
-              </span>
-              <div className="history-entry-footer">
-                {entry.origin.kind === 'source' ? (
-                  <a
-                    className="history-source-link"
-                    href={entry.origin.sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Open source for item ${entry.itemIndex + 1}`}
-                    title={entry.origin.sourceUrl}
-                  >
-                    Open source ↗
-                  </a>
-                ) : (
-                  <span className="history-source-link">Active Instants feed</span>
-                )}
-                <button
-                  className="history-redownload"
-                  type="button"
-                  disabled={busyId === entry.id}
-                  onClick={() => onRedownload(entry.id)}
-                >
-                  {busyId === entry.id ? 'Starting…' : 'Re-download'}
-                </button>
-                <button
-                  className="history-remove"
-                  type="button"
-                  onClick={() => onRemove(entry)}
-                  aria-label={`Remove item ${entry.itemIndex + 1} from history`}
-                  title="Remove from history"
-                >
-                  ×
-                </button>
-              </div>
-            </article>
-          )
-        )}
-      </div>
-    </section>
-  );
-}
-
-function relativeHistoryTime(downloadedAt: number): string {
-  const seconds = Math.max(0, Math.floor((Date.now() - downloadedAt) / 1000));
-  if (seconds < 60) return 'Just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
-/** Opens the Watches page; its count matches the toolbar badge. */
-function WatchesButton() {
-  const [attention, setAttention] = useState(0);
-  useEffect(() => {
-    void attentionCount().then(setAttention);
-  }, []);
-  return (
-    <button
-      className={`workspace-launch ${attention > 0 ? 'watches-attention' : ''}`}
-      type="button"
-      onClick={() => void browser.runtime.openOptionsPage()}
-    >
-      Watches{attention > 0 ? ` · ${attention}` : ''}
-    </button>
-  );
-}
-
-function PopupHeader({
-  workspaceMode,
-  workspaceExists,
-  showWorkspace,
-  isBusy,
-  showHistory,
-  onToggleHistory,
-  onOpenWorkspace,
-}: {
-  workspaceMode: boolean;
-  workspaceExists: boolean;
-  showWorkspace: boolean;
-  isBusy: boolean;
-  showHistory: boolean;
-  onToggleHistory: () => void;
-  onOpenWorkspace: () => Promise<void>;
-}) {
-  return (
-    <>
-      <div className="ext-logo">
-        Gram<em>Grab</em>
-      </div>
-      <div className="ext-meta">
-        <button
-          className="workspace-secondary"
-          type="button"
-          onClick={onToggleHistory}
-          aria-pressed={showHistory}
-        >
-          {showHistory ? 'Results' : 'History'}
-        </button>
-        {!workspaceMode && showWorkspace && (
-          <button
-            className="workspace-launch"
-            type="button"
-            onClick={() => void onOpenWorkspace()}
-            disabled={isBusy}
-            title={
-              isBusy ? 'Finish the current operation before opening the workspace.' : undefined
-            }
-          >
-            {workspaceExists ? 'Go to tab' : 'Open in tab'}
-          </button>
-        )}
-        {!workspaceMode && <WatchesButton />}
-      </div>
-    </>
-  );
-}
-
-function WorkspaceSelectionActions({
-  selectedCount,
-  mediaCount,
-  allSelected,
-  isBusy,
-  isDownloading,
-  onToggleAll,
-  onDownload,
-}: {
-  selectedCount: number;
-  mediaCount: number;
-  allSelected: boolean;
-  isBusy: boolean;
-  isDownloading: boolean;
-  onToggleAll: () => void;
-  onDownload: () => Promise<void>;
-}) {
-  return (
-    <div className="workspace-action-bar">
-      <span>{selectedCount} selected</span>
-      <button
-        type="button"
-        className="workspace-secondary"
-        onClick={onToggleAll}
-        disabled={!mediaCount}
-      >
-        {allSelected ? 'Clear all' : 'Select all'}
-      </button>
-      <button
-        type="button"
-        className="workspace-download"
-        onClick={() => void onDownload()}
-        disabled={selectedCount === 0 || isBusy}
-        aria-busy={isDownloading}
-      >
-        {isDownloading ? (
-          <LoadingButtonLabel>Downloading…</LoadingButtonLabel>
-        ) : (
-          'Download selected'
-        )}
-      </button>
-    </div>
-  );
-}
-
-function WorkspaceReplacementAction({
-  workspaceExists,
-  hasTransferableSession,
-  confirmReplace,
-  isBusy,
-  setConfirmReplace,
-  onReplace,
-}: {
-  workspaceExists: boolean;
-  hasTransferableSession: boolean;
-  confirmReplace: boolean;
-  isBusy: boolean;
-  setConfirmReplace: (value: boolean) => void;
-  onReplace: () => Promise<void>;
-}) {
-  if (!workspaceExists || !hasTransferableSession) return null;
-  return (
-    <div className="workspace-replace">
-      {confirmReplace ? (
-        <div
-          role="alertdialog"
-          aria-label="Replace workspace session"
-          onKeyDown={event => event.key === 'Escape' && setConfirmReplace(false)}
-        >
-          <span>Replace the current workspace session?</span>
-          <button type="button" onClick={() => void onReplace()}>
-            Replace
-          </button>
-          <button type="button" onClick={() => setConfirmReplace(false)}>
-            Cancel
-          </button>
-        </div>
-      ) : (
-        <button type="button" onClick={() => setConfirmReplace(true)} disabled={isBusy}>
-          Replace tab session
-        </button>
-      )}
-    </div>
-  );
-}
-
-function renderDownloadButtonLabel(status: Status, selectedCount: number) {
-  if (status === 'downloading') {
-    return <LoadingButtonLabel>Downloading…</LoadingButtonLabel>;
-  }
-
-  return selectedCount > 0 ? `Download ${selectedCount} Selected` : 'Download Selected';
-}
-
-function renderFetchButtonLabel(status: Status, acquisition: 'source' | 'instants') {
-  return status === 'fetching' && acquisition === 'source' ? (
-    <LoadingButtonLabel>Fetching…</LoadingButtonLabel>
-  ) : (
-    'Fetch Media'
-  );
-}
-
-function renderInstantsButtonLabel(status: Status, acquisition: 'source' | 'instants') {
-  return status === 'fetching' && acquisition === 'instants' ? (
-    <LoadingButtonLabel>Loading Instants…</LoadingButtonLabel>
-  ) : (
-    'Load Instants'
   );
 }
