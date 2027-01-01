@@ -41,12 +41,7 @@
   font-weight: 600;
 }
 
-.item-expiry.urgent {
-  color: var(--ring);
-}
-
-.opt-inspector > .opt-label,
-.opt-add > .opt-label {
+.opt-inspector > .opt-label {
   margin: 28px 0 10px;
   font-size: 18px;
 }
@@ -212,7 +207,7 @@
   background: var(--ring-wash);
 }
 
-.opt-banner .opt-btn {
+:where(.opt-banner) .opt-btn {
   background: var(--bg);
 }
 
@@ -392,11 +387,6 @@
 .opt-item .opt-account-text > :first-child {
   font-weight: 600;
   line-height: 1.25;
-}
-
-.opt-dim .ring img {
-  filter: grayscale(1);
-  opacity: 0.55;
 }
 
 .opt-dot {
@@ -981,6 +971,10 @@ summary.opt-logins-summary {
   gap: 0;
 }
 
+.opt-logins-menu .opt-beta {
+  background: var(--bg);
+}
+
 .opt-logins-menu > .opt-logins {
   padding: 4px 12px 14px;
 }
@@ -1015,7 +1009,7 @@ summary.opt-logins-summary {
   background: var(--fill);
 }
 
-.opt-card .opt-btn {
+:where(.opt-card) .opt-btn {
   justify-self: start;
   background: var(--bg);
 }
