@@ -1629,7 +1629,8 @@ describe('Popup', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh feed and retry' }));
 
     expect(await screen.findByRole('button', { name: 'Load Instants' })).toBeDefined();
-    expect(screen.getByText(/0 started, 1 failed/)).toBeDefined();
+    const summary = screen.getByText(/0 started, 1 failed/).closest('section');
+    await waitFor(() => expect(document.activeElement).toBe(summary));
   });
 
   it('offers the same failed-item retry in the workspace surface', async () => {

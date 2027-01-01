@@ -1091,8 +1091,7 @@ export default function Popup() {
       onFetch={triggerFetch}
       headerAction={openInTabButton}
     >
-      {problem}
-      {attemptSummary}
+      {problem || attemptSummary}
       {status === 'done' && (
         <p className="home-note" role="status">
           {message}

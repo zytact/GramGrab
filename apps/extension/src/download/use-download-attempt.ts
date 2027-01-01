@@ -154,9 +154,12 @@ export function useDownloadAttempt({
       commit(next);
       const pending = pendingOperations(next);
       if (pending.length > 0) await submit(pending);
-      else onSettled?.(next);
+      else {
+        onSettled?.(next);
+        announceFailure();
+      }
     },
-    [commit, onSettled, submit]
+    [announceFailure, commit, onSettled, submit]
   );
 
   const downloadOriginals = useCallback(async () => {
