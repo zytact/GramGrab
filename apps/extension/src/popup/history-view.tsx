@@ -3,6 +3,7 @@ import type { HistoryEntry } from '../history/contracts';
 import { relativeTime } from '../lib/relative-time';
 import { useNow } from '../lib/use-now';
 import { Icon, type IconName } from '../ui/icon';
+import { describeEdits } from './media-item';
 
 type Receipt = Extract<HistoryEntry, { source: unknown }>;
 type Download = Exclude<HistoryEntry, Receipt>;
@@ -44,6 +45,15 @@ function HistoryRow({
   );
 }
 
+function focusNeighbour(control: HTMLElement) {
+  const row = control.closest('article');
+  const removeIn = (element: Element | null | undefined) =>
+    element?.querySelector<HTMLElement>('.history-remove');
+  (removeIn(row?.nextElementSibling) ?? removeIn(row?.previousElementSibling))?.focus({
+    preventScroll: true,
+  });
+}
+
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -51,7 +61,10 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
       className="icon-button history-remove"
       aria-label={label}
       title="Remove from history"
-      onClick={onClick}
+      onClick={event => {
+        focusNeighbour(event.currentTarget);
+        onClick();
+      }}
     >
       <Icon name="close" />
     </button>
@@ -95,6 +108,14 @@ function DownloadRow({
       filename={entry.filenameHint}
       facts={
         <>
+          {describeEdits({
+            rotation: entry.rotation,
+            cropped: entry.crop !== undefined,
+            frameSecond: entry.exportMode === 'frame' ? entry.frameTimestampSeconds : undefined,
+            silent: entry.exportMode === 'silent',
+          }).map(edit => (
+            <strong key={edit}>{edit}</strong>
+          ))}
           <span>Item {number}</span>
           <HistoryTime at={entry.downloadedAt} />
           {entry.origin.kind === 'source' ? (
@@ -137,6 +158,7 @@ export function HistoryView({
   onRedownload,
   onRemove,
   onClear,
+  onUndoRemove,
   children,
 }: {
   entries: readonly HistoryEntry[];
@@ -144,6 +166,7 @@ export function HistoryView({
   onRedownload: (id: string) => void;
   onRemove: (entry: HistoryEntry) => void;
   onClear: () => void;
+  onUndoRemove: (() => void) | undefined;
   children: ReactNode;
 }) {
   return (
@@ -178,6 +201,14 @@ export function HistoryView({
             onRemove={() => onRemove(entry)}
           />
         )
+      )}
+      {onUndoRemove && (
+        <div className="history-undo" role="status">
+          Removed from History.
+          <button type="button" className="soft-button" onClick={onUndoRemove}>
+            Undo
+          </button>
+        </div>
       )}
     </section>
   );

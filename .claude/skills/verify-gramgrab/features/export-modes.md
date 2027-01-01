@@ -264,3 +264,8 @@ re-encoded video prints `video,720,720` and `audio`.
   `performance.getEntriesByType('resource')` lists no `chrome-extension://`
   request, so it cannot show the chunk either way. The chunk reads MP4 and
   QuickTime only.
+
+## Edit marks
+
+In a result with several items, an edited item's tile shows a `.media-edits` chip with
+an icon per edit, and its button reads like `Open item 01, Frame at 00:01, Cropped`.

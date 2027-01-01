@@ -239,8 +239,9 @@ neither, so only the editor downloads. M counts each entry's available
 children, and an unavailable entry adds none. The right column keeps the
 Watch's settings until `Edit before download` opens the editor. The selection
 survives switching Watches and moving between a Watch and All inbox; `Select
-all` adds the shown rows to it. Picking a different All inbox filter chip, a
-reload or a login change clears it, so a download never includes hidden rows.
+all` adds the shown rows to it. An All inbox filter chip keeps it too, and the bar
+adds ` · N hidden by filters` for selected rows the chips hide. A reload or a login
+change clears it.
 
 `Download M` exports every selected available entry as Original, one
 `WatchInboxExport` per login, clears the selection and shows progress on each
@@ -310,7 +311,7 @@ then one `@username` chip per Watch with entries. Media type holds
 `Everything`, `Photos`, `Videos`, `Carousels` and `Stories`, which do not
 overlap: Stories are their own type, a new picture counts as a photo. The rows
 combine, an empty result reads `Nothing matches these filters.`, and picking a
-different chip clears the selection and closes the editor. The chips are
+different chip keeps the selection and the editor. The chips are
 disabled while a download or removal runs or the editor loads previews. Each
 row's `.opt-entry-head` starts with the account's Avatar. The sidebar's `Search Watches` box narrows the rows and
 the `Watches (N)` count by username as you type, ignoring case and a leading

@@ -533,17 +533,16 @@ function accountFilters(
 }
 
 /**
- * A row of chips that picks one option, calling `onChange` when the pick changes. A picked key no
+ * A row of chips that picks one option. A picked key no
  * longer offered falls back to the first for good, so the view never narrows again unasked.
  */
-function useFilter(options: FilterOptions, onChange: () => void) {
+function useFilter(options: FilterOptions, onPick: () => void) {
   const [key, setKey] = useState(options[0].key);
   const picked = options.find(option => option.key === key) ?? options[0];
   if (picked.key !== key) setKey(picked.key);
   const pick = (option: FilterOption) => {
-    if (option.key === picked.key) return;
     setKey(option.key);
-    onChange();
+    onPick();
   };
   return { options, picked, pick };
 }
@@ -574,8 +573,8 @@ function FilterChips({
 }
 
 /**
- * Inbox entries narrowed by account and media type. Picking another chip clears the selection, so
- * a download never includes hidden entries.
+ * Inbox entries narrowed by account and media type. The selection outlives a chip, and the bar
+ * counts what the chips hide.
  */
 function FilteredInbox({
   entries,
@@ -587,11 +586,17 @@ function FilteredInbox({
   avatars: Avatars;
 }) {
   const exporter = useInboxSelection();
-  const account = useFilter(accountFilters(entries, lists), exporter.clear);
-  const media = useFilter(MEDIA_FILTERS, exporter.clear);
-  const shown = entries.filter(
-    entry => account.picked.matches(entry) && media.picked.matches(entry)
-  );
+  const account = useFilter(accountFilters(entries, lists), exporter.clearRestored);
+  const media = useFilter(MEDIA_FILTERS, exporter.clearRestored);
+  const matches = (entry: DiscoverySummary) =>
+    account.picked.matches(entry) && media.picked.matches(entry);
+  const shown = entries.filter(matches);
+  const hidden = [...exporter.selected.values()].filter(entry => !matches(entry)).length;
+  const { setHidden } = exporter;
+  useEffect(() => {
+    setHidden(hidden);
+    return () => setHidden(0);
+  }, [hidden, setHidden]);
   return (
     <>
       <FilterChips label="Account" disabled={exporter.busy} filter={account} />

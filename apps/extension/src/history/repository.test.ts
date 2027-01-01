@@ -11,6 +11,7 @@ import {
   appendWhatsAppHistoryReceipt,
   getHistory,
   removeHistoryEntries,
+  restoreHistoryEntry,
 } from './repository.ts';
 import {
   isWhatsAppHistoryReceipt,
@@ -248,6 +249,22 @@ describe('batched history writes', () => {
         ],
       },
     });
+  });
+
+  it('restores a removed entry to its place, and refuses one it cannot read', async () => {
+    const at = (id: string, downloadedAt: number) => ({ ...entry(id), downloadedAt });
+    vi.mocked(getMockBrowser().storage.get).mockResolvedValue({
+      'download-history': { version: 4, entries: [at('a', 1), at('c', 3)] },
+    });
+    await expect(restoreHistoryEntry(at('b', 2))).resolves.toEqual([
+      expect.objectContaining({ id: 'a' }),
+      expect.objectContaining({ id: 'b' }),
+      expect.objectContaining({ id: 'c' }),
+    ]);
+    await expect(
+      restoreHistoryEntry({ source: 'whatsapp', displayName: 'someone' })
+    ).rejects.toThrow('unreadable');
+    expect(vi.mocked(getMockBrowser().storage.set).mock.calls).toHaveLength(1);
   });
 
   it('removes every requested entry in one store update', async () => {

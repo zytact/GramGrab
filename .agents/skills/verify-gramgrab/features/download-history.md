@@ -202,3 +202,13 @@ on a non-verification profile.
 - Re-download goes back to Instagram and can fail for the same reasons a fresh
   fetch can, including rate limits. A failing re-download is not automatically a
   history bug.
+
+## Popup rows
+
+A row leads with what was exported, such as `Frame at 00:05`, `No audio`, `Cropped`
+or `Rotated 90°`, so two exports of one video read differently. Its cross removes it
+at once and shows `Removed from History.` with `Undo`, which puts the same record back
+in its place. The bar stays until the next removal or until History is left.
+
+Use a record this run created. Remove it, click `Undo`, and require `gramgrab history
+list` to match the list from before.

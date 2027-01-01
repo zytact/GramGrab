@@ -472,12 +472,10 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Select all' }));
     await user.click(screen.getByRole('button', { name: 'Videos' }));
     expect(rows()).toEqual(['C@creators · Video']);
-    expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: /^Select inbox item/ }));
-    await user.click(screen.getByRole('button', { name: 'Videos' }));
-    expect(screen.getByRole('toolbar', { name: BAR }).textContent).toMatch(/^1 selected/);
+    expect(screen.getByRole('toolbar', { name: BAR }).textContent).toMatch(
+      /^3 selected .* 2 hidden by filters/
+    );
     await user.click(screen.getByRole('button', { name: 'Stories' }));
-    expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
     expect(rows()).toEqual(['I@instagram · Video']);
     await user.click(screen.getByRole('button', { name: '@creators' }));
     expect(screen.getByText('Nothing matches these filters.')).toBeDefined();
