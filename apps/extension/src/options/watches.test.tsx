@@ -513,6 +513,22 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     expect(screen.queryByRole('button', { name: /^Move to/ })).toBeNull();
   });
 
+  it('asks in place before deleting a Watch, and Escape returns to the button', async () => {
+    seedWatchWithProblemAndEntry();
+    const user = userEvent.setup();
+    render(<Watches />);
+    await user.click(await findSidebarButton(/@instagram/));
+    await user.click(screen.getByRole('button', { name: 'Delete Watch' }));
+    const confirmation = within(screen.getByRole('alertdialog', { name: 'Delete Watch' }));
+    expect(document.activeElement).toBe(confirmation.getByRole('button', { name: 'Keep' }));
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete Watch' }));
+    expect(harness.local.read('watch-store')).toMatchObject({ watches: [{}] });
+  });
+
   it('follows a login switch on window return without a Watch write or due check', async () => {
     seedWatchWithProblemAndEntry();
     const user = userEvent.setup();
