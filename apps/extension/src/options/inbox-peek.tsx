@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DiscoverySummary } from '@gramgrab/protocol';
 import { useNow } from '../lib/use-now.ts';
 import { StoryExpiry } from '../popup/story-expiry.tsx';
-import { KIND_LABEL, relativeTime } from './copy.ts';
+import { relativeTime } from '../lib/relative-time.ts';
+import { KIND_LABEL } from './copy.ts';
 import type { InboxThumbnails } from './inbox-thumbnails.tsx';
 
 function PeekImage({
@@ -14,7 +15,14 @@ function PeekImage({
 }) {
   const [src, setSrc] = useState<string>();
   useEffect(() => thumbnails.view(entry, setSrc), [entry, thumbnails]);
-  return src ? <img src={src} alt="" onError={() => setSrc(undefined)} /> : null;
+  const repaired = useRef(false);
+  const repair = () => {
+    setSrc(undefined);
+    if (!src || repaired.current) return;
+    repaired.current = true;
+    void thumbnails.repair(entry, src).then(setSrc);
+  };
+  return src ? <img src={src} alt="" onError={repair} /> : null;
 }
 
 export function InboxPeek({

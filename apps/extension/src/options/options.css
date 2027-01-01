@@ -576,33 +576,6 @@
   opacity: 0.5;
 }
 
-.opt-entry > input {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  place-items: center;
-  appearance: none;
-  border: 2px solid var(--soft);
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.opt-entry > input:checked {
-  border-color: var(--action);
-  background: var(--action);
-}
-
-.opt-entry > input:checked::after {
-  width: 5px;
-  height: 10px;
-  margin-top: -3px;
-  border: solid #fff;
-  border-width: 0 2px 2px 0;
-  rotate: 45deg;
-  content: '';
-}
-
 .opt-entry-head {
   flex-wrap: nowrap;
   font-weight: 600;

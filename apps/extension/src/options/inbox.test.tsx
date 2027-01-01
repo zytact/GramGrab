@@ -765,6 +765,11 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
 
     await user.click(screen.getByRole('button', { name: /^Needs you/ }));
     expect(screen.queryByRole('region', { name: 'Preview of @instagram' })).toBeNull();
+
+    await user.click(await findSidebarButton(/^@instagram/));
+    await user.click(await screen.findByRole('button', { name: 'Preview @instagram' }));
+    expect(screen.getByRole('region', { name: 'Preview of @instagram' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Pause checks' })).toBeDefined();
   });
 
   it('reuses a thumbnail kept in session storage when the page opens again', async () => {

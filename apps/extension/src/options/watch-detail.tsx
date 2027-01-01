@@ -326,6 +326,7 @@ const InboxRow = memo(function InboxRow({
     >
       <input
         type="checkbox"
+        className="round-checkbox"
         aria-label="Select inbox item"
         checked={selected}
         disabled={disabled}

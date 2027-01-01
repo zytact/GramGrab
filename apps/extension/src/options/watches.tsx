@@ -1634,18 +1634,17 @@ function Inspector({
   onDeleted: () => void;
 }) {
   if (exporter.editing) return <InboxExportControls value={exporter} />;
-  if (!selected)
-    return exporter.peeked ? (
-      <InboxPeek entry={exporter.peeked} thumbnails={exporter.thumbnails} />
-    ) : (
-      <p className="opt-meta">Pick a Watch on the left to change it.</p>
-    );
+  const peek = exporter.peeked && (
+    <InboxPeek entry={exporter.peeked} thumbnails={exporter.thumbnails} />
+  );
+  if (!selected) return peek ?? <p className="opt-meta">Pick a Watch on the left to change it.</p>;
   const runAs: InstagramLogin = selected.held ? 'main' : selected.owner;
   const destinations = page.lists.flatMap(({ login, list }) =>
     !selected.held && login === selected.owner ? [] : [{ login, username: list.viewer.username }]
   );
   return (
     <Fragment key={selected.watch.watchId}>
+      {peek}
       <WatchSettings
         watch={selected.watch}
         onSave={command => onSave(command, runAs)}
