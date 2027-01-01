@@ -23,8 +23,10 @@ from the browser context menu.
 
 Fetch a multi-item source in plain `popup.html`, change selection and one frame
 setting, then click `button[aria-label="Open in tab"]`. Wait for the new
-`popup.html?surface=workspace` target. Its source, results, selected rows, and
-frame setting must match the popup.
+`popup.html?surface=workspace` target. Its source, results, selected items, and
+frame setting must match the popup. Put the frame setting on a video that is not
+the first item, then download in the workspace without opening it: the saved
+`_frame_MM-SS.jpg` must carry the chosen second.
 
 Open plain `popup.html` again. Its button must read `Go to tab`. Count workspace
 targets, click it, and count again. The existing workspace comes to the

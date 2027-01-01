@@ -64,7 +64,7 @@ The `Watches (N)` heading above the sidebar's Watch rows is a
 size.
 
 1. Open `options.html`. Read the heading's computed `color` and `font-size`,
-   and the `background-color` of `nav.opt-list`, and compute the contrast ratio
+   and the `background-color` of `body`, since the sidebar has none, and compute the contrast ratio
    from those values. Require at least 4.5:1 and N equal to the Watch count.
 2. Screenshot the page and crop the full sidebar width to the heading's
    bounding box plus a small margin, so no username or Avatar is in frame.
