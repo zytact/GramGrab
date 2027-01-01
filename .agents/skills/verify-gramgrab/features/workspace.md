@@ -81,3 +81,10 @@ vp test run apps/extension/src/workspace/coordinator.test.ts apps/extension/src/
 - The popup, workspace, and options page load their fonts from the extension.
   `performance.getEntriesByType('resource')` lists no URL outside
   `chrome-extension://`, and `document.fonts.check('16px "Gabarito Variable"')` is `true`.
+
+## Long results
+
+Fetch a source with enough items to scroll, such as a Highlight or a full Instants
+feed. At the top, middle and end of `.screen`, require `.workspace-dock` 18px above
+the window's bottom edge and, above 860px wide, `.media-stage` still in view. The last
+row must clear the dock at the end.
