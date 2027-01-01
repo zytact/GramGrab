@@ -321,6 +321,26 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     expect(restores).toHaveLength(1);
   });
 
+  it('leaves a restored entry unticked when the restore fails', async () => {
+    seedWatchWithProblemAndEntry();
+    const user = withUndoClock();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    await user.click(await screen.findByRole('checkbox', { name: /^Select inbox item/ }));
+    await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
+    const send = harness.browser.runtime.sendMessage.getMockImplementation()!;
+    harness.browser.runtime.sendMessage.mockImplementation(async (message: unknown) => {
+      if (JSON.stringify(message).includes('WATCH_INBOX_RESTORE')) throw new Error('worker gone');
+      return send(message);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
+  });
+
   it('offers no Undo for an entry already removed elsewhere', async () => {
     seedWatchWithProblemAndEntry();
     const user = withUndoClock();

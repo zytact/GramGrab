@@ -97,15 +97,19 @@ const fileCount = (entry: DiscoverySummary) =>
 async function restoreEntries(
   entries: readonly DiscoverySummary[],
   loginOf: (watchId: string) => InstagramLogin
-) {
+): Promise<FailureCode | undefined> {
   let code: FailureCode | undefined;
-  for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
-    const { failure } = await sendMessage({
-      type: 'WATCH_INBOX_RESTORE',
-      entryIds: group.map(entry => entry.entryId),
-      login,
-    });
-    if (failure?._tag === 'CommandFailure') code = failure.failure.code;
+  try {
+    for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
+      const { failure } = await sendMessage({
+        type: 'WATCH_INBOX_RESTORE',
+        entryIds: group.map(entry => entry.entryId),
+        login,
+      });
+      if (failure?._tag === 'CommandFailure') code = failure.failure.code;
+    }
+  } catch {
+    return 'DOWNLOAD_UNEXPECTED_FAILURE';
   }
   return code;
 }
@@ -138,14 +142,18 @@ function useUndoWindow() {
   const removed = useRef<ReadonlyMap<string, RemovedEntry>>(new Map());
   const withdrawn = useRef<ReadonlySet<string>>(new Set());
   const [size, setSize] = useState(0);
+  const [offers, setOffers] = useState(0);
+  const clears = useRef(0);
   const update = (next: ReadonlyMap<string, RemovedEntry>) => {
     removed.current = next;
     setSize(next.size);
   };
   return {
     size,
+    offers,
     close: () => update(new Map()),
     offer: (added: readonly RemovedEntry[]) => {
+      setOffers(current => current + 1);
       const ids = new Set(added.map(({ entry }) => entry.entryId));
       withdrawn.current = new Set([...withdrawn.current].filter(id => !ids.has(id)));
       update(
@@ -156,8 +164,14 @@ function useUndoWindow() {
       withdrawn.current = new Set([...withdrawn.current, ...ids]);
       update(withoutIds(removed.current, ids));
     },
-    untick: () =>
-      update(new Map([...removed.current].map(([id, item]) => [id, { ...item, ticked: false }]))),
+    untick: () => {
+      clears.current++;
+      update(new Map([...removed.current].map(([id, item]) => [id, { ...item, ticked: false }])));
+    },
+    trackTicks: () => {
+      const started = clears.current;
+      return () => started === clears.current;
+    },
     take: () => {
       const taken = [...removed.current.values()];
       update(new Map());
@@ -307,21 +321,17 @@ function useInboxExport(
     const taken = pending.take();
     if (taken.length === 0) return;
     const focusRestored = trackRestored();
+    const keepsTicks = pending.trackTicks();
     await removals.current;
     const back = taken.filter(({ entry }) => !pending.isWithdrawn(entry.entryId));
     const entries = back.map(({ entry }) => entry);
-    try {
-      const code = await restoreEntries(entries, loginOf);
-      if (code) setFailure(FAILURE_PRESENTATION[code].title);
-    } catch {
-      setFailure(FAILURE_PRESENTATION.DOWNLOAD_UNEXPECTED_FAILURE.title);
-    } finally {
-      await onChanged().catch(() => {});
-      const ids = new Set(entries.map(entry => entry.entryId));
-      setRemoving(current => new Set([...current].filter(id => !ids.has(id))));
-      setPicked(current => new Map([...current, ...tickedOnly(back)]));
-      focusRestored(entries[0]?.entryId);
-    }
+    const code = await restoreEntries(entries, loginOf);
+    if (code) setFailure(FAILURE_PRESENTATION[code].title);
+    await onChanged().catch(() => {});
+    const ids = new Set(entries.map(entry => entry.entryId));
+    setRemoving(current => new Set([...current].filter(id => !ids.has(id))));
+    if (!code && keepsTicks()) setPicked(current => new Map([...current, ...tickedOnly(back)]));
+    focusRestored(entries[0]?.entryId);
   };
   return {
     selected,
@@ -336,6 +346,7 @@ function useInboxExport(
     removing,
     /** How many removals Undo would bring back. */
     undoable: pending.size,
+    undoOffers: pending.offers,
     editing,
     edited: entries.some(entry => media.editedEntries.has(entry.entryId)),
     thumbnails,
@@ -569,10 +580,12 @@ const isTextField = (target: EventTarget | null) =>
 
 function UndoToast({
   count,
+  offers,
   onUndo,
   onExpire,
 }: {
   count: number;
+  offers: number;
   onUndo: () => void;
   onExpire: () => void;
 }) {
@@ -585,7 +598,7 @@ function UndoToast({
     if (held) return;
     const timer = setTimeout(() => expire.current(), UNDO_MS);
     return () => clearTimeout(timer);
-  }, [held, count, expire]);
+  }, [held, offers, expire]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === 'z';
@@ -633,7 +646,12 @@ export function InboxActionBar() {
       )}
       <div className="opt-action-dock">
         {value.undoable > 0 && (
-          <UndoToast count={value.undoable} onUndo={value.undoRemove} onExpire={value.expireUndo} />
+          <UndoToast
+            count={value.undoable}
+            offers={value.undoOffers}
+            onUndo={value.undoRemove}
+            onExpire={value.expireUndo}
+          />
         )}
         {chosen.length > 0 && (
           <div className="opt-selection-bar" role="toolbar" aria-label="Selected inbox entries">

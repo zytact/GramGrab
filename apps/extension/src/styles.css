@@ -248,7 +248,7 @@ input:focus-visible {
   width: min(480px, calc(100% - 40px));
   max-height: 84vh;
   margin: auto;
-  overflow: auto;
+  overflow: hidden;
   padding: 0;
   border: 0;
   color: inherit;
@@ -259,6 +259,8 @@ input:focus-visible {
 }
 
 .quality-dialog-body {
+  max-height: 84vh;
+  overflow: auto;
   padding: 22px;
 }
 
