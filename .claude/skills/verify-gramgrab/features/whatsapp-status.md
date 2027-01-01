@@ -153,9 +153,9 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
   accepted `CaptureStart`. A controller that fails to load or rejects the
   start message ends on a different code. This state needs no contact Status,
   and it works on the QR screen of an unlinked profile too, so do not wait for
-  `#side` to drive it. The sentence is in `.capture-body p`: `No
-  Visible Status is open. Open a supported photo or video Status, then capture
-  it again.` Here `.capture-failure` holds only the code.
+  `#side` to drive it. The heading reads `No Visible
+  Status is open` and `.capture-body p` reads `Open a supported photo or video
+  Status, then capture it again.` Here `.capture-failure` holds only the code.
   After a Status has been open, close the viewer with its `Back` button and
   check that `[data-testid="status-player-uie"]` is gone. `Close panel` only
   closes the viewer's reply panel, so the Status stays visible.
