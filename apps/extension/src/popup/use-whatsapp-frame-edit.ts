@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from 'react';
 import {
   clampFrameSecond,
-  defaultFrameSecond,
+  DEFAULT_FRAME_SECOND,
   maximumFrameSecond,
 } from '../frame-export/timestamp';
 import type { WhatsAppCaptureHandle } from '../whatsapp/capture';
@@ -36,7 +36,7 @@ export function useWhatsAppFrameEdit({
         }));
         return;
       }
-      const requested = chosenSecond.current ?? defaultFrameSecond(durationSeconds);
+      const requested = chosenSecond.current ?? DEFAULT_FRAME_SECOND;
       const timestampSeconds = clampFrameSecond(requested, durationSeconds);
       chosenSecond.current = timestampSeconds;
       patchEdit(current => ({
@@ -60,7 +60,7 @@ export function useWhatsAppFrameEdit({
     patchEdit(current => ({
       ...current,
       exportChoice: enabled
-        ? { mode: 'frame', timestampSeconds: chosenSecond.current ?? 0 }
+        ? { mode: 'frame', timestampSeconds: chosenSecond.current ?? DEFAULT_FRAME_SECOND }
         : DIRECT_EXPORT,
     }));
     if (!enabled) return;

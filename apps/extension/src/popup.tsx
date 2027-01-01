@@ -18,6 +18,7 @@ import { useDownloadAttempt } from './download/use-download-attempt';
 import { ExportCandidate, planExportOperations } from './download/coordinator';
 import {
   clampFrameSecond,
+  DEFAULT_FRAME_SECOND,
   frameFilename,
   maximumFrameSecond,
   withClampedFrameSecond,
@@ -45,6 +46,7 @@ import {
   type MediaItem,
   type VideoElements,
 } from './popup/media-item';
+import { AttemptSummary } from './popup/attempt-summary';
 import { MediaListSection } from './popup/media-list';
 import { useFrameSeekEffect } from './popup/use-frame-seek';
 import { useWhatsAppCapture } from './popup/use-whatsapp-capture';
@@ -260,7 +262,7 @@ export default function Popup() {
   }>();
   const videosRef = useRef<VideoElements>({});
   const resultsGeneration = useRef(0);
-  const pendingFrameDefaults = useRef(new Set<number>());
+  const [resultsKey, setResultsKey] = useState(0);
   const clearAttemptRef = useRef<() => void>(() => {});
 
   const requestReencodeApproval = useCallback(
@@ -312,7 +314,7 @@ export default function Popup() {
 
   const replaceMediaItems = useCallback<typeof setMediaItems>(action => {
     resultsGeneration.current++;
-    pendingFrameDefaults.current.clear();
+    setResultsKey(current => current + 1);
     setItemRuntimes({});
     setFrameExportSettings({});
     setRemoveAudioIndexes(new Set());
@@ -361,6 +363,11 @@ export default function Popup() {
 
   const { onRotate: rotateItem, onChangeCrop: changeCrop } = useMediaEdits(setMediaItems);
 
+  const toggleCrop = useCallback(
+    (index: number) => setCropIndex(current => (current === index ? undefined : index)),
+    []
+  );
+
   const setFrameDuration = useCallback(
     (index: number, durationSeconds: number) => {
       const maximum = maximumFrameSecond(durationSeconds);
@@ -368,10 +375,7 @@ export default function Popup() {
       patchRuntime(index, current =>
         withFrame(current, { ...current.frame, status: 'ready', durationSeconds, error: undefined })
       );
-      const resetToDefault = pendingFrameDefaults.current.delete(index);
-      setFrameExportSettings(previous =>
-        withClampedFrameSecond(previous, index, durationSeconds, resetToDefault)
-      );
+      setFrameExportSettings(previous => withClampedFrameSecond(previous, index, durationSeconds));
     },
     [patchRuntime]
   );
@@ -407,10 +411,9 @@ export default function Popup() {
         ...previous,
         [index]: {
           enabled,
-          timestampSeconds: previous[index]?.timestampSeconds ?? 0,
+          timestampSeconds: previous[index]?.timestampSeconds ?? DEFAULT_FRAME_SECOND,
         },
       }));
-      if (!frameExportSettings[index]) pendingFrameDefaults.current.add(index);
       if (enabled) {
         setRemoveAudioIndexes(previous => {
           const next = new Set(previous);
@@ -484,8 +487,7 @@ export default function Popup() {
   const executeFrameAttempt = useCallback(
     async (operation: AttemptOperation): Promise<DownloadOperationResult> => {
       const index = operation.displayIndex;
-      const frame = itemRuntimes[index]?.frame;
-      if (!frame?.durationSeconds || operation.frameTimestampSeconds === undefined)
+      if (operation.frameTimestampSeconds === undefined)
         return DownloadFailedResult.make({
           operationId: operation.operationId,
           requestId: operation.requestId,
@@ -514,7 +516,7 @@ export default function Popup() {
       );
       return result;
     },
-    [acquisition, fetchedUrl, itemRuntimes, patchRuntime, url]
+    [acquisition, fetchedUrl, patchRuntime, url]
   );
 
   const executeDirect = useCallback(
@@ -866,7 +868,6 @@ export default function Popup() {
 
   const {
     workspaceMode,
-    handleCrop,
     workspaceExists,
     confirmReplace,
     setConfirmReplace,
@@ -895,6 +896,7 @@ export default function Popup() {
     setFrameExportSettings,
     removeAudioIndexes,
     setRemoveAudioIndexes,
+    cropIndex,
     setCropIndex,
     setAutoDetected,
   });
@@ -930,7 +932,7 @@ export default function Popup() {
     onPreviewError: handlePreviewError,
     onToggle: toggleItem,
     onRotate: rotateItem,
-    onCrop: handleCrop,
+    onCrop: toggleCrop,
     onChangeCrop: changeCrop,
     onToggleAll: toggleAll,
     onToggleExportFrame: toggleExportFrame,
@@ -1094,47 +1096,21 @@ export default function Popup() {
                 {(platform === 'instagram' || workspaceMode) && (
                   <>
                     <MediaListSection
+                      key={resultsKey}
                       model={mediaListModel}
                       actions={mediaListActions}
-                      workspaceMode={workspaceMode}
+                      layout={workspaceMode ? 'wide' : 'compact'}
                       disabled={isBusy}
                     />
 
                     <div className="ext-section">
                       {downloadAttempt.attempt && (
-                        <section
-                          className="download-attempt-summary"
+                        <AttemptSummary
                           ref={downloadAttempt.summaryRef}
-                          tabIndex={-1}
-                          aria-live="polite"
-                          aria-busy={downloadAttempt.busy}
+                          attempt={downloadAttempt.attempt}
+                          counts={downloadAttempt.summary}
+                          busy={downloadAttempt.busy}
                         >
-                          <strong>
-                            {downloadAttempt.summary.started} started,{' '}
-                            {downloadAttempt.summary.failed} failed,{' '}
-                            {downloadAttempt.summary.skipped} skipped,{' '}
-                            {downloadAttempt.summary.notAttempted} not attempted
-                          </strong>
-                          {downloadAttempt.attempt.batchFailure && (
-                            <span className="download-item-status failed">
-                              {
-                                FAILURE_PRESENTATION[downloadAttempt.attempt.batchFailure.code]
-                                  .title
-                              }
-                              :{' '}
-                              {
-                                FAILURE_PRESENTATION[downloadAttempt.attempt.batchFailure.code]
-                                  .explanation
-                              }{' '}
-                              <code>{downloadAttempt.attempt.batchFailure.code}</code>
-                            </span>
-                          )}
-                          {downloadAttempt.summary.warnings > 0 && (
-                            <span>
-                              {' '}
-                              {downloadAttempt.summary.warnings} started with a history warning.
-                            </span>
-                          )}
                           {downloadAttempt.retryable.length > 0 && (
                             <button
                               type="button"
@@ -1177,7 +1153,7 @@ export default function Popup() {
                               Try re-encoding
                             </button>
                           )}
-                        </section>
+                        </AttemptSummary>
                       )}
                       <button
                         className="btn"

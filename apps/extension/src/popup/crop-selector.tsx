@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   ASPECT_PRESETS,
   FULL_FRAME,
@@ -23,20 +23,14 @@ type Drag =
   | { kind: 'move'; startX: number; startY: number; start: Crop }
   | { kind: 'resize'; handle: CropHandle };
 
-/**
- * The crop rectangle drawn over a workspace preview. It dims what the crop drops, and while
- * `editing` it takes pointer drags on its body and corners plus arrow keys.
- */
 export function CropOverlay({
   crop,
-  editing,
   frameRatio,
   aspect,
   label,
   onChange,
 }: {
   crop: Crop | undefined;
-  editing: boolean;
   frameRatio: number;
   aspect: number | undefined;
   label: string;
@@ -46,6 +40,13 @@ export function CropOverlay({
   const drag = useRef<Drag>(undefined);
   const area = crop ?? FULL_FRAME;
   const lock = aspect === undefined ? undefined : { ratio: aspect, frameRatio };
+
+  const placement = {
+    left: `${area.x * 100}%`,
+    top: `${area.y * 100}%`,
+    width: `${area.width * 100}%`,
+    height: `${area.height * 100}%`,
+  };
 
   const pointAt = (event: PointerEvent) => {
     const bounds = frameRef.current?.getBoundingClientRect();
@@ -80,44 +81,32 @@ export function CropOverlay({
   };
 
   return (
-    <div
-      ref={frameRef}
-      className={`crop-frame${editing ? ' editing' : ''}`}
-      style={{ '--media-ratio': frameRatio } as CSSProperties}
-      onClick={event => editing && event.stopPropagation()}
-    >
+    <div ref={frameRef} className="crop-frame">
+      <div className="crop-shade">
+        <div style={placement} />
+      </div>
       <div
         className="crop-rect"
-        style={{
-          left: `${area.x * 100}%`,
-          top: `${area.y * 100}%`,
-          width: `${area.width * 100}%`,
-          height: `${area.height * 100}%`,
+        style={placement}
+        tabIndex={0}
+        role="group"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        onPointerDown={event => {
+          const point = pointAt(event);
+          if (point)
+            startDrag(event, { kind: 'move', startX: point.x, startY: point.y, start: area });
         }}
-        {...(editing
-          ? {
-              tabIndex: 0,
-              role: 'group',
-              'aria-label': label,
-              onKeyDown,
-              onPointerDown: (event: PointerEvent) => {
-                const point = pointAt(event);
-                if (point)
-                  startDrag(event, { kind: 'move', startX: point.x, startY: point.y, start: area });
-              },
-              onPointerMove: continueDrag,
-              onPointerUp: () => (drag.current = undefined),
-            }
-          : {})}
+        onPointerMove={continueDrag}
+        onPointerUp={() => (drag.current = undefined)}
       >
-        {editing &&
-          HANDLES.map(handle => (
-            <span
-              key={handle}
-              className={`crop-handle ${handle}`}
-              onPointerDown={event => startDrag(event, { kind: 'resize', handle })}
-            />
-          ))}
+        {HANDLES.map(handle => (
+          <span
+            key={handle}
+            className={`crop-handle ${handle}`}
+            onPointerDown={event => startDrag(event, { kind: 'resize', handle })}
+          />
+        ))}
       </div>
     </div>
   );
@@ -140,25 +129,14 @@ export function CropToolbar({
   onDone: () => void;
 }) {
   return (
-    <div
-      className="crop-toolbar"
-      role="toolbar"
-      aria-label="Crop"
-      onClick={event => event.stopPropagation()}
-    >
-      <button
-        type="button"
-        className="frame-toggle"
-        aria-pressed={aspect === undefined}
-        onClick={() => onAspect(undefined)}
-      >
+    <div className="crop-toolbar" role="toolbar" aria-label="Crop">
+      <button type="button" aria-pressed={aspect === undefined} onClick={() => onAspect(undefined)}>
         Free
       </button>
       {ASPECT_PRESETS.map(preset => (
         <button
           key={preset.label}
           type="button"
-          className="frame-toggle"
           aria-pressed={aspect === preset.ratio}
           onClick={() => {
             onAspect(preset.ratio);
@@ -170,7 +148,6 @@ export function CropToolbar({
       ))}
       <button
         type="button"
-        className="frame-toggle"
         onClick={() => {
           onAspect(undefined);
           onChange(undefined);
@@ -178,7 +155,7 @@ export function CropToolbar({
       >
         Reset
       </button>
-      <button type="button" className="frame-toggle" onClick={onDone}>
+      <button type="button" className="crop-done" onClick={onDone}>
         Done
       </button>
     </div>

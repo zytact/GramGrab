@@ -33,15 +33,6 @@ export const ACTION_NOTE: Record<WatchAction, string> = {
   collect: 'Keeps new media for 30 days so you can choose how to download it later.',
 };
 
-export function relativeTime(at: number, now = Date.now()): string {
-  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
 /** "in 41m" until `at`, or "due now" once it has passed. */
 export function relativeUntil(at: number, now = Date.now()): string {
   const minutes = Math.ceil((at - now) / 60_000);

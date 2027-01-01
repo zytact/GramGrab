@@ -16,6 +16,9 @@ export type MediaItem = Omit<ResolvedMediaItem, 'itemIndex'> & {
   crop?: Crop;
 };
 
+export const itemNumber = ({ index }: Pick<MediaItem, 'index'>) =>
+  String(index + 1).padStart(2, '0');
+
 export type FrameRuntime = {
   status: 'idle' | 'loading' | 'ready' | 'failed' | 'exporting';
   durationSeconds?: number;
@@ -24,7 +27,7 @@ export type FrameRuntime = {
 };
 
 /** Preview state of one item: `failed` means no preview URL can be shown for it. */
-export type PreviewRuntime = 'idle' | 'loading' | 'failed';
+type PreviewRuntime = 'idle' | 'loading' | 'failed';
 
 /** Everything transient about one media item, so frame, preview and size cannot drift apart. */
 export type ItemRuntime = {

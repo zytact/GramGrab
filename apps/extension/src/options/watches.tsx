@@ -60,10 +60,10 @@ import {
   ACTION_NOTE,
   KIND_LABEL,
   KIND_NOTE,
-  relativeTime,
   relativeUntil,
   WATCH_AVATAR_NOTE,
 } from './copy.ts';
+import { relativeTime } from '../lib/relative-time.ts';
 import {
   InboxActionBar,
   InboxExportContext,

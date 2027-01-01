@@ -2,7 +2,7 @@ import { FastCheck as fc } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import {
   clampFrameSecond,
-  defaultFrameSecond,
+  DEFAULT_FRAME_SECOND,
   formatFrameTimestamp,
   frameFilename,
   frameTimestampAriaValue,
@@ -23,8 +23,8 @@ describe('frame timestamp policy', () => {
   });
 
   it('defaults to five seconds when safe and clamps all values', () => {
-    expect(defaultFrameSecond(12)).toBe(5);
-    expect(defaultFrameSecond(2.1)).toBe(2);
+    expect(clampFrameSecond(DEFAULT_FRAME_SECOND, 12)).toBe(5);
+    expect(clampFrameSecond(DEFAULT_FRAME_SECOND, 2.1)).toBe(2);
     expect(clampFrameSecond(99, 5)).toBe(4);
     expect(clampFrameSecond(-1, 5)).toBe(0);
   });

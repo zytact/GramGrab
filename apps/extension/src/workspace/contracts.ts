@@ -74,7 +74,7 @@ export type InstagramTarget =
   | { type: 'story'; username: string }
   | { type: 'profile'; username: string };
 
-export interface CanonicalInstagramUrl {
+interface CanonicalInstagramUrl {
   url: string;
   target: InstagramTarget;
 }
@@ -228,6 +228,7 @@ export function sanitizeSnapshot(snapshot: WorkspaceSnapshot): WorkspaceSnapshot
       ...(isCrop(item.crop) ? { crop: item.crop } : {}),
       ...sanitizeMediaPreview(item),
       ...(item.creatorUsername ? { creatorUsername: item.creatorUsername } : {}),
+      ...(item.sharedAt ? { sharedAt: item.sharedAt } : {}),
       ...(item.expiresAt ? { expiresAt: item.expiresAt } : {}),
     })),
     frameExportSettings: Object.fromEntries(

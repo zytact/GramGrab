@@ -231,6 +231,7 @@ export const MediaItem = Schema.Struct({
   height: Schema.optional(Schema.Number),
   history: Schema.optional(HistoryMarker),
   creatorUsername: Schema.optional(Schema.String),
+  sharedAt: Schema.optional(Schema.String),
   expiresAt: Schema.optional(Schema.String),
 });
 export type MediaItem = Schema.Schema.Type<typeof MediaItem>;

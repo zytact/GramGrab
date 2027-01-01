@@ -12,9 +12,7 @@ export function maximumFrameSecond(durationSeconds: number): number | undefined 
   return Math.max(0, Math.ceil(durationSeconds) - 1);
 }
 
-export function defaultFrameSecond(durationSeconds: number): number {
-  return Math.min(5, maximumFrameSecond(durationSeconds) ?? 0);
-}
+export const DEFAULT_FRAME_SECOND = 5;
 
 export function clampFrameSecond(timestampSeconds: number, durationSeconds: number): number {
   const maximum = maximumFrameSecond(durationSeconds);
@@ -25,15 +23,16 @@ export function clampFrameSecond(timestampSeconds: number, durationSeconds: numb
 export function withClampedFrameSecond(
   settings: Record<number, FrameExportSetting>,
   index: number,
-  durationSeconds: number,
-  resetToDefault: boolean
+  durationSeconds: number
 ): Record<number, FrameExportSetting> {
   const setting = settings[index];
   if (!setting) return settings;
-  const requested = resetToDefault ? defaultFrameSecond(durationSeconds) : setting.timestampSeconds;
   return {
     ...settings,
-    [index]: { ...setting, timestampSeconds: clampFrameSecond(requested, durationSeconds) },
+    [index]: {
+      ...setting,
+      timestampSeconds: clampFrameSecond(setting.timestampSeconds, durationSeconds),
+    },
   };
 }
 
