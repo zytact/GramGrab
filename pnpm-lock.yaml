@@ -6,6 +6,12 @@ settings:
 
 catalogs:
   default:
+    tsrs:
+      specifier: 7.1.0-rc.1
+      version: 7.1.0-rc.1
+    vite:
+      specifier: npm:@voidzero-dev/vite-plus-core@8.4.2000
+      version: 8.4.2000
     vite-plus:
       specifier: 1.10.0
       version: 1.10.0
@@ -18,8 +24,8 @@ importers:
   .:
     dependencies:
       effect:
-        specifier: ^3.22.0
-        version: 3.22.0
+        specifier: ^4.2.2
+        version: 4.2.2
     devDependencies:
       '@testing-library/react':
         specifier: ^16.1.0
@@ -76,8 +82,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/protocol
       effect:
-        specifier: ^3.22.0
-        version: 3.22.0
+        specifier: ^4.2.2
+        version: 4.2.2
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -95,8 +101,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/protocol
       effect:
-        specifier: ^3.22.0
-        version: 3.22.0
+        specifier: ^4.2.2
+        version: 4.2.2
       mediabunny:
         specifier: ^1.51.0
         version: 1.51.0
@@ -129,8 +135,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/protocol
       effect:
-        specifier: ^3.22.0
-        version: 3.22.0
+        specifier: ^4.2.2
+        version: 4.2.2
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -142,8 +148,8 @@ importers:
   packages/protocol:
     dependencies:
       effect:
-        specifier: ^3.22.0
-        version: 3.22.0
+        specifier: ^4.2.2
+        version: 4.2.2
     devDependencies:
       vite-plus:
         specifier: 'catalog:'
@@ -704,9 +710,6 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@standard-schema/spec@1.1.0':
-    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
-
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
     engines: {node: '>=18'}
@@ -1137,8 +1140,8 @@ packages:
   dom-accessibility-api@0.5.16:
     resolution: {integrity: sha512-X7BJ2yElsnOJ30pZF4uIIDfBEVgF4XEBxL9Bxhy6dnrm5hkzqmsWHGTiHqRiITNhMyFLyAiWndIJP7Z1NTteDg==}
 
-  effect@3.22.0:
-    resolution: {integrity: sha512-jhYFe0zTlIRqYFrKTS+6luhmS/Tm0f+JLo0K9KUxvtFab1SUGEszQi2ehOP6QzAZvy831lDmTwwzvVDZSPNz3g==}
+  effect@4.2.2:
+    resolution: {integrity: sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg==}
 
   end-of-stream@1.4.5:
     resolution: {integrity: sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==}
@@ -1166,10 +1169,6 @@ packages:
     resolution: {integrity: sha512-Abd9zCIPpWCS0h98aJUTueWnzRl1bEtwyKPklSyQrRti/g2ZNwZlhIMgSaUBemYBlEtUMd5mR3lNg2sLNQPUoQ==}
     engines: {node: '>=22'}
     hasBin: true
-
-  fast-check@3.23.2:
-    resolution: {integrity: sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A==}
-    engines: {node: '>=8.0.0'}
 
   fdir@6.5.0:
     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
@@ -1460,9 +1459,6 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
-
-  pure-rand@6.1.0:
-    resolution: {integrity: sha512-bVWawvoZoBYpp6yIoQtQXHZjmz35RSVHnUOTefl8Vcjr8snTPY1wnpSPMWekcFwbxI6gtmT7rSYPFvz71ldiOA==}
 
   react-dom@19.2.7:
     resolution: {integrity: sha512-t0BRVXvbiE/o20Hfw669rLbMCDWtYZLvmJigy2f0MxsXF+71pxhR3xOkspmsO8h3ZlNzyibAmtCa3l4lYKk6gQ==}
@@ -2003,8 +1999,6 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@standard-schema/spec@1.1.0': {}
-
   '@testing-library/dom@10.4.2':
     dependencies:
       '@babel/code-frame': 7.29.7
@@ -2360,10 +2354,7 @@ snapshots:
 
   dom-accessibility-api@0.5.16: {}
 
-  effect@3.22.0:
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      fast-check: 3.23.2
+  effect@4.2.2: {}
 
   end-of-stream@1.4.5:
     dependencies:
@@ -2420,10 +2411,6 @@ snapshots:
       '@fallow-cli/linux-x64-musl': 3.56.0
       '@fallow-cli/win32-arm64-msvc': 3.56.0
       '@fallow-cli/win32-x64-msvc': 3.56.0
-
-  fast-check@3.23.2:
-    dependencies:
-      pure-rand: 6.1.0
 
   fdir@6.5.0(picomatch@4.0.4):
     optionalDependencies:
@@ -2690,8 +2677,6 @@ snapshots:
   protocol-buffers-schema@3.6.1: {}
 
   punycode@2.3.1: {}
-
-  pure-rand@6.1.0: {}
 
   react-dom@19.2.7(react@19.2.7):
     dependencies:
