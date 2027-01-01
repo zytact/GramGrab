@@ -25,6 +25,15 @@
   animation: ring-sweep 0.9s var(--settle);
 }
 
+.ring.urgent {
+  --track: color-mix(in srgb, var(--ring) 32%, var(--bg));
+}
+
+.ring.urgent ~ small {
+  color: var(--ring);
+  font-weight: 600;
+}
+
 .ring.muted img {
   filter: grayscale(1);
   opacity: 0.55;

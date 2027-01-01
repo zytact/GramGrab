@@ -1,4 +1,6 @@
 import { useNow } from '../lib/use-now.ts';
+import { isUrgent } from '../ui/ring.tsx';
+import { storyRemaining } from '../watch/rings.ts';
 
 function formatStoryExpiry(expiresAt: string, now: number): string | undefined {
   const remaining = Date.parse(expiresAt) - now;
@@ -16,8 +18,9 @@ export function StoryExpiry({ expiresAt }: { expiresAt?: string }) {
 function ExpiryLabel({ expiresAt }: { expiresAt: string }) {
   const now = useNow();
   const label = formatStoryExpiry(expiresAt, now);
+  const urgent = isUrgent(storyRemaining(Date.parse(expiresAt), now));
   return label ? (
-    <time className="item-expiry" dateTime={expiresAt}>
+    <time className={`item-expiry${urgent ? ' urgent' : ''}`} dateTime={expiresAt}>
       {label}
     </time>
   ) : null;

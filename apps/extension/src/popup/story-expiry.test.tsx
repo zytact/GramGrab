@@ -27,6 +27,15 @@ describe('Story expiry', () => {
     expect(screen.getByText(label).getAttribute('datetime')).toBe(expiresAt);
   });
 
+  it.each([
+    [6 * 60 * 60_000, false],
+    [6 * 60 * 60_000 - 1, true],
+    [0, false],
+  ])('marks %i ms remaining as urgent: %s', (remaining, urgent) => {
+    render(<StoryExpiry expiresAt={new Date(now + remaining).toISOString()} />);
+    expect(screen.getByText(/^Expire/).classList.contains('urgent')).toBe(urgent);
+  });
+
   it.each([undefined, 'invalid'])('omits an unknown expiry: %s', expiresAt => {
     const { container } = render(<StoryExpiry expiresAt={expiresAt} />);
     expect(container.textContent).toBe('');
