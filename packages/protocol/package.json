@@ -7,7 +7,7 @@
     "./ipc": "./src/ipc.ts"
   },
   "dependencies": {
-    "effect": "^3.22.0"
+    "effect": "^4.2.2"
   },
   "devDependencies": {
     "vite-plus": "catalog:"
