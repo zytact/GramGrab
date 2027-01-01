@@ -492,8 +492,8 @@ export default function Popup() {
   const executeFrameAttempt = useCallback(
     async (operation: AttemptOperation): Promise<DownloadOperationResult> => {
       const index = operation.displayIndex;
-      const frame = itemRuntimes[index]?.frame;
-      if (!frame?.durationSeconds || operation.frameTimestampSeconds === undefined)
+      const { frame } = itemRuntimeAt(itemRuntimes, index);
+      if (frame.status === 'loading' || operation.frameTimestampSeconds === undefined)
         return DownloadFailedResult.make({
           operationId: operation.operationId,
           requestId: operation.requestId,

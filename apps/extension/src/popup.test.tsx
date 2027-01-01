@@ -16,6 +16,7 @@ import {
 } from './download/contracts';
 import { WORKSPACE_TRANSFER_KEY } from './workspace/contracts';
 import * as silentBatch from './silent-video/batch';
+import * as frameExecutor from './frame-export/executor';
 
 vi.mock('./styles.css', () => ({}));
 
@@ -1640,6 +1641,51 @@ describe('Popup', () => {
     await user.click(screen.getByRole('button', { name: 'Retry 1 failed' }));
     await waitFor(() => expect(screen.getByText(/1 started, 0 failed/)).toBeDefined());
     window.history.replaceState({}, '', '/popup.html');
+  });
+
+  it('exports a chosen Frame after a hand-off before its video is opened', async () => {
+    const now = Date.now();
+    const exportFrame = vi
+      .spyOn(frameExecutor, 'executeFrameExport')
+      .mockImplementation(async ({ operationId, requestId }) =>
+        DownloadAcceptedResult.make({ operationId, requestId, status: 'started' })
+      );
+    onTestFinished(() => {
+      exportFrame.mockRestore();
+      window.history.replaceState({}, '', '/popup.html');
+    });
+    window.history.replaceState({}, '', '/popup.html?surface=workspace');
+    mockBrowser.sessionStorage.get.mockResolvedValueOnce({
+      [WORKSPACE_TRANSFER_KEY]: {
+        version: 4,
+        acquisition: { kind: 'source' },
+        createdAt: now,
+        expiresAt: now + 60_000,
+        url: 'https://www.instagram.com/p/abc123/',
+        fetchedUrl: 'https://www.instagram.com/p/abc123/',
+        status: 'done',
+        message: 'Ready',
+        mediaItems: ['photo', 'clip'].map((filenameHint, index) => ({
+          index,
+          type: index === 0 ? 'image' : 'video',
+          url: `https://instagram.com/${filenameHint}`,
+          filenameHint,
+          selected: index === 1,
+        })),
+        frameExportSettings: { 1: { enabled: true, timestampSeconds: 7 } },
+        removeAudioIndexes: [],
+      },
+    });
+    const user = userEvent.setup();
+    await act(async () => render(<Popup />));
+    const [download] = await screen.findAllByRole('button', { name: 'Download 1 Selected' });
+    await user.click(download!);
+
+    await waitFor(() => expect(screen.getByText(/1 started, 0 failed/)).toBeDefined());
+    expect(exportFrame.mock.calls[0]?.[0]).toMatchObject({
+      displayIndex: 1,
+      frameTimestampSeconds: 7,
+    });
   });
 
   it('runs a transferred auto-start download only once', async () => {
