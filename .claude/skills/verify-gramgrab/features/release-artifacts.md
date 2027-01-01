@@ -41,6 +41,20 @@ node artifacts/gramgrab.mjs status --json
 (cd artifacts && sha256sum --check SHA256SUMS)
 ```
 
+For an icon change, compare the built PNGs with the source, then screenshot the
+extension's page, which shows the icon the running browser loaded. Headless has
+no toolbar, so toolbar rendering needs a headed window.
+
+```bash
+for browser in chromium firefox; do
+  for size in 16 48 96; do
+    cmp "apps/extension/icons/icon-$size.png" "extension/$browser/icons/icon-$size.png"
+  done
+done
+node $D open "chrome://extensions/?id=$GRAMGRAB_EXT_ID"
+node $D shot "chrome://extensions" "$EV/extension-page.png"
+```
+
 ## What proves it works
 
 - All five commands exit 0.
@@ -50,6 +64,8 @@ node artifacts/gramgrab.mjs status --json
 - `verify:whatsapp-packages` confirms there is no content script or WhatsApp
   host permission in either build, and that `js/whatsapp-controller.js` parses
   as a classic script with no static or dynamic `import`.
+- After an icon change, `cmp` prints nothing for either build and the extension's
+  page shows the new icon.
 - The packaged CLI prints help and completes a compatible status round trip.
 - `git status --short` contains no generated artifact outside ignored output
   directories and no unexpected source changes.
