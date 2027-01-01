@@ -181,6 +181,7 @@ export function useInboxMedia(
   const [progress, setProgress] = useState<Progress>();
   const [notices, setNotices] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const generation = useRef(0);
+  const progressRun = useRef(0);
   const loaderRef = useRef<PreviewLoader>({
     limit: concurrencyLimit(PARALLEL_PREVIEWS),
     requested: new Map(),
@@ -220,6 +221,8 @@ export function useInboxMedia(
     setNotices(previous => new Map([...previous].filter(([id]) => kept.has(id))));
   };
   const suspend = () => {
+    progressRun.current++;
+    setProgress(undefined);
     keepOnly(new Set(items.map(item => item.entryId)));
     loaderRef.current.refusal = undefined;
     setCropIndex(undefined);
@@ -230,6 +233,8 @@ export function useInboxMedia(
    */
   const sync = async (entries: readonly DiscoverySummary[]) => {
     const current = generation.current;
+    const run = progressRun.current;
+    const counted = () => current === generation.current && run === progressRun.current;
     const loader = loaderRef.current;
     keepOnly(new Set(entries.map(entry => entry.entryId)));
     const missing = entries.filter(entry => !loader.requested.has(entry.entryId));
@@ -241,7 +246,7 @@ export function useInboxMedia(
     });
     setProgress(previous => expectMore(previous, missing.length));
     const responses = await requestPreviews(missing, tokens, loginOf, loader, () => {
-      if (current === generation.current) setProgress(advance);
+      if (counted()) setProgress(advance);
     });
     if (current !== generation.current) return;
     if (responses.some(response => refusesOwner(response?.failure))) {
@@ -258,7 +263,7 @@ export function useInboxMedia(
     loader.nextIndex += found.length;
     setItems(previous => [...previous, ...found]);
     setNotices(previous => new Map([...previous, ...reasons]));
-    setProgress(settle);
+    if (counted()) setProgress(settle);
   };
   const patchRuntime = (index: number, update: Parameters<typeof updateItemRuntime>[2]) =>
     setRuntimes(previous => updateItemRuntime(previous, index, update));
@@ -383,13 +388,17 @@ export function useInboxMedia(
     progress,
     notices: [...notices.values()].flat(),
     selections,
-    edited: items.some(
-      item =>
-        !item.selected ||
-        item.rotation ||
-        item.crop ||
-        frames[item.index]?.enabled ||
-        silent.has(item.index)
+    editedEntries: new Set(
+      items
+        .filter(
+          item =>
+            !item.selected ||
+            item.rotation ||
+            item.crop ||
+            frames[item.index]?.enabled ||
+            silent.has(item.index)
+        )
+        .map(item => item.entryId)
     ),
     /** A selected video export is cropped, which re-encodes it, so it needs consent first. */
     cropsVideo: chosen.some(

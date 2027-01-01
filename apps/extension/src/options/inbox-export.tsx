@@ -269,6 +269,7 @@ function useInboxExport(
     /** How many removals Undo would bring back. */
     undoable: undoable.size,
     editing,
+    edited: entries.some(entry => media.editedEntries.has(entry.entryId)),
     thumbnails,
     download,
     downloadEntry: (entry: DiscoverySummary) => downloadOriginal([entry]),
@@ -339,8 +340,13 @@ function useInboxExport(
   };
 }
 
-export function useInboxConsole(...options: Parameters<typeof useInboxExport>) {
+export function useInboxConsole(accounts: string, ...options: Parameters<typeof useInboxExport>) {
   const exporter = useInboxExport(...options);
+  const forgetEdits = useLatest(() => {
+    exporter.media.clear();
+    exporter.closeEditor();
+  });
+  useEffect(() => forgetEdits.current(), [accounts, forgetEdits]);
   const [entry, peek] = useState<DiscoverySummary>();
   const peeked = entry && !exporter.removing.has(entry.entryId) ? entry : undefined;
   return { ...exporter, peeked, peek };
@@ -534,14 +540,14 @@ export function InboxActionBar() {
                   disabled={value.busy || value.entries.length === 0}
                   onClick={value.edit}
                 >
-                  {value.media.edited ? 'Continue editing' : 'Edit before download'}
+                  {value.edited ? 'Continue editing' : 'Edit before download'}
                 </button>
                 <button
                   className="opt-btn opt-primary"
                   disabled={value.busy || files === 0}
                   onClick={value.downloadSelected}
                 >
-                  Download {value.media.edited ? plural(files, 'original', 'originals') : files}
+                  Download {value.edited ? plural(files, 'original', 'originals') : files}
                 </button>
               </>
             )}

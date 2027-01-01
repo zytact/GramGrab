@@ -1682,7 +1682,12 @@ function Console({
 }) {
   const page = usePageModel(lists);
   const { main, ownerOf, ownerTagOf, attention } = page;
-  const exporter = useInboxConsole(refresh, page.loginOf, watchId => !!ownerOf(watchId));
+  const exporter = useInboxConsole(
+    page.lists.map(({ list }) => list.viewer.accountId).join(),
+    refresh,
+    page.loginOf,
+    watchId => !!ownerOf(watchId)
+  );
   const { images: avatars, loaded: avatarsLoaded } = useWatchAvatars(
     main.viewer.accountId,
     version
