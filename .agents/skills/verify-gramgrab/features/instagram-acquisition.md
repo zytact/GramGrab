@@ -37,8 +37,8 @@ here.
 Two entry points render the same React root, and both must be considered:
 
 - **Popup**: click the toolbar icon. Paste a URL, press Enter or click
-  `FETCH MEDIA`. `LOAD INSTANTS` fetches the feed instead.
-- **Workspace**: click `Open in tab` in the popup header, which opens
+  the `Fetch Media` arrow. `Load Instants` fetches the feed instead.
+- **Workspace**: click the `Open in tab` icon at the top right, which opens
   `popup.html?surface=workspace` as a full tab and hands over the current
   session. The button becomes `Go to tab` once one exists.
 
@@ -55,13 +55,13 @@ cd "$(git rev-parse --show-toplevel)" && . ./.local/verify/session.env
 D=.agents/skills/verify-gramgrab/scripts/drive.mjs
 
 node $D open "chrome-extension://$GRAMGRAB_EXT_ID/popup.html?surface=workspace"
-node $D wait "popup.html?surface" "FETCH MEDIA"
+node $D wait "popup.html?surface" "Load Instants"
 node $D shot "popup.html?surface" "$EV/before-fetch.png"
 
 # type into the real field and click the real button
 node $D type "popup.html?surface" "#source-url" "https://www.instagram.com/p/SHORTCODE/"
 node $D click "popup.html?surface" ".fetch-row button"
-node $D wait "popup.html?surface" "selected" 60000
+node $D wait "popup.html?surface" "found" 60000
 node $D shot "popup.html?surface" "$EV/after-fetch.png"
 ```
 
@@ -92,16 +92,19 @@ node apps/cli/bin/gramgrab.mjs inspect https://www.instagram.com/instagram/ --js
 
 ## What proves it works
 
-- The media list replaces `No media yet.` with one card per item, the count
-  label reports the number found, and `SELECT ALL` becomes meaningful.
+- Home gives way to a grid with one `.media-item` per item, and the count label
+  reads `N items found`. One item opens on the stage directly.
 - `inspect --json` exits 0 and prints an `InspectResult` whose `items` carry an
   `itemNumber` and a `mediaIdentity`.
-- `LOAD INSTANTS` in the workspace replaces `No media yet.` with `N ITEMS FOUND`,
+- `Load Instants` in the workspace shows `N items found`,
   and `instants inspect --json` exits 0 with the same count.
   Two `instants inspect --json` calls a few seconds apart list the same
   `mediaIdentity.mediaId` sequence, newest `filenameHint` timestamp first. A
   different order between calls is the #437 regression: `--item N` then
   exports whatever Instant the second fetch put at N.
+  An opened Instant names who shared it and how long ago, and its thumbnail is a
+  squircle (`.media-open[data-instant="true"]`). The feed shows friends' posts, so
+  keep its screenshots local.
   `IG_RESPONSE_SHAPE_UNKNOWN` here is the #295 failure, so read the request the
   worker sent before blaming the schema. Quote the count and code in a PR, not a
   screenshot: Instant cards show other accounts' usernames.

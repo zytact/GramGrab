@@ -27,9 +27,9 @@ media APIs a service worker does not have, so the background worker opens
   its audio; a silent one drops it. Plans carry `crop` as fractions of the
   turned frame. The Watches inbox offers the same `Crop` and asks before a
   cropped video re-encodes, ahead of the download. A captured WhatsApp Status
-  offers `Rotate` and `Crop` on its popup hero; see
+  offers `Rotate` and `Crop` on its popup stage; see
   [WhatsApp Visible Status](./whatsapp-status.md).
-- Batch selection: `SELECT ALL` and `DOWNLOAD SELECTED` across mixed modes.
+- Batch selection: `Select all` and `Download N Selected` across mixed modes.
 - Plans: `gramgrab export SOURCE --plan FILE|-` replays protocol
   `ExportOperation` objects with stable operation IDs, which is how a retry
   keeps its identity.
@@ -37,7 +37,7 @@ media APIs a service worker does not have, so the background worker opens
 ## How to get to it (user POV)
 
 Fetch media first, then per item toggle `Frame` or `Remove audio` and press
-`DOWNLOAD SELECTED`. From the terminal, `gramgrab export SOURCE --item N --mode
+`Download N Selected`. From the terminal, `gramgrab export SOURCE --item N --mode
 frame --at 5`. Repeating `--item` starts another operation and may use a
 different mode.
 
@@ -76,9 +76,9 @@ ls -l "$GRAMGRAB_VERIFY_DOWNLOADS"
 ```
 
 For a mixed workspace batch, fetch a multi-item fixture, clear the selection,
-then select three rows. Leave one direct, enable `Frame` on one video, set its
+then select three items. Leave one direct, enable `Frame` on one video, set its
 `Frame timestamp for item NN` slider above zero, and enable `Remove audio` on a
-different video. Click `.workspace-download`. If the quality dialog opens,
+different video. Click `.download-button`. If the quality dialog opens,
 capture it and exercise `Skip affected videos`; repeat the batch and exercise
 `Re-encode affected videos`.
 
@@ -163,11 +163,9 @@ few seconds to appear after the click. Repeat with `Frame` enabled to crop a
 still. Then open History and press `Re-download` on the cropped image's entry,
 which is not always the first; it must arrive cropped again.
 
-From the plain popup, `Crop item NN` hands the whole batch to the workspace and
-opens that item's selector. With a workspace open, it asks
-`Replace the current workspace session to crop this item?` first. That is a
-`window.confirm`, which blocks a CDP eval, so close the workspace tab before
-driving the hand-off.
+In the plain popup, open the item from the grid first, since only the opened
+item shows tools. The selector, presets and `Done` work the same there. After
+`Done` the stage shows only the cropped region.
 
 A plan carries the same crop. Copy `itemNumber` and `mediaIdentity` from
 `inspect` and add `"crop": { "x": 0.25, "y": 0.1, "width": 0.5, "height": 0.8 }`

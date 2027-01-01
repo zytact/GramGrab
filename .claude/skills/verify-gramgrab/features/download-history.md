@@ -25,9 +25,9 @@ fetch something again without hunting for the URL.
 
 ## How to get to it (user POV)
 
-Click `History` in the popup or workspace header. The button toggles to
-`Results` while history is showing. `gramgrab history list` prints the same
-store.
+Click `History` in the popup's bottom bar or the workspace's left bar. `Home` in
+the same bar goes back, to the results when some are loaded. `gramgrab history
+list` prints the same store.
 
 ## Driving it with the harness
 
@@ -39,7 +39,7 @@ node apps/cli/bin/gramgrab.mjs history list
 node $D open "chrome-extension://$GRAMGRAB_EXT_ID/popup.html?surface=workspace"
 node $D eval "popup.html?surface" \
   "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='History').click(), 'toggled'"
-node $D wait "popup.html?surface" "RESULTS"
+node $D wait "popup.html?surface" "Clear"
 node $D shot "popup.html?surface" "$EV/history.png"
 ```
 
@@ -81,10 +81,6 @@ kill %1
 A frame entry that re-downloads from the CLI saves `<hint>_<N>_frame.jpg`. The
 popup's re-download of the same entry saves `<hint>_frame_MM-SS.jpg`. Watches
 exports also use the timestamp form.
-
-The button's `textContent` is `History`, but CSS uppercases it, so `drive.mjs
-text` and `wait` see `HISTORY` and `RESULTS`. Select on `textContent`, wait on
-the uppercase form.
 
 Removing and clearing are destructive to the store, so drive them only against
 the scratch profile:

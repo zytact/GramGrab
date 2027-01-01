@@ -2,7 +2,7 @@
 
 **GramGrab** is a Manifest V3 browser extension for Chromium browsers and Firefox. It downloads media through your own browser session, with no third-party service in between. It handles Instagram posts, carousels, reels, stories, highlights, Instants, and profile pictures, plus the WhatsApp Web Status you are viewing. An optional `gramgrab` CLI drives the same operations from a terminal.
 
-![GramGrab displaying downloadable image and video results from an Instagram carousel.](docs/assets/gramgrab-popup.webp)
+![GramGrab popup showing rings for watched accounts, a grid of results from one post, and a video open with its frame picker.](docs/assets/gramgrab-popup.webp)
 
 Operation failures use stable symbolic codes and action-led recovery. See [the error model](docs/error-model.md) for the canonical registry and diagnostics policy.
 
@@ -40,7 +40,7 @@ Operation failures use stable symbolic codes and action-led recovery. See [the e
 - **Workspace tab.** Move large result sets and active batches from the popup into a dedicated tab
 - **Dark/light theme.** Follows your OS preference
 
-![GramGrab workspace showing selected images and videos with frame and silent-video export controls.](docs/assets/gramgrab-workspace.webp)
+![GramGrab workspace showing a grid of selected photos and videos beside a large preview with editing tools.](docs/assets/gramgrab-workspace.webp)
 
 _Open larger collections in GramGrab's responsive workspace to preview, configure, and batch-download media._
 
@@ -140,9 +140,10 @@ one-time native-host registration.
 1. **Open Instagram** in a browser tab and navigate to a post, reel, story, highlight, or profile page.
 2. **Click the GramGrab icon** in your toolbar to open the popup.
    - The URL field auto-fills with the Instagram URL from your active tab. If it doesn't, paste the URL manually.
-3. **Click "Fetch Media"** (or press Enter). GramGrab queries Instagram for the available media items.
-4. **Review the results.** Each item shows a thumbnail, media type badge (image / video), and a filename hint.
-   - Use the **Select all** checkbox or tick individual items.
+3. **Press the arrow** next to the URL (or press Enter). GramGrab queries Instagram for the available media items.
+4. **Review the results.** Every item shows in a grid, already selected.
+   - Use the **Select all** checkbox or the numbered circles to choose items.
+   - Click an item to open it larger, where you can rotate it, crop it, pick a frame, or remove audio.
 5. **Click "Download N Selected"** to save the chosen files. The browser's own downloads handle the rest, so files land wherever your browser saves downloads.
 
 For Instants, skip the URL and click **Load Instants** in step 3.
