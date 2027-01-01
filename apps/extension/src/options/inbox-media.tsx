@@ -13,6 +13,7 @@ import { FAILURE_PRESENTATION } from '../errors/presentation.ts';
 import { MediaListSection } from '../popup/media-list.tsx';
 import {
   itemRuntimeAt,
+  settledRuntimes,
   updateItemRuntime,
   type MediaItem,
   type ItemRuntimes,
@@ -225,6 +226,7 @@ export function useInboxMedia(
     setProgress(undefined);
     keepOnly(new Set(items.map(item => item.entryId)));
     loaderRef.current.refusal = undefined;
+    setRuntimes(settledRuntimes);
     setCropIndex(undefined);
   };
   /**
