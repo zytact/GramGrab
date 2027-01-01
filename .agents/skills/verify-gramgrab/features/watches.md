@@ -252,8 +252,9 @@ row as [Inbox rows](#inbox-rows) describes.
 3. With entries of two Watches ticked, set the viewport to 1440, 1280, 1100,
    900 and 800px wide. Require the whole label readable, no button over it, and
    every button inside the bar. Buttons that do not fit move to another line.
-4. At 1280px with entries of two Watches ticked, remove a third, unticked
-   entry. Require the Undo toast above the two-line bar, covering none of it.
+4. At 1280px with entries of two Watches ticked, remove an unticked synthetic
+   entry under the [Bulk removal](#bulk-removal) limits. Require the Undo toast
+   above the two-line bar, covering none of it, then click `Undo`.
 
 ## Bulk removal
 
