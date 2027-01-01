@@ -2,7 +2,8 @@
 
 Story results show `Expires in 3h`, minutes below an hour, `Expires in <1m`
 in the final minute, and `Expired` after the deadline. Labels refresh once a
-minute while the results stay open. `gramgrab inspect --json` includes
+minute while the results stay open. Under 6 hours the label and the Watch's
+ring gain the `urgent` class, which colors the whole ring. `gramgrab inspect --json` includes
 `expiresAt` as an ISO 8601 UTC string when Instagram supplies
 `expiring_at_timestamp`. An unknown timestamp produces no field or label.
 Highlights, Posts, Avatars, Instants and WhatsApp Statuses have no Story expiry.
