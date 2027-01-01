@@ -25,7 +25,7 @@ mkdir -p "$EV"
 node $D open "chrome-extension://$GRAMGRAB_EXT_ID/popup.html"
 node $D type popup.html '#source-url' "$GG_STORY_URL"
 node $D click popup.html '.fetch-row button'
-node $D wait popup.html 'FOUND' 15000
+node $D wait popup.html 'found' 15000
 node $D eval popup.html "[...document.querySelectorAll('time.item-expiry')].map(el=>({label:el.textContent,expiresAt:el.dateTime}))"
 node apps/cli/bin/gramgrab.mjs inspect "$GG_STORY_URL" --json > "$EV/story-inspect.json"
 ```

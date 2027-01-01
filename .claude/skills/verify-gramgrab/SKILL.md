@@ -254,7 +254,7 @@ node $D key   "popup.html?surface" shift+ArrowRight  # Tab, Enter, or an arrow; 
 node $D drag  "popup.html?surface" ".crop-handle.se" -40 -60  # real pointer drag by CSS pixels
 node $D upload "options.html" 'input[type=file]' .local/verify/watches.json  # choose a file
 node $D text  "popup.html"                        # innerText of the first match
-node $D wait  "popup.html" "No media yet." 15000  # poll until text appears
+node $D wait  "popup.html" "items found" 15000     # poll until text appears
 node $D eval  "popup.html" "document.querySelector('.url-input').value"
 node $D shot  "popup.html" .local/verify-evidence/run/workspace.png
 node $D shot  "options.html" .local/verify-evidence/run/row.png ".opt-health-row"  # cropped to one element
@@ -276,10 +276,13 @@ does not supply that gesture. Each target keeps one global scope across `eval`
 calls, so a second top-level `const c` fails with `Identifier 'c' has already
 been declared`. Wrap multi-statement expressions in `(() => { ... })()`.
 
-CSS uppercases much of the chrome. `drive.mjs text` and `wait` read `innerText`,
-so they see `HISTORY` and `FETCH MEDIA`, while `textContent` in an `eval`
-selector still reads `History`. Select on `textContent`, wait on the uppercase
-form.
+Icon buttons carry their name in `aria-label` or visually hidden text, so the
+fetch arrow still reads `Fetch Media` and an inbox row's arrow still reads
+`Download`. `drive.mjs text` and `wait` match case exactly.
+
+The popup is 400x600. A tab shows it in the top left corner of a wider page, so
+crop its screenshots with the selector `.app.popup`. Chromium does not decode images in a page behind another, so bring a
+page to the front before a screenshot.
 
 Prefer these handles, which the source owns and tests already depend on:
 
@@ -288,13 +291,20 @@ Prefer these handles, which the source owns and tests already depend on:
 | Instagram URL field  | `aria-label="Instagram source URL"`, `#source-url` |
 | Fetch button         | `.fetch-row button`                                |
 | Instants button      | `.instants-btn`                                    |
-| Platform switch      | `nav[aria-label="Download platform"] button`       |
-| History toggle       | button text `History` / `Results`                  |
+| Popup navigation     | `.app-navigation button`, text `Home`, `WhatsApp`, `Watches`, `History`; the workspace has no `WhatsApp` |
+| Home rings           | `.watch-ring`, arc `.ring` style `--remaining`      |
+| Back from results    | `aria-label="Back to home"`                         |
+| Open or focus the workspace | `aria-label="Open in tab"` / `Go to tab`      |
+| Media grid           | `.media-item`, `.media-open` opens an item, `.item-checkbox` selects it |
+| Opened item          | `.media-stage`, its preview `.stage-media`, `aria-label="Show all items"` returns to the grid |
+| Download             | `.download-button`                                 |
 | Failure code readout | `.download-attempt-summary code`                   |
 | Watch profile link   | `a.opt-profile-link`                              |
 | Watch entry link     | `a.opt-entry-link`                                |
 | Inbox row thumbnail  | `.opt-thumb img`, count `.opt-thumb-count`        |
-| Inbox row download   | `.opt-line:has(> input[aria-label="Select inbox item"]) > button` |
+| Inbox row            | `.opt-entry`; its preview button `.opt-peek`        |
+| Inbox row download   | `.opt-entry button[title="Download"]`, remove `button[title="Remove"]` |
+| Inbox preview        | `.inbox-peek`                                      |
 | Selection bar        | `[role=toolbar][aria-label="Selected inbox entries"]` |
 | Undo toast           | `.opt-toast` (`role=status`), button `Undo`       |
 | Diagnostics dialog   | `#diagnostics-dialog-title`                        |
@@ -315,7 +325,7 @@ Prefer these handles, which the source owns and tests already depend on:
 | Move a Watch         | `.opt-inspector button`, text `Move to Main (@name)` |
 | Watch search         | `.opt-search` (`Search Watches`)                   |
 | All inbox filters    | `.opt-chip-filter[aria-label="Account"] button`, `.opt-chip-filter[aria-label="Media type"] button` |
-| WhatsApp panel       | `#whatsapp-title`, `#whatsapp-capture-title`       |
+| WhatsApp panel       | `#whatsapp-title`, `#whatsapp-capture-title`, its button `.capture-shell > .btn` |
 
 Anything gated on the _active tab_ needs the real toolbar popup. A popup
 opened as a tab is itself the active tab, so `tabs.query({active: true,

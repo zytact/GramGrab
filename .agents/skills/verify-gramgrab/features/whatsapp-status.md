@@ -19,9 +19,9 @@ current WhatsApp Web and the browser actually do.
   protocol over a `tabs.connect` port follows. The controller reads a `blob:`
   source itself and asks the page reader for any other source, such as a
   `/stream/` video only WhatsApp's service worker serves (ADR 0011).
-- Edit session: a single hero item held until download or popup close.
+- Edit session: a single item on the stage held until download or popup close.
   Rotate, Crop, Frame and Remove audio work the same as elsewhere. Crop edits
-  in place on the hero, with no workspace handoff. Before a video crop, or a
+  in place, with no workspace handoff. Before a video crop, or a
   Remove audio that cannot be stream-copied, the popup asks with the same
   `Some videos require re-encoding` dialog as Instagram. `Skip affected videos`
   keeps the capture and its edits and shows `Re-encoding skipped`.
@@ -32,7 +32,7 @@ current WhatsApp Web and the browser actually do.
 ## How to get to it (user POV)
 
 Open WhatsApp Web, open a Status in the viewer, then open the GramGrab popup on
-that tab and switch to `WhatsApp Status` in the platform navigation.
+that tab. It opens on `WhatsApp`; the bottom bar switches to it otherwise.
 
 The verification profile keeps its WhatsApp Web link across runs once someone
 has linked a device through `scripts/signin.sh`.
@@ -74,9 +74,9 @@ Then open the real toolbar popup on that tab and capture:
 
 ```bash
 node $D action "web.whatsapp.com"
-node $D eval "popup.html" "[...document.querySelectorAll('nav[aria-label=\"Download platform\"] button')].find(b => /WhatsApp/.test(b.textContent)).click()"
+node $D eval "popup.html" "[...document.querySelectorAll('nav.app-navigation button')].find(b => /WhatsApp/.test(b.textContent)).click()"
 node $D eval "popup.html" "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Continue')?.click()"   # first run only
-node $D click "popup.html" "#whatsapp-capture-title ~ button"
+node $D click "popup.html" ".capture-shell > .btn"
 node $D wait "popup.html" "Visible Status captured"
 ```
 
@@ -87,14 +87,14 @@ WhatsApp Web`, which is still the way to capture the ineligible state.
 
 Opening a contact's Status sends WhatsApp's normal view receipt.
 
-Rotate and crop the hero the way the workspace does, then download:
+Rotate and crop it the way the workspace does, then download:
 
 ```bash
 node $D click "popup.html" 'button[aria-label^="Rotate item 01"]'
 node $D click "popup.html" 'button[aria-label^="Crop item 01"]'
 node $D eval "popup.html" "[...document.querySelectorAll('.crop-toolbar button')].find(b => b.textContent.trim() === '1:1').click()"
 node $D eval "popup.html" "[...document.querySelectorAll('.crop-toolbar button')].find(b => b.textContent.trim() === 'Done').click()"
-node $D click "popup.html" ".whatsapp-result-hero ~ .ext-section .btn"
+node $D click "popup.html" ".download-button"
 node $D eval "popup.html" "[...document.querySelectorAll('.quality-dialog button')].find(b => b.textContent.trim() === 'Re-encode affected videos')?.click()"   # video crop
 ```
 
@@ -153,15 +153,15 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
   accepted `CaptureStart`. A controller that fails to load or rejects the
   start message ends on a different code. This state needs no contact Status,
   and it works on the QR screen of an unlinked profile too, so do not wait for
-  `#side` to drive it. The sentence is in `p.whatsapp-capture-copy`: `No
+  `#side` to drive it. The sentence is in `.capture-body p`: `No
   Visible Status is open. Open a supported photo or video Status, then capture
-  it again.` Here `.status-message` holds only the code.
+  it again.` Here `.capture-failure` holds only the code.
   After a Status has been open, close the viewer with its `Back` button and
   check that `[data-testid="status-player-uie"]` is gone. `Close panel` only
   closes the viewer's reply panel, so the Status stays visible.
 - Ineligible: a popup opened with `open` shows `Open WhatsApp Web` and offers
   no capture control.
-- Captured: the panel shows `Visible Status captured` and the hero renders a
+- Captured: the panel shows `Visible Status captured` and the stage renders a
   photo as an image and an MP4 as a video, never a poster-only fallback. This
   holds for a `/stream/` video and a `blob:` one alike, and a direct download
   of a `/stream/` video has the same byte count as its `Content-Range` total.
@@ -176,7 +176,7 @@ node $D eval "popup.html" "(async () => { let copied; navigator.clipboard.writeT
   a crop saves a cropped still.
 - Advancement race: advancing the viewer mid-capture yields either the originally
   guarded item or `WHATSAPP_STATUS_CHANGED`. Never the next Status.
-- Cleanup: after the download starts, the hero is gone and the popup offers
+- Cleanup: after the download starts, the capture is gone and the popup offers
   `Capture another Visible Status`. Closing the popup mid-capture leaves no
   download behind and the next capture starts clean.
 

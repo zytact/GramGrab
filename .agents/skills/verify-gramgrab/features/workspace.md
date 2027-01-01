@@ -8,11 +8,11 @@ from the browser context menu.
 - `Open in tab` creates one workspace and transfers the current source,
   acquisition kind, results, selection, and export settings.
 - `Go to tab` focuses the existing workspace without creating a duplicate.
-- `Replace tab session` asks before replacing the workspace with newer popup
-  state. Cancel keeps the old state; Replace transfers the new state.
-- `Crop item NN` in the popup moves the whole batch into the workspace and opens
-  that item's crop selector, with the same busy and replace checks as a silent
-  batch. In the workspace the same button crops in place.
+- With a workspace open and a session to move, `Go to tab` first asks
+  `Replace the current workspace session?`. `Replace` transfers the new state,
+  `Go to tab` only focuses the workspace, and `Cancel` does neither.
+- `Crop item NN` crops in place in the popup and the workspace. Opening the
+  workspace with a selector open opens the same item's selector there.
 - A busy popup cannot open or replace the workspace. A busy workspace refuses
   an automatic silent-batch replacement.
 - The GramGrab context submenu appears for supported Instagram pages and links.
@@ -22,18 +22,16 @@ from the browser context menu.
 ## Driving it
 
 Fetch a multi-item source in plain `popup.html`, change selection and one frame
-setting, then click `Open in tab`. Select it by text, because the Watches
-button shares the `.workspace-launch` class. Wait for the new
+setting, then click `button[aria-label="Open in tab"]`. Wait for the new
 `popup.html?surface=workspace` target. Its source, results, selected rows, and
 frame setting must match the popup.
 
-Open plain `popup.html` again. It must say `Go to tab`. Count workspace targets,
-click `Go to tab`, and count again. The existing workspace comes to the
+Open plain `popup.html` again. Its button must read `Go to tab`. Count workspace
+targets, click it, and count again. The existing workspace comes to the
 front and the count stays one.
 
-Fetch a different source in the popup. Click `Replace tab session`, capture the
-confirmation (`aria-label="Replace workspace session"`, text
-`Replace the current workspace session?`), and choose Cancel. The workspace keeps its
+Fetch a different source in the popup. Click `Go to tab`, capture the
+`#replace-dialog-title` question, and choose Cancel. The workspace keeps its
 old source. Repeat and choose Replace; the same workspace target reloads with
 the new source and session state. Start a download before attempting the action
 once more and require the open or replace control to stay disabled.
@@ -80,5 +78,4 @@ vp test run apps/extension/src/workspace/coordinator.test.ts apps/extension/src/
 - Unsupported targets expose no actionable GramGrab context menu.
 - The popup, workspace, and options page load their fonts from the extension.
   `performance.getEntriesByType('resource')` lists no URL outside
-  `chrome-extension://`, and `document.fonts.check('16px "DM Mono"')` and
-  `document.fonts.check('16px "Instrument Serif"')` are both `true`.
+  `chrome-extension://`, and `document.fonts.check('16px "Gabarito Variable"')` is `true`.

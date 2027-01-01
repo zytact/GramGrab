@@ -93,15 +93,16 @@ workspace:
 node "$D" open "chrome-extension://$GRAMGRAB_EXT_ID/popup.html"
 node "$D" type 'popup.html' '#source-url' "$GG_POST_URL"
 node "$D" click 'popup.html' '.fetch-row button'
-node "$D" wait 'popup.html' 'FOUND' 60000
+node "$D" wait 'popup.html' 'found' 60000
 node "$D" shot 'popup.html' "$EV/popup-post.png"
 
 node "$D" open "chrome-extension://$GRAMGRAB_EXT_ID/popup.html?surface=workspace"
 node "$D" type 'popup.html?surface' '#source-url' "$GG_POST_URL"
 node "$D" click 'popup.html?surface' '.fetch-row button'
-node "$D" wait 'popup.html?surface' 'FOUND' 60000
+node "$D" wait 'popup.html?surface' 'found' 60000
+node "$D" click 'popup.html?surface' '[aria-label="Back to home"]'
 node "$D" click 'popup.html?surface' '.instants-btn'
-node "$D" wait 'popup.html?surface' 'FOUND' 60000
+node "$D" wait 'popup.html?surface' 'found' 60000
 node "$D" shot 'popup.html?surface' "$EV/workspace-instants.png"
 ```
 
@@ -121,7 +122,7 @@ node "$D" eval 'popup.html' "document.querySelector('p.detected-hint')?.textCont
 ```
 
 The field must be prefilled and `p.detected-hint` must read `Instagram URL
-detected. Ready to fetch.` A `tabs.query({active:true,lastFocusedWindow:true})`
+detected. Press the arrow to fetch.` A `tabs.query({active:true,lastFocusedWindow:true})`
 that still returns the Instagram tab proves the target is the action popup, not
 a tab. Proven headless on Helium 156, where `node "$D" shot popup.html FILE` also
 works without closing the popup. Headed runs are unproven, so use a human

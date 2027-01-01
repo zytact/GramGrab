@@ -35,9 +35,9 @@ below require an isolated QA account and a separately authorized run.
 ## Sidebar layout
 
 From the top, the sidebar holds the title and the Logins control
-(`.opt-logins-summary`), the `Needs you` and `Inbox` tabs side by side
+(`.opt-logins-summary`), the `Inbox` and `Needs you` rows
 (`.opt-views button`, each with its count; Needs you hides a zero count), the
-`WATCHES (N)` heading with a `+ Add` button (`.opt-list-head`), the
+`Watches (N)` heading with a `+ Add` button (`.opt-list-head`), the
 `Search Watches` box (`.opt-search`) while any Watch exists, the owner
 filter while more than one login owns a Watch, the Watch rows filling the rest
 of the height, a one-line footer, and the `Export or import Watches` text link
@@ -58,7 +58,7 @@ minute.
 
 ## Sidebar heading
 
-The `WATCHES (N)` heading above the sidebar's Watch rows is a
+The `Watches (N)` heading above the sidebar's Watch rows is a
 `.opt-label.opt-section` span. It is smaller than the 12px rows and uses
 `--text-mid`, which reads at about 5.4:1 on the dark `--surface` sidebar and
 5.8:1 in the light theme. WCAG AA needs 4.5:1 at this size.
@@ -112,8 +112,12 @@ separately authorized run, so record an empty Watch as a live prerequisite.
 
 ## Inbox rows
 
-Each inbox row, on a Watch's page and in All inbox, shows a 56px
-`.opt-thumb` before its text and a `Download` button before `Remove`. A row
+Each inbox row, on a Watch's page and in All inbox, shows a 60px
+`.opt-thumb` before its text and a `Download` arrow before the `Remove` cross.
+Clicking the thumbnail or the row's text shows it larger in `.inbox-peek` in the
+right column of All inbox; a selected Watch keeps its settings there. The
+sidebar ring around a Watch shows how much of its soonest collected Story's 24
+hours is left. A row
 loads its thumbnail with one `WATCH_INBOX_PREVIEW` once it scrolls within 200px
 of the viewport, two rows at a time, and keeps its URL in
 `storage.session` under `inbox-thumbnail:<entryId>`, so reopening the page asks
@@ -135,10 +139,9 @@ a removal or `Undo` does not.
 `Select all`, counts and the bar act on every entry, loaded or not. Browser find
 only sees loaded rows.
 
-The bulk selection toolbar also carries `.opt-line`, so select entry rows with
-`.opt-line:has(> input[aria-label="Select inbox item"])`. The first entry row's
-`Download` is that selector plus ` > button`; recovery buttons such as `Retry`
-sit deeper in the row. The page itself does not scroll; `.opt-feed` does.
+Select entry rows with `.opt-entry`, and a row's `Download` with
+`.opt-entry button[title="Download"]`; recovery buttons such as `Retry` sit in
+the row's text. The page itself does not scroll; `.opt-feed` does.
 
 `Download` exports that one entry as Original with default modifiers, sending
 `WatchInboxExport` with only `entryIds`. The row reads `Saving…` while the
@@ -155,7 +158,7 @@ inspector stay as they were. Outcome chips appear only for `failed` or
    entry rows.
 2. Click one row's `Download`. Require `Saving…`, then `N downloads started.`
    on that row, N completed files in `$GRAMGRAB_VERIFY_DOWNLOADS`, and the
-   right column still showing `WATCH FOR`. `gramgrab history list` gains the
+   right column still showing `Watch for`. `gramgrab history list` gains the
    receipts and the entry stays in the inbox.
 3. Read `watch-store` from the worker and require no `cdninstagram` or
    `fbcdn` substring, which proves thumbnails added no stored URL.
@@ -191,12 +194,9 @@ retention notice remains a separate deadline.
    alertdialog reading `Cropping a video re-encodes it.`. `Cancel` starts
    nothing; `Re-encode cropped videos` exports it, and History records `crop`
    and `requestedExport.crop`.
-   With Frame on, read each control's `getBoundingClientRect()`. `Frame`,
-   `Remove audio` and the rotate button are one height, and every row they
-   wrap into starts at the controls' left edge and fills its width. The
-   timestamp row spans that width below them, and `Select item NN` stays
-   inside the card. The inspector column is a fixed width, so check a wider
-   card in the popup workspace, which shares this layout.
+   Several items open as a grid; click one to edit it on the stage. With Frame
+   on, the scrubber spans the stage's width above the tools. The right column
+   widens while the editor is open.
 3. Download Original, Frame and Silent from the same recorded entry, fetching
    again only when needed. Require completed, nonempty files; check the Frame
    JPEG against its requested timestamp/rotation and the Silent MP4 with
@@ -302,7 +302,7 @@ combine, an empty result reads `Nothing matches these filters.`, and picking a
 different chip clears the selection and closes the editor. The chips are
 disabled while a download or removal runs or the editor loads previews. Each
 row's `.opt-entry-head` starts with the account's Avatar. The sidebar's `Search Watches` box narrows the rows and
-the `WATCHES (N)` count by username as you type, ignoring case and a leading
+the `Watches (N)` count by username as you type, ignoring case and a leading
 `@`, and reads `No Watch matches` when empty. Neither is stored, so a reload
 resets both.
 
@@ -319,8 +319,8 @@ screenshots synthetic. Do not click its entry links; their shortcodes are fake.
    `Videos`, `Stories`, then `@creators` with `Stories` for the empty message,
    then `Carousels` and `Photos`. Require each result to match the seeded and
    natural entries' kinds.
-3. Type `@CREATORS` into `.opt-search`: one `@creators` row and `WATCHES (1)`.
-   Replace it with `nobody`: `No Watch matches` and `WATCHES (0)`.
+3. Type `@CREATORS` into `.opt-search`: one `@creators` row and `Watches (1)`.
+   Replace it with `nobody`: `No Watch matches` and `Watches (0)`.
 4. Reload. Require `All accounts`, `Everything` and an empty search box, and no
    new key in `chrome.storage.local` or the page's `localStorage`.
 
@@ -480,21 +480,21 @@ Watch and returns to Inbox. Both follow the store without a reload, and so does 
 Watch the worker or CLI writes while the page is open.
 
 1. Run `watch-problem.mjs hold 30` so no round starts while Watches come and go.
-   Open `options.html`, set an in-memory page marker, and read the `WATCHES (N)`
+   Open `options.html`, set an in-memory page marker, and read the `Watches (N)`
    heading.
 2. Run `watch-fixtures.mjs seed 2`. Within a second, and with the marker intact,
-   the heading reads `WATCHES (N+2)`. This is the store-follow path with no click.
+   the heading reads `Watches (N+2)`. This is the store-follow path with no click.
 3. Fixtures are paused `@instagram` rows. Select one, click `Delete Watch`, then
-   the banner's `Delete Watch`. Require the Inbox view, `WATCHES (N+1)`, the
+   the banner's `Delete Watch`. Require the Inbox view, `Watches (N+1)`, the
    marker, and, read from the worker, one fixture left (`targetId` starting
    `9000000000000`) beside the real Watch. Run `watch-fixtures.mjs remove` in a
-   `finally` step and require `WATCHES (N)`.
+   `finally` step and require `Watches (N)`.
 4. Creating a Watch through the page needs a target the login does not watch yet.
    On the verification profile only, delete the `instagram` Watch the same way,
    then add it again: `+ Add`, type `instagram`, `Find account`, tick
    `.opt-disclosure input`, click `Add Watch`. Accept a notification prompt if one
    appears. Require the new Watch selected, `First check pending`, and
-   `WATCHES (N)` again. Find account looks the target up, and Add Watch reuses that
+   `Watches (N)` again. Find account looks the target up, and Add Watch reuses that
    account from worker memory for 5 minutes while the login's `sessionid` is
    unchanged, so within that time the click sends no lookup of its own. A worker
    restart drops it, and Add Watch looks the target up again. Deleting drops that
