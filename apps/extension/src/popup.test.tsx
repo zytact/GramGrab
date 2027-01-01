@@ -1149,6 +1149,28 @@ describe('Popup', () => {
     });
   });
 
+  it('returns to fetched items with their edits after going home', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/popup.html?surface=workspace');
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({
+      media: [{ url: 'https://media.example/a.mp4', type: 'video', filenameHint: 'a' }],
+    });
+    await act(async () => render(<Popup />));
+    await user.type(
+      screen.getByLabelText('Instagram source URL'),
+      'https://www.instagram.com/p/first/'
+    );
+    await user.click(screen.getByText('Fetch Media'));
+    await user.click(await screen.findByLabelText('Remove audio'));
+
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
+    await user.click(screen.getByRole('button', { name: /Back to your item/ }));
+
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Remove audio' }).checked).toBe(
+      true
+    );
+  });
+
   it('starts a newly fetched source without the choices made for the previous one', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/popup.html?surface=workspace');

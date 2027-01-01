@@ -64,7 +64,7 @@ import type {
 import { Icon } from './ui/icon';
 import { DiagnosticsDialog, ReencodeDialog, ReplaceWorkspaceDialog } from './popup/dialogs';
 import { HistoryView } from './popup/history-view';
-import { HomeScreen } from './popup/home-screen';
+import { HomeScreen, ReturnToResults } from './popup/home-screen';
 import { AppNavigation, type PopupScreen } from './popup/app-navigation';
 import { SourceProblem } from './popup/source-problem';
 
@@ -238,6 +238,7 @@ export default function Popup() {
     initialWorkspaceMode ? (new URLSearchParams(window.location.search).get('source') ?? '') : ''
   );
   const [fetchedUrl, setFetchedUrl] = useState('');
+  const [resultsSetAside, setResultsSetAside] = useState(false);
   const [acquisition, setAcquisition] = useState<'source' | 'instants'>('source');
   const [login, setLogin] = useState<InstagramLogin>('main');
   const logins = useLogins();
@@ -324,6 +325,7 @@ export default function Popup() {
     setFrameExportSettings({});
     setRemoveAudioIndexes(new Set());
     setCropIndex(undefined);
+    setResultsSetAside(false);
     setMediaItems(action);
   }, []);
 
@@ -720,14 +722,22 @@ export default function Popup() {
   const selectedCount = mediaItems.filter(m => m.selected).length;
   const allSelected = mediaItems.length > 0 && selectedCount === mediaItems.length;
 
-  const clearResults = useCallback(() => {
-    setFetchedUrl('');
-    replaceMediaItems([]);
+  const resetOutcome = useCallback(() => {
     setSourceFailure(undefined);
     clearAttemptRef.current();
     setStatus('idle');
     setMessage('Ready to fetch media.');
-  }, [replaceMediaItems]);
+  }, []);
+  const clearResults = useCallback(() => {
+    setFetchedUrl('');
+    replaceMediaItems([]);
+    resetOutcome();
+  }, [replaceMediaItems, resetOutcome]);
+  const setResultsAside = useCallback(() => {
+    setCropIndex(undefined);
+    setResultsSetAside(true);
+    resetOutcome();
+  }, [resetOutcome]);
 
   const switchAcquisition = useCallback(
     (next: 'source' | 'instants') => {
@@ -1053,7 +1063,7 @@ export default function Popup() {
         actions={mediaListActions}
         layout={workspaceMode ? 'wide' : 'compact'}
         disabled={isBusy}
-        onLeave={clearResults}
+        onLeave={setResultsAside}
         headerAction={openInTabButton}
       />
       <div className={workspaceMode ? 'workspace-dock' : 'popup-dock'}>
@@ -1092,6 +1102,16 @@ export default function Popup() {
       headerAction={openInTabButton}
     >
       {problem || attemptSummary}
+      {resultsSetAside && (
+        <ReturnToResults
+          count={mediaItems.length}
+          busy={isBusy}
+          onReturn={() => {
+            resetOutcome();
+            setResultsSetAside(false);
+          }}
+        />
+      )}
       {status === 'done' && (
         <p className="home-note" role="status">
           {message}
@@ -1125,7 +1145,11 @@ export default function Popup() {
       )}
     </HistoryView>
   );
-  const screens = { home: mediaItems.length > 0 ? results : home, whatsapp: whatsApp, history };
+  const screens = {
+    home: mediaItems.length > 0 && !resultsSetAside ? results : home,
+    whatsapp: whatsApp,
+    history,
+  };
 
   return (
     <div className={`app ${workspaceMode ? 'workspace' : 'popup'}`}>
