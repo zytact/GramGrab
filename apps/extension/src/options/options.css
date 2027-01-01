@@ -1,57 +1,49 @@
-/* The Watches options page, on top of the popup tokens. */
 body.opt-body {
   width: auto;
   min-height: 100vh;
   zoom: 1;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .opt-h1 {
-  font: 400 30px/1.1 var(--font-display);
+  font: 600 30px/1.1 var(--font);
   margin: 8px 0 12px;
 }
 .opt-profile-link {
   align-self: flex-start;
   max-width: 100%;
-  text-underline-offset: 4px;
 }
 .opt-profile-link,
 .opt-entry-link {
-  color: var(--accent);
+  color: var(--ring);
   text-decoration: underline;
-}
-.opt-entry-link {
-  text-underline-offset: 2px;
 }
 .opt-profile-link:hover,
 .opt-entry-link:hover {
-  color: var(--text);
+  color: var(--ink);
 }
 .opt-profile-link:focus-visible,
 .opt-entry-link:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
 }
 .opt-h2 {
-  font: 400 20px/1.2 var(--font-display);
+  font: 600 20px/1.2 var(--font);
   margin: 18px 0 8px;
-  color: var(--accent);
 }
 .opt-label {
   display: block;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 13px;
+  color: var(--soft);
   margin: 12px 0 6px;
 }
 .opt-meta {
-  color: var(--text-mid);
-  font-size: 11px;
+  color: var(--soft);
+  font-size: 14px;
 }
 .opt-note {
-  color: var(--text-mid);
-  font-size: 11px;
+  color: var(--soft);
+  font-size: 14px;
   line-height: 1.5;
   margin: 6px 0;
 }
@@ -92,7 +84,7 @@ body.opt-body {
 }
 .opt-line {
   padding: 10px 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--track);
 }
 
 .opt-entries {
@@ -105,41 +97,42 @@ body.opt-body {
 }
 
 .opt-btn {
-  border: 1px solid var(--rule-strong);
+  border-radius: 18px;
+  border: 1px solid var(--track);
   background: transparent;
-  color: var(--text);
-  font: 500 10px/1 var(--font-mono);
-  letter-spacing: 0.08em;
+  color: var(--ink);
+  font: 600 14px/1 var(--font);
   padding: 7px 10px;
   cursor: pointer;
 }
 .opt-btn:hover:not(:disabled) {
-  background: var(--brand-dim);
-  border-color: var(--brand);
+  background: var(--fill);
+  border-color: var(--action);
 }
 .opt-btn:disabled {
-  color: var(--muted);
+  color: var(--soft);
   cursor: not-allowed;
 }
 .opt-primary {
-  background: var(--brand);
-  color: var(--bg);
-  border-color: var(--brand);
+  background: var(--action);
+  color: #fff;
+  border-color: var(--action);
 }
 .opt-primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--action-hover);
 }
 .opt-danger {
   color: var(--error);
 }
 .opt-ghost {
   border-color: transparent;
-  color: var(--text-mid);
+  color: var(--soft);
 }
 
 .opt-banner {
-  border: 1px solid var(--rule-strong);
-  background: var(--info-dim);
+  border-radius: 16px;
+  border: 1px solid var(--track);
+  background: var(--fill);
   padding: 10px 12px;
   margin: 8px 0;
   line-height: 1.5;
@@ -149,12 +142,12 @@ body.opt-body {
 }
 .opt-bar {
   height: 4px;
-  background: var(--panel);
+  background: var(--fill);
   margin-top: 4px;
 }
 .opt-bar > div {
   height: 100%;
-  background: var(--brand);
+  background: var(--action);
 }
 .opt-add {
   display: flex;
@@ -168,16 +161,13 @@ body.opt-body {
   margin-top: 8px;
 }
 select {
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--rule-strong);
+  background: var(--fill);
+  color: var(--ink);
+  border: 1px solid var(--track);
   font: inherit;
   padding: 4px;
 }
 
-/* A handle wider than its box never paints outside it. The closed Logins control truncates
-   the tail, Watch rows wrap to two lines, and status rows, the detail heading and its meta,
-   login names and banners wrap mid-token. */
 .opt-name {
   min-width: 0;
   overflow: hidden;
@@ -199,7 +189,6 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* Three panes */
 .opt-console {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 280px;
@@ -210,8 +199,8 @@ select {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  border-right: 1px solid var(--rule-strong);
-  background: var(--surface);
+  border-right: 1px solid var(--track);
+  background: var(--bg);
 }
 .opt-watch-list {
   display: flex;
@@ -225,30 +214,29 @@ select {
   gap: 10px;
   align-items: center;
   border: 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--track);
   background: transparent;
-  color: var(--text);
-  font: 400 12px var(--font-mono);
+  color: var(--ink);
+  font: 400 15px var(--font);
   padding: 12px;
   text-align: left;
   cursor: pointer;
 }
 .opt-item.active {
-  background: var(--panel);
-  color: var(--accent);
+  background: var(--fill);
+  color: var(--ring);
 }
 .opt-list-foot {
   padding: 8px 10px;
-  border-top: 1px solid var(--rule-strong);
+  border-top: 1px solid var(--track);
 }
-/* 10px keeps "Next check in 41m · 14% storage" on one line. */
 .opt-foot-summary {
   cursor: pointer;
-  color: var(--text-mid);
-  font-size: 10px;
+  color: var(--soft);
+  font-size: 13px;
 }
 .opt-foot-summary::marker {
-  font-size: 8px;
+  font-size: 11px;
 }
 .opt-list-foot[open] {
   display: flex;
@@ -257,19 +245,18 @@ select {
 }
 .opt-foot-link {
   border: 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--track);
   background: transparent;
-  color: var(--accent);
-  font: 400 11px var(--font-mono);
+  color: var(--ring);
+  font: 400 14px var(--font);
   padding: 8px 12px;
   text-align: left;
   text-decoration: underline;
-  text-underline-offset: 2px;
   cursor: pointer;
 }
 .opt-foot-link:hover,
 .opt-foot-link.active {
-  color: var(--text);
+  color: var(--ink);
 }
 .opt-feed {
   display: flex;
@@ -278,9 +265,9 @@ select {
   overflow: auto;
 }
 .opt-inspector {
-  border-left: 1px solid var(--rule-strong);
+  border-left: 1px solid var(--track);
   padding: 16px;
-  background: var(--surface);
+  background: var(--bg);
   overflow: auto;
 }
 .opt-account-text {
@@ -304,18 +291,17 @@ select {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--error);
+  background: var(--action);
   margin-left: auto;
 }
 .opt-banner-error {
   border-color: var(--error);
-  background: var(--error-dim);
+  background: var(--ring-wash);
 }
 .opt-bar-error > div {
   background: var(--error);
 }
 
-/* Per-kind check health */
 .opt-health {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -323,16 +309,17 @@ select {
   margin: 8px 0 12px;
 }
 .opt-health-row {
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
   gap: 3px;
   padding: 8px 10px;
-  border: 1px solid var(--rule-strong);
-  font-size: 11px;
-  color: var(--text-mid);
+  border: 1px solid var(--track);
+  font-size: 14px;
+  color: var(--soft);
 }
 .opt-health-row strong {
-  color: var(--text);
+  color: var(--ink);
   font-weight: 500;
 }
 .opt-health-row .opt-btn {
@@ -340,7 +327,7 @@ select {
 }
 .opt-health-problem {
   border-color: var(--error);
-  background: var(--error-dim);
+  background: var(--ring-wash);
 }
 .opt-health-baseline {
   border-style: dashed;
@@ -349,7 +336,6 @@ select {
   opacity: 0.6;
 }
 
-/* Options with explanations */
 .opt-option-list {
   display: flex;
   flex-direction: column;
@@ -370,8 +356,8 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-mid);
-  font-size: 11px;
+  color: var(--soft);
+  font-size: 14px;
 }
 .opt-saved {
   color: var(--success);
@@ -383,20 +369,19 @@ select {
   gap: 6px;
   align-items: flex-start;
 }
-/* Lines the status up with the option text, past the checkbox. */
 .opt-option-list > .opt-save,
 .opt-option-list > .opt-save-failed {
   padding-left: 21px;
 }
 .opt-disclosure {
-  border: 1px solid var(--accent);
-  background: var(--accent-dim);
+  border-radius: 14px;
+  border: 1px solid var(--ring);
+  background: var(--fill);
   padding: 10px;
   margin-top: 8px;
   line-height: 1.5;
 }
 
-/* Navigation */
 .opt-head {
   display: flex;
   flex-direction: column;
@@ -407,22 +392,22 @@ select {
   flex-wrap: nowrap;
 }
 .opt-count {
-  font-size: 10px;
+  font-size: 13px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--panel);
-  color: var(--text-mid);
+  background: var(--fill);
+  color: var(--soft);
 }
 .opt-count-error {
-  background: var(--error);
+  background: var(--action);
   color: #fff;
 }
 .opt-section {
   flex: 1;
   margin: 0;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 500;
-  color: var(--text-mid);
+  color: var(--soft);
 }
 .opt-list-head {
   display: flex;
@@ -431,16 +416,17 @@ select {
   padding: 12px 12px 8px;
 }
 .opt-list-head .opt-btn.active {
-  background: var(--brand-dim);
-  border-color: var(--brand);
+  background: var(--fill);
+  border-color: var(--action);
 }
 
-/* Needs you and Inbox, side by side */
 .opt-views {
+  overflow: hidden;
+  border-radius: 18px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   margin: 0 12px;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--track);
 }
 .opt-views button {
   display: flex;
@@ -450,16 +436,16 @@ select {
   padding: 7px 4px;
   border: 0;
   background: transparent;
-  color: var(--text-mid);
-  font: 400 11px var(--font-mono);
+  color: var(--soft);
+  font: 400 14px var(--font);
   cursor: pointer;
 }
 .opt-views button:last-child {
-  border-left: 1px solid var(--rule-strong);
+  border-left: 1px solid var(--track);
 }
 .opt-views button.active {
-  background: var(--brand-dim);
-  color: var(--accent);
+  background: var(--fill);
+  color: var(--ring);
 }
 
 .opt-title {
@@ -468,11 +454,10 @@ select {
   align-items: baseline;
 }
 .opt-beta {
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ring);
+  border: 1px solid var(--ring);
   padding: 2px 6px;
 }
 
@@ -482,26 +467,25 @@ select {
   flex-wrap: wrap;
 }
 .opt-chip {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  border-radius: 8px;
+  font-size: 13px;
   padding: 3px 6px;
-  border: 1px solid var(--rule-strong);
-  color: var(--text-mid);
+  border: 1px solid var(--track);
+  color: var(--soft);
 }
 .opt-done {
   color: var(--success);
-  background: var(--success-dim);
+  background: var(--success-wash);
   border-color: transparent;
 }
 .opt-failed {
   color: var(--error);
-  background: var(--error-dim);
+  background: var(--ring-wash);
   border-color: transparent;
 }
 .opt-unconfirmed {
-  color: var(--accent);
-  background: var(--accent-dim);
+  color: var(--ring);
+  background: var(--fill);
   border-color: transparent;
 }
 .opt-error {
@@ -513,15 +497,14 @@ select {
   place-items: center;
   border-radius: 50%;
   object-fit: cover;
-  background: var(--panel);
-  border: 1px solid var(--rule-strong);
-  color: var(--text-mid);
-  font-family: var(--font-display);
+  background: var(--fill);
+  border: 1px solid var(--track);
+  color: var(--soft);
 }
 .opt-avatar-sm {
   width: 20px;
   height: 20px;
-  font-size: 11px;
+  font-size: 14px;
 }
 .opt-avatar-placeholder {
   border-style: dashed;
@@ -529,7 +512,7 @@ select {
 .opt-avatar-md {
   width: 28px;
   height: 28px;
-  font-size: 14px;
+  font-size: 15px;
 }
 .opt-avatar-lg {
   width: 40px;
@@ -546,22 +529,21 @@ select {
 
 .opt-file {
   margin-top: 8px;
-  color: var(--text-mid);
-  font: 500 11px/1 var(--font-mono);
+  color: var(--soft);
+  font: 600 14px/1 var(--font);
 }
 .opt-file::file-selector-button {
   margin-right: 10px;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--track);
   background: transparent;
-  color: var(--text);
-  font: 500 10px/1 var(--font-mono);
-  letter-spacing: 0.08em;
+  color: var(--ink);
+  font: 600 14px/1 var(--font);
   padding: 7px 10px;
   cursor: pointer;
 }
 .opt-file::file-selector-button:hover {
-  background: var(--brand-dim);
-  border-color: var(--brand);
+  background: var(--fill);
+  border-color: var(--action);
 }
 
 .opt-logins {
@@ -576,7 +558,7 @@ select {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 11px;
+  font-size: 14px;
 }
 .opt-login-names li {
   display: flex;
@@ -591,17 +573,17 @@ select {
   filter: grayscale(1);
 }
 
-/* The sidebar's Logins control: both logins closed, the Logins panel open. */
 .opt-logins-menu {
-  border: 1px solid var(--rule-strong);
-  background: var(--panel);
+  border-radius: 16px;
+  border: 1px solid var(--track);
+  background: var(--fill);
 }
 .opt-logins-summary {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  font-size: 11px;
+  font-size: 14px;
   list-style: none;
 }
 summary.opt-logins-summary {
@@ -618,13 +600,13 @@ summary.opt-logins-summary {
   margin-left: 0;
 }
 .opt-logins-menu[open] .opt-logins-summary {
-  border-bottom: 1px solid var(--rule-strong);
+  border-bottom: 1px solid var(--track);
 }
 .opt-logins-menu > .opt-logins {
   padding: 8px;
 }
 .opt-caret {
-  color: var(--text-mid);
+  color: var(--soft);
 }
 .opt-logins-menu[open] .opt-caret {
   transform: rotate(180deg);
@@ -637,50 +619,51 @@ summary.opt-logins-summary {
   margin-left: -8px;
 }
 
-/* Which login owns a Watch, shown only while the page lists more than one owner. */
 .opt-owner {
+  border-radius: 6px;
   margin-right: 6px;
-  font-size: 8px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 11px;
   padding: 1px 4px;
-  border: 1px solid var(--rule-strong);
-  color: var(--text-mid);
+  border: 1px solid var(--track);
+  color: var(--soft);
 }
 .opt-owner-linked {
-  border-color: var(--brand);
-  color: var(--accent);
+  border-color: var(--action);
+  color: var(--ring);
 }
 .opt-filter {
+  overflow: hidden;
+  border-radius: 18px;
   display: flex;
   flex: none;
   margin: 0 12px 8px;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--track);
 }
 .opt-filter button {
   flex: 1;
   border: 0;
   background: transparent;
-  color: var(--text-mid);
-  font: 400 11px var(--font-mono);
+  color: var(--soft);
+  font: 400 14px var(--font);
   padding: 5px 8px;
   cursor: pointer;
 }
 .opt-filter button[aria-pressed='true'] {
-  background: var(--brand-dim);
-  color: var(--accent);
+  background: var(--fill);
+  color: var(--ring);
 }
 .opt-search {
+  border-radius: 18px;
   flex: none;
   margin: 0 12px 8px;
-  border: 1px solid var(--rule-strong);
-  background: var(--panel);
-  color: var(--text);
-  font: 400 11px var(--font-mono);
+  border: 1px solid var(--track);
+  background: var(--fill);
+  color: var(--ink);
+  font: 400 14px var(--font);
   padding: 5px 8px;
 }
 .opt-search:focus-visible {
-  outline: 1px solid var(--brand);
+  outline: 1px solid var(--action);
   outline-offset: -1px;
 }
 .opt-list-empty {
@@ -693,19 +676,20 @@ summary.opt-logins-summary {
   margin-bottom: 8px;
 }
 .opt-chip-filter button {
+  border-radius: 18px;
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--track);
   background: transparent;
-  color: var(--text-mid);
-  font: 400 11px var(--font-mono);
+  color: var(--soft);
+  font: 400 14px var(--font);
   padding: 4px 8px;
   cursor: pointer;
 }
 .opt-chip-filter button[aria-pressed='true'] {
-  background: var(--brand-dim);
-  border-color: var(--brand);
-  color: var(--accent);
+  background: var(--fill);
+  border-color: var(--action);
+  color: var(--ring);
 }
 .opt-entry-head {
   flex-wrap: nowrap;
@@ -716,21 +700,23 @@ summary.opt-logins-summary {
   gap: 8px;
 }
 .opt-thumb {
+  border-radius: 12px;
   height: 56px;
-  background: var(--panel);
+  background: var(--fill);
 }
 .opt-thumb-round {
   border-radius: 50%;
 }
 .opt-thumb-count {
+  border-radius: 6px;
   position: absolute;
   top: 3px;
   right: 3px;
   padding: 1px 4px;
-  font: 500 9px/1.3 var(--font-mono);
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--rule-strong);
+  font: 600 13px/1.3 var(--font);
+  color: var(--ink);
+  background: var(--fill);
+  border: 1px solid var(--track);
 }
 .opt-selection-bar {
   position: sticky;
@@ -741,11 +727,12 @@ summary.opt-logins-summary {
   gap: 8px;
   margin: auto -28px -16px;
   padding: 10px 28px;
-  background: var(--surface);
-  border-top: 1px solid var(--rule-strong);
-  font: 400 11px var(--font-mono);
+  background: var(--bg);
+  border-top: 1px solid var(--track);
+  font: 400 14px var(--font);
 }
 .opt-toast {
+  border-radius: 18px;
   position: fixed;
   z-index: 2;
   bottom: 72px;
@@ -755,7 +742,7 @@ summary.opt-logins-summary {
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  background: var(--panel);
-  border: 1px solid var(--rule-strong);
-  font: 400 11px var(--font-mono);
+  background: var(--fill);
+  border: 1px solid var(--track);
+  font: 400 14px var(--font);
 }

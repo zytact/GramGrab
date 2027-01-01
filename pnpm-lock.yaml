@@ -6,12 +6,6 @@ settings:
 
 catalogs:
   default:
-    tsrs:
-      specifier: 7.1.0-rc.1
-      version: 7.1.0-rc.1
-    vite:
-      specifier: npm:@voidzero-dev/vite-plus-core@8.4.2000
-      version: 8.4.2000
     vite-plus:
       specifier: 1.10.0
       version: 1.10.0
@@ -94,12 +88,9 @@ importers:
 
   apps/extension:
     dependencies:
-      '@fontsource/dm-mono':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource/instrument-serif':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource-variable/gabarito':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@gramgrab/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -439,11 +430,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/dm-mono@5.3.0':
-    resolution: {integrity: sha512-OINjI8C1S/wpchhQxl7njZdMn4+hnDCpQ4YtvvOpKNARo+0J8O1x1IcrChxNjHOhfVv1by8C/FQoy3hXK+C1Ug==}
-
-  '@fontsource/instrument-serif@5.3.0':
-    resolution: {integrity: sha512-mDiaIg0u67sYV59fie92Wz4sM8UiVlbL7fLxnFPCKkX15DMASEnQTREbaP5S5/3DCcsoAOcQ0sV9E4AeY4QqYQ==}
+  '@fontsource-variable/gabarito@6.0.1':
+    resolution: {integrity: sha512-BICBIMTAUBBizikKwTy1xgTFnP96Mqk+zgAoXbum4yQh3jdReq4G0aU/r0xJWCaLB0J7MhL71LyQxdL8VtZ1hA==}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -1522,10 +1510,6 @@ packages:
     resolution: {integrity: sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g==}
     engines: {node: '>=18'}
 
-  source-map-js@1.2.1:
-    resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
-    engines: {node: '>=0.10.0'}
-
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
@@ -1884,9 +1868,7 @@ snapshots:
   '@fallow-cli/win32-x64-msvc@3.56.0':
     optional: true
 
-  '@fontsource/dm-mono@5.3.0': {}
-
-  '@fontsource/instrument-serif@5.3.0': {}
+  '@fontsource-variable/gabarito@6.0.1': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 
@@ -2359,7 +2341,7 @@ snapshots:
   css-tree@3.2.1:
     dependencies:
       mdn-data: 2.27.1
-      source-map-js: 1.2.1
+      source-map-js: 1.3.0
 
   csstype@3.2.3: {}
 
@@ -2759,8 +2741,6 @@ snapshots:
       '@polka/url': 1.0.0-next.29
       mrmime: 2.0.1
       totalist: 3.0.1
-
-  source-map-js@1.2.1: {}
 
   source-map-js@1.3.0: {}
 
