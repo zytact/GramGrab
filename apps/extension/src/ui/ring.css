@@ -43,7 +43,7 @@
       var(--bg) calc(100% - var(--ring-width)),
       transparent calc(100% - var(--ring-width) + 0.6px)
     ),
-    conic-gradient(from var(--orbit), var(--ring) 35%, var(--track) 0);
+    conic-gradient(from var(--orbit, 0deg), var(--ring) 35%, var(--track) 0);
   animation: ring-orbit 1s linear infinite;
 }
 

@@ -163,7 +163,7 @@ function WhatsAppCaptureReady({
         )
       }
     >
-      <p>{state.message}</p>
+      <p>{presentation?.explanation ?? state.message}</p>
       {capture.failure ? (
         <CaptureFailure
           failure={capture.failure}

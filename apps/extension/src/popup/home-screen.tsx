@@ -76,7 +76,7 @@ function InstantsAction({
       {loading ? <Spinner /> : <Icon name="instants" />}
       <span>
         {loading ? 'Loading Instants…' : 'Load Instants'}
-        <small id="instants-note">Quick photos from friends, gone within 24 hours</small>
+        <small id="instants-note">Photos and videos from friends, gone within 24 hours</small>
       </span>
     </button>
   );

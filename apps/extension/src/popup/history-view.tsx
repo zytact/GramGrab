@@ -1,25 +1,18 @@
 import type { ReactNode } from 'react';
 import type { HistoryEntry } from '../history/contracts';
+import { relativeTime } from '../lib/relative-time';
 import { useNow } from '../lib/use-now';
 import { Icon, type IconName } from '../ui/icon';
 
 type Receipt = Extract<HistoryEntry, { source: unknown }>;
 type Download = Exclude<HistoryEntry, Receipt>;
 
-function relativeHistoryTime(downloadedAt: number, now: number): string {
-  const minutes = Math.floor((now - downloadedAt) / 60_000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
-}
-
 function HistoryTime({ at }: { at: number }) {
   const now = useNow();
   const date = new Date(at);
   return (
     <time title={date.toLocaleString()} dateTime={date.toISOString()}>
-      {relativeHistoryTime(at, now)}
+      {relativeTime(at, now)}
     </time>
   );
 }
