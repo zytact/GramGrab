@@ -38,6 +38,8 @@ Two entry points render the same React root, and both must be considered:
 
 - **Popup**: click the toolbar icon. Paste a URL, press Enter or click
   the `Fetch Media` arrow. `Load Instants` fetches the feed instead.
+  `Back to home` on the results sets them aside, edits included, and Home offers
+  `Back to your N items` until a new fetch replaces them.
 - **Workspace**: click the `Open in tab` icon at the top right, which opens
   `popup.html?surface=workspace` as a full tab and hands over the current
   session. The button becomes `Go to tab` once one exists.

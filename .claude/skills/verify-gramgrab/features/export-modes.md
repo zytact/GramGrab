@@ -251,7 +251,7 @@ re-encoded video prints `video,720,720` and `audio`.
   preview with no metadata yet sends the popup down its fallback: it fetches the
   video itself and measures the bytes. The Watches inbox does the same and then
   plays the preview from that local copy, so its `video.media-preview` `src`
-  turns into a `blob:` URL. `Close` on the editor revokes it. A video over 48 MB
+  turns into a `blob:` URL. Clearing the selection revokes it. A video over 48 MB
   works there too. To drive either fallback, clear the preview before clicking
   `Frame`:
   `(() => { const v = document.querySelector('video.media-preview'); v.removeAttribute('src'); v.load(); })()`.
