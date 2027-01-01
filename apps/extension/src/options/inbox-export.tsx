@@ -94,24 +94,35 @@ const available = (selection: ReadonlyMap<string, DiscoverySummary>) =>
 const fileCount = (entry: DiscoverySummary) =>
   entry.unavailable ? 0 : (entry.childCount ?? 1) - (entry.missingChildren ?? 0);
 
-async function restoreEntries(
-  entries: readonly DiscoverySummary[],
-  loginOf: (watchId: string) => InstagramLogin
+async function restoreGroup(
+  group: readonly DiscoverySummary[],
+  login: InstagramLogin
 ): Promise<FailureCode | undefined> {
-  let code: FailureCode | undefined;
   try {
-    for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
-      const { failure } = await sendMessage({
-        type: 'WATCH_INBOX_RESTORE',
-        entryIds: group.map(entry => entry.entryId),
-        login,
-      });
-      if (failure?._tag === 'CommandFailure') code = failure.failure.code;
-    }
+    const { failure } = await sendMessage({
+      type: 'WATCH_INBOX_RESTORE',
+      entryIds: group.map(entry => entry.entryId),
+      login,
+    });
+    if (!failure) return undefined;
+    return failure._tag === 'CommandFailure' ? failure.failure.code : 'DOWNLOAD_UNEXPECTED_FAILURE';
   } catch {
     return 'DOWNLOAD_UNEXPECTED_FAILURE';
   }
-  return code;
+}
+
+async function restoreEntries(
+  entries: readonly DiscoverySummary[],
+  loginOf: (watchId: string) => InstagramLogin
+) {
+  const returned = new Set<string>();
+  let code: FailureCode | undefined;
+  for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
+    const failed = await restoreGroup(group, login);
+    if (failed) code = failed;
+    else for (const entry of group) returned.add(entry.entryId);
+  }
+  return { returned, code };
 }
 
 function useRestoredFocus() {
@@ -325,13 +336,14 @@ function useInboxExport(
     await removals.current;
     const back = taken.filter(({ entry }) => !pending.isWithdrawn(entry.entryId));
     const entries = back.map(({ entry }) => entry);
-    const code = await restoreEntries(entries, loginOf);
+    const { returned, code } = await restoreEntries(entries, loginOf);
+    const restoredItems = back.filter(({ entry }) => returned.has(entry.entryId));
     if (code) setFailure(FAILURE_PRESENTATION[code].title);
     await onChanged().catch(() => {});
     const ids = new Set(entries.map(entry => entry.entryId));
     setRemoving(current => new Set([...current].filter(id => !ids.has(id))));
-    if (!code && keepsTicks()) setPicked(current => new Map([...current, ...tickedOnly(back)]));
-    focusRestored(entries[0]?.entryId);
+    if (keepsTicks()) setPicked(current => new Map([...current, ...tickedOnly(restoredItems)]));
+    focusRestored(restoredItems[0]?.entry.entryId);
   };
   return {
     selected,

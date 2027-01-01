@@ -1009,7 +1009,7 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
     expect(storedWatches().filter(stored => stored.enabled)).toHaveLength(2);
   });
 
-  it('filters All inbox by login while both logins collected entries', async () => {
+  function seedEntryOfEachLogin() {
     seedWatchWithProblemAndEntry();
     const now = Date.now();
     harness.local.write('watch-store', {
@@ -1044,6 +1044,10 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
         },
       ],
     });
+  }
+
+  it('filters All inbox by login while both logins collected entries', async () => {
+    seedEntryOfEachLogin();
     const user = userEvent.setup();
     const { container } = render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
@@ -1058,6 +1062,39 @@ describe('Watches of both logins', { timeout: 15_000 }, () => {
     ).toEqual(['All accounts', 'Main', 'Linked', 'Main@instagram', 'Linked@instagram']);
     await user.click(within(account).getByRole('button', { name: 'Linked' }));
     expect(rows()).toEqual(['ILinked@instagram · Photo']);
+  });
+
+  it('undoes what it can when one login cannot restore its entry', async () => {
+    seedEntryOfEachLogin();
+    const user = userEvent.setup();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    await screen.findByRole('checkbox', { name: /Linked@instagram/ });
+    await user.click(screen.getByRole('button', { name: 'Select all' }));
+    await user.click(
+      within(screen.getByRole('toolbar', { name: BAR })).getByRole('button', { name: 'Remove' })
+    );
+    const send = harness.browser.runtime.sendMessage.getMockImplementation()!;
+    harness.browser.runtime.sendMessage.mockImplementation(async (message: unknown) => {
+      const text = JSON.stringify(message);
+      if (text.includes('WATCH_INBOX_RESTORE') && text.includes('"main"'))
+        throw new Error('worker gone');
+      return send(message);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+
+    const linked = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: /Linked@instagram/,
+    });
+    await waitFor(() => expect(linked.checked).toBe(true));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /^Preview .*Linked@instagram/ })
+      )
+    );
+    expect(screen.getByRole('toolbar', { name: BAR }).textContent).toMatch(/^1 selected/);
+    expect(screen.getByRole('alert')).toBeDefined();
   });
 
   it('names both logins in the Logins control, and marks an ended one until it is unlinked', async () => {
