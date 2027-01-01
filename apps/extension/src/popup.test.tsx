@@ -110,7 +110,7 @@ describe('Popup', () => {
     await act(async () => render(<Popup />));
 
     expect(
-      (await screen.findByRole('button', { name: 'WhatsApp Status' })).getAttribute('aria-current')
+      (await screen.findByRole('button', { name: 'WhatsApp' })).getAttribute('aria-current')
     ).toBe('page');
     expect(screen.queryByText(/Active tab.*WhatsApp Web/i)).toBeNull();
   });
@@ -127,10 +127,8 @@ describe('Popup', () => {
     const user = userEvent.setup();
     await act(async () => render(<Popup />));
 
-    expect(screen.getByRole('button', { name: 'Instagram' }).getAttribute('aria-current')).toBe(
-      'page'
-    );
-    await user.click(screen.getByRole('button', { name: 'WhatsApp Status' }));
+    expect(screen.getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
+    await user.click(screen.getByRole('button', { name: 'WhatsApp' }));
 
     expect(screen.getByRole('heading', { name: 'Open WhatsApp Web' })).toBeDefined();
     expect(screen.getByText(/Open web\.whatsapp\.com/i)).toBeDefined();
@@ -894,6 +892,7 @@ describe('Popup', () => {
     await user.click(screen.getByText('Fetch Media'));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('1 item found'));
 
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
     const input = screen.getByPlaceholderText(/Paste an Instagram URL/i);
     await user.clear(input);
     await user.type(input, 'https://www.instagram.com/p/new-source/');
@@ -1078,8 +1077,9 @@ describe('Popup', () => {
     await user.click(screen.getByText('Fetch Media'));
     await screen.findByText('source');
 
-    await user.click(screen.getByRole('button', { name: 'Load Instants' }));
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
     expect(screen.queryByText('source')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Load Instants' }));
 
     await waitFor(() => {
       expect(mockBrowser.runtime.sendMessage).toHaveBeenCalledWith({
@@ -1172,6 +1172,7 @@ describe('Popup', () => {
     await user.click(screen.getByRole('button', { name: 'Crop item 01' }));
     expect(screen.getByRole('toolbar', { name: 'Crop' })).toBeDefined();
 
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
     await fetchSource('second');
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Remove audio' }).checked).toBe(
       false
@@ -1318,9 +1319,9 @@ describe('Popup', () => {
 
     await act(async () => render(<Popup />));
     await user.click(screen.getByRole('button', { name: 'Fetch Media' }));
-    await user.click(await screen.findByRole('button', { name: 'Download selected' }));
+    await user.click(await screen.findByRole('button', { name: 'Download 1 Selected' }));
 
-    const loadingButton = document.querySelector('.workspace-download');
+    const loadingButton = document.querySelector('.download-button');
     expect(loadingButton?.getAttribute('aria-busy')).toBe('true');
     expect(loadingButton?.querySelector('.btn-spinner')).not.toBeNull();
     window.history.replaceState({}, '', '/popup.html');
@@ -1634,7 +1635,7 @@ describe('Popup', () => {
       render(<Popup />);
     });
     await user.click(screen.getByText('Fetch Media'));
-    await user.click(screen.getByRole('button', { name: 'Download selected' }));
+    await user.click(screen.getByRole('button', { name: 'Download 1 Selected' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Retry 1 failed' })).toBeDefined()
     );
@@ -1816,10 +1817,10 @@ describe('Popup', () => {
     await act(async () => render(<Popup />));
     await user.click(screen.getByText('Fetch Media'));
     await user.click(screen.getByLabelText('Remove audio'));
-    await user.click(screen.getByRole('button', { name: 'Download selected' }));
+    await user.click(screen.getByRole('button', { name: 'Download 1 Selected' }));
     await waitFor(() => {
       expect(screen.getByText('SILENT_STORAGE_UNAVAILABLE')).toBeDefined();
-      expect(screen.getAllByText(/1 not attempted/)).toHaveLength(2);
+      expect(screen.getByText(/1 not attempted/)).toBeDefined();
       expect(screen.getByRole('button', { name: 'Download original' })).toBeDefined();
     });
     await user.click(screen.getByRole('button', { name: 'Download original' }));
@@ -1904,7 +1905,7 @@ describe('Popup', () => {
       await act(async () => render(<Popup />));
       await user.click(screen.getByText('Fetch Media'));
       await user.click(screen.getByLabelText('Remove audio'));
-      await user.click(screen.getByRole('button', { name: 'Download selected' }));
+      await user.click(screen.getByRole('button', { name: 'Download 2 Selected' }));
       const summary = document.querySelector('.download-attempt-summary');
       if (!summary) throw new Error('Expected the attempt summary.');
       return { user, summary, photo, inspection, processing };
@@ -2028,7 +2029,7 @@ describe('Popup', () => {
     expect(copied).not.toContain('technical detail');
   });
 
-  it('plays a video preview without changing its selection or Frame', async () => {
+  it('plays a video preview without changing its selection, and pauses it to pick a Frame', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       media: [{ url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' }],
@@ -2045,11 +2046,18 @@ describe('Popup', () => {
     });
 
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-    onTestFinished(() => play.mockRestore());
+    const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
+    onTestFinished(() => {
+      play.mockRestore();
+      pause.mockRestore();
+    });
     await user.click(screen.getByRole('button', { name: 'Play item 01' }));
 
     expect(play).toHaveBeenCalledOnce();
     expect(screen.getByLabelText<HTMLInputElement>('Frame').checked).toBe(false);
+    pause.mockClear();
+    await user.click(screen.getByLabelText('Frame'));
+    expect(pause).toHaveBeenCalledOnce();
     expect(screen.getByLabelText<HTMLInputElement>('Select all').checked).toBe(true);
   });
 

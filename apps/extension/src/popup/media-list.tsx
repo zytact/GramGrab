@@ -1,5 +1,5 @@
 import './media-editor.css';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { AttemptEntry, DownloadAttempt } from '../download/attempt';
 import type { FrameExportSetting } from '../frame-export/timestamp';
 import type { Crop } from '../crop/contracts';
@@ -16,7 +16,7 @@ export type MediaListModel = {
   frameExportSettings: Record<number, FrameExportSetting>;
   removeAudioIndexes: ReadonlySet<number>;
   attempt: DownloadAttempt | undefined;
-  emptyMessage: string;
+  emptyMessage?: string;
   cropIndex?: number;
 };
 
@@ -63,12 +63,16 @@ export function MediaListSection({
   layout,
   disabled,
   allowSilent = true,
+  onLeave,
+  headerAction,
 }: {
   model: MediaListModel;
   actions: MediaListActions;
   layout: MediaListLayout;
   disabled: boolean;
   allowSilent?: boolean;
+  onLeave?: () => void;
+  headerAction?: ReactNode;
 }) {
   const { mediaItems, itemRuntimes, allSelected, attempt, emptyMessage, cropIndex } = model;
   const { item: openItem, alwaysOpen, setOpened } = useOpenItem(model, layout);
@@ -92,24 +96,30 @@ export function MediaListSection({
       setOpened(item.index);
     });
 
+  const showGrid = () =>
+    morphIntoStage(undefined, () => {
+      if (cropIndex !== undefined) actions.onCrop(cropIndex);
+      setOpened(undefined);
+    });
+  const back =
+    openItem && !alwaysOpen
+      ? { label: 'Show all items', run: showGrid }
+      : onLeave && { label: 'Back to home', run: onLeave };
+
   return (
     <div
       className={`media-section ${layout}${openItem ? ' staged' : ''}${mediaItems.length === 1 ? ' single' : ''}`}
     >
       {layout !== 'solo' && (
         <div className="media-header">
-          {openItem && !alwaysOpen && (
+          {back && (
             <button
               type="button"
               className="icon-button"
-              aria-label="Show all items"
-              title="Show all items"
-              onClick={() =>
-                morphIntoStage(undefined, () => {
-                  if (cropIndex !== undefined) actions.onCrop(cropIndex);
-                  setOpened(undefined);
-                })
-              }
+              aria-label={back.label}
+              title={back.label}
+              onClick={back.run}
+              disabled={disabled}
             >
               <Icon name="back" />
             </button>
@@ -127,6 +137,7 @@ export function MediaListSection({
             />
             Select all
           </label>
+          {headerAction}
         </div>
       )}
       {mediaItems.length > 1 && (

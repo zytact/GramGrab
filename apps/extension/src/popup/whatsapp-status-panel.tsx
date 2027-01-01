@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { OperationFailure } from '../errors/contracts';
 import { presentationForFailure } from '../errors/presentation';
+import { Icon, type IconName } from '../ui/icon';
+import { Ring } from '../ui/ring';
 import { LoadingButtonLabel } from './loading-button-label';
 import { MediaListSection, type MediaListActions, type MediaListModel } from './media-list';
 import type { useWhatsAppCapture } from './use-whatsapp-capture';
@@ -26,12 +28,9 @@ export function WhatsAppStatusPanel({
 }: PanelProps) {
   if (!eligible)
     return (
-      <section className="ext-section whatsapp-capture-section" aria-labelledby="whatsapp-title">
-        <h1 id="whatsapp-title">Open WhatsApp Web</h1>
-        <p className="whatsapp-capture-copy">
-          Open web.whatsapp.com, then open the photo or video Status you want to capture.
-        </p>
-      </section>
+      <CaptureShell titleId="whatsapp-title" title="Open WhatsApp Web" icon="status">
+        <p>Open web.whatsapp.com, then open the photo or video Status you want to capture.</p>
+      </CaptureShell>
     );
 
   const edit = editOf(capture.state);
@@ -51,7 +50,6 @@ export function WhatsAppStatusPanel({
     frameExportSettings: capture.frameSettings,
     removeAudioIndexes: capture.removeAudioIndexes,
     attempt: undefined,
-    emptyMessage: '',
     ...(edit.cropping ? { cropIndex: edit.item.index } : {}),
   };
   const actions: MediaListActions = {
@@ -73,18 +71,21 @@ export function WhatsAppStatusPanel({
   const isDownloading = capture.state._tag === 'Downloading';
   return (
     <>
-      <section className="ext-section whatsapp-capture-section" aria-labelledby="whatsapp-title">
+      <header className="captured-header">
         <h1 id="whatsapp-title">Visible Status captured</h1>
-        <p className="whatsapp-capture-copy">
+        <p>
           This is the one photo or video that was visible when you captured it. It stays here until
           the download starts or you close GramGrab.
         </p>
-      </section>
+      </header>
       <MediaListSection model={model} actions={actions} layout="solo" disabled={disabled} />
-      <div className="ext-section">
+      <div className="popup-dock">
+        <p className="capture-progress" role="status">
+          {capture.state.message}
+        </p>
         <button
           type="button"
-          className="btn"
+          className="btn download-button"
           onClick={() => void capture.download()}
           disabled={!edit.item.selected || disabled}
           aria-busy={isDownloading}
@@ -95,9 +96,6 @@ export function WhatsAppStatusPanel({
             'Download Visible Status'
           )}
         </button>
-        <p className="whatsapp-capture-note" role="status">
-          {capture.state.message}
-        </p>
       </div>
     </>
   );
@@ -117,14 +115,32 @@ function WhatsAppCaptureSection({
       />
     );
   return (
-    <WhatsAppCaptureShell title="Before using WhatsApp Status">
-      <WhatsAppViewReceiptDisclosure
-        disclosure={capture.disclosure}
-        onAcknowledge={() => void capture.acknowledge()}
-        onDismiss={capture.dismissDisclosure}
-        onReview={capture.reviewDisclosure}
-      />
-    </WhatsAppCaptureShell>
+    <ViewReceiptDisclosure
+      disclosure={capture.disclosure}
+      onAcknowledge={() => void capture.acknowledge()}
+      onDismiss={capture.dismissDisclosure}
+      onReview={capture.reviewDisclosure}
+    />
+  );
+}
+
+const CAPTURE_ICON: Partial<Record<WhatsAppCaptureState['_tag'], IconName>> = {
+  Failed: 'alert',
+  Started: 'check',
+};
+
+function CaptureButton({ capture, disabled }: Pick<PanelProps, 'capture' | 'disabled'>) {
+  const { state } = capture;
+  return (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => void capture.capture()}
+      disabled={disabled || state._tag === 'Ready' || state._tag === 'Downloading'}
+      aria-busy={state._tag === 'Capturing'}
+    >
+      {captureButtonLabel(state)}
+    </button>
   );
 }
 
@@ -136,31 +152,31 @@ function WhatsAppCaptureReady({
   const state = capture.state;
   const presentation = capture.failure ? presentationForFailure(capture.failure) : undefined;
   return (
-    <WhatsAppCaptureShell title={presentation?.title ?? 'Capture the Visible Status'}>
-      <p className="whatsapp-capture-copy">{state.message}</p>
-      <p className="whatsapp-capture-note">
-        One click captures only the already-visible photo or video. GramGrab holds it until you
-        download it or close the popup.
-      </p>
-      {canCaptureAgain(state, presentation) && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void capture.capture()}
-          disabled={disabled || state._tag === 'Ready' || state._tag === 'Downloading'}
-          aria-busy={state._tag === 'Capturing'}
-        >
-          {captureButtonLabel(state)}
-        </button>
-      )}
-      {capture.failure && (
-        <WhatsAppCaptureFailure
+    <CaptureShell
+      title={presentation?.title ?? 'Capture the Visible Status'}
+      icon={CAPTURE_ICON[state._tag] ?? 'status'}
+      busy={state._tag === 'Capturing'}
+      complete={state._tag === 'Started'}
+      actions={
+        canCaptureAgain(state, presentation) && (
+          <CaptureButton capture={capture} disabled={disabled} />
+        )
+      }
+    >
+      <p>{state.message}</p>
+      {capture.failure ? (
+        <CaptureFailure
           failure={capture.failure}
           canCopyDiagnostics={presentation?.actions.includes('copy-diagnostics') ?? false}
           onCopyDiagnostics={onCopyDiagnostics}
         />
+      ) : (
+        <p className="capture-note">
+          One click captures only the already-visible photo or video. GramGrab holds it until you
+          download it or close the popup.
+        </p>
       )}
-    </WhatsAppCaptureShell>
+    </CaptureShell>
   );
 }
 
@@ -189,7 +205,7 @@ function captureButtonLabel(state: WhatsAppCaptureState) {
   }
 }
 
-function WhatsAppCaptureFailure({
+function CaptureFailure({
   failure,
   canCopyDiagnostics,
   onCopyDiagnostics,
@@ -199,12 +215,12 @@ function WhatsAppCaptureFailure({
   onCopyDiagnostics: (trigger: HTMLButtonElement) => void;
 }) {
   return (
-    <div className="status-message error" role="status">
+    <div className="capture-failure" role="status">
       <code>{failure.code}</code>
       {canCopyDiagnostics && (
         <button
           type="button"
-          className="workspace-secondary"
+          className="soft-button"
           onClick={event => onCopyDiagnostics(event.currentTarget)}
         >
           Copy diagnostics
@@ -214,19 +230,40 @@ function WhatsAppCaptureFailure({
   );
 }
 
-function WhatsAppCaptureShell({ title, children }: { title: string; children: ReactNode }) {
+function CaptureShell({
+  titleId = 'whatsapp-capture-title',
+  title,
+  icon,
+  busy = false,
+  complete = false,
+  actions,
+  children,
+}: {
+  titleId?: string;
+  title: string;
+  icon: IconName;
+  busy?: boolean;
+  complete?: boolean;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <section
-      className="ext-section whatsapp-capture-section"
-      aria-labelledby="whatsapp-capture-title"
-    >
-      <h1 id="whatsapp-capture-title">{title}</h1>
-      {children}
+    <section className="capture-shell" aria-labelledby={titleId}>
+      <div className="capture-body">
+        <Ring remaining={complete ? 1 : 0} busy={busy}>
+          <span className="capture-icon">
+            <Icon name={icon} />
+          </span>
+        </Ring>
+        <h1 id={titleId}>{title}</h1>
+        {children}
+      </div>
+      {actions}
     </section>
   );
 }
 
-function WhatsAppViewReceiptDisclosure({
+function ViewReceiptDisclosure({
   disclosure,
   onAcknowledge,
   onDismiss,
@@ -237,32 +274,45 @@ function WhatsAppViewReceiptDisclosure({
   onDismiss: () => void;
   onReview: () => void;
 }) {
+  const title = 'Before using WhatsApp Status';
   if (disclosure === 'checking')
-    return <p className="whatsapp-capture-copy">Preparing the capture notice…</p>;
+    return (
+      <CaptureShell title={title} icon="status" busy>
+        <p>Preparing the capture notice…</p>
+      </CaptureShell>
+    );
   if (disclosure === 'dismissed')
     return (
-      <div className="whatsapp-view-receipt-disclosure">
-        <p className="whatsapp-capture-copy">
-          Review the view-receipt notice before capturing a Visible Status.
-        </p>
-        <button type="button" className="btn" onClick={onReview}>
-          Review notice
-        </button>
-      </div>
+      <CaptureShell
+        title={title}
+        icon="status"
+        actions={
+          <button type="button" className="btn" onClick={onReview}>
+            Review notice
+          </button>
+        }
+      >
+        <p>Review the view-receipt notice before capturing a Visible Status.</p>
+      </CaptureShell>
     );
   return (
-    <div className="whatsapp-view-receipt-disclosure" role="status">
-      <p className="whatsapp-capture-copy">
+    <CaptureShell
+      title={title}
+      icon="status"
+      actions={
+        <>
+          <button type="button" className="btn" onClick={onAcknowledge}>
+            Continue
+          </button>
+          <button type="button" className="link-button" onClick={onDismiss}>
+            Not now
+          </button>
+        </>
+      }
+    >
+      <p role="status">
         WhatsApp controls view receipts. GramGrab does not provide anonymous viewing.
       </p>
-      <div className="quality-dialog-actions">
-        <button type="button" className="workspace-secondary" onClick={onDismiss}>
-          Not now
-        </button>
-        <button type="button" className="btn" onClick={onAcknowledge}>
-          Continue
-        </button>
-      </div>
-    </div>
+    </CaptureShell>
   );
 }

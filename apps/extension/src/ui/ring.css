@@ -1,0 +1,60 @@
+@property --remaining {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
+@property --orbit {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.ring {
+  --ring-width: 5px;
+
+  position: relative;
+  display: block;
+  width: var(--ring-size, 80px);
+  aspect-ratio: 1;
+  flex: none;
+  padding: calc(var(--ring-width) + 2px);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      closest-side,
+      var(--bg) calc(100% - var(--ring-width)),
+      transparent calc(100% - var(--ring-width) + 0.6px)
+    ),
+    conic-gradient(var(--ring) var(--remaining), var(--track) 0);
+  transition: --remaining 0.9s var(--settle);
+  animation: ring-sweep 0.9s var(--settle);
+}
+
+.ring.muted img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.ring.busy {
+  background:
+    radial-gradient(
+      closest-side,
+      var(--bg) calc(100% - var(--ring-width)),
+      transparent calc(100% - var(--ring-width) + 0.6px)
+    ),
+    conic-gradient(from var(--orbit), var(--ring) 35%, var(--track) 0);
+  animation: ring-orbit 1s linear infinite;
+}
+
+@keyframes ring-sweep {
+  from {
+    --remaining: 0%;
+  }
+}
+
+@keyframes ring-orbit {
+  to {
+    --orbit: 360deg;
+  }
+}

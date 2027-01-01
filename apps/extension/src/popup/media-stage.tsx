@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AttemptEntry } from '../download/attempt';
 import { presentationForFailure, WARNING_PRESENTATION } from '../errors/presentation';
 import type { FrameExportSetting } from '../frame-export/timestamp';
@@ -63,6 +63,9 @@ function StageVideo({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!playable) videoRef.current?.pause();
+  }, [playable]);
   return (
     <>
       <video
