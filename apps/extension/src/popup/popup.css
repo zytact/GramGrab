@@ -26,6 +26,10 @@
   animation: screen-in 0.3s var(--settle);
 }
 
+.screen:focus {
+  outline: none;
+}
+
 .screen h1 {
   font-size: 23px;
   font-weight: 600;
