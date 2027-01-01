@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import {
   InstagramLogin,
   WatchInboxExport,
@@ -94,6 +94,40 @@ const available = (selection: ReadonlyMap<string, DiscoverySummary>) =>
 const fileCount = (entry: DiscoverySummary) =>
   entry.unavailable ? 0 : (entry.childCount ?? 1) - (entry.missingChildren ?? 0);
 
+function useUndoWindow() {
+  const [removed, setRemoved] = useState<ReadonlyMap<string, DiscoverySummary>>(new Map());
+  const ticked = useRef<ReadonlySet<string>>(new Set());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const close = () => {
+    clearTimeout(timer.current);
+    setRemoved(new Map());
+    ticked.current = new Set();
+  };
+  const restart = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(close, UNDO_MS);
+  };
+  return {
+    size: removed.size,
+    hold: () => clearTimeout(timer.current),
+    restart,
+    offer: (entries: readonly DiscoverySummary[], isTicked: (id: string) => boolean) => {
+      const ids = entries.map(entry => entry.entryId);
+      setRemoved(new Map([...removed, ...entries.map(entry => [entry.entryId, entry] as const)]));
+      ticked.current = new Set([...ticked.current, ...ids.filter(isTicked)]);
+      restart();
+    },
+    withdraw: (ids: ReadonlySet<string>) => setRemoved(current => withoutIds(current, ids)),
+    take: () => {
+      const entries = [...removed.values()];
+      const reselect = entries.filter(entry => ticked.current.has(entry.entryId));
+      close();
+      return { entries, reselect };
+    },
+  };
+}
+
 /**
  * Inbox selection and its commands, each run as the login `loginOf` names for an entry's Watch.
  * The selection spans Watches and views until it is cleared, downloaded or removed.
@@ -110,10 +144,9 @@ function useInboxExport(
   const [rows, setRows] = useState<ReadonlyMap<string, RowState>>(new Map());
   /** Entries removed or being removed, hidden until Undo brings them back. */
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
-  /** Removed entries Undo would bring back. */
-  const [undoable, setUndoable] = useState<ReadonlyMap<string, DiscoverySummary>>(new Map());
-  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  const pending = useUndoWindow();
+  const [restored, setRestored] = useState<string>();
+  const clearRestored = useCallback(() => setRestored(undefined), []);
   /** Settles once every removal sent so far has, so Undo never overtakes one. */
   const removals = useRef<Promise<unknown>>(Promise.resolve());
   const [editing, setEditing] = useState(false);
@@ -233,9 +266,7 @@ function useInboxExport(
   };
   /** Puts the entries of the pending Undo back, once every removal sent so far has settled. */
   const undoRemove = async () => {
-    const entries = [...undoable.values()];
-    clearTimeout(undoTimer.current);
-    setUndoable(new Map());
+    const { entries, reselect } = pending.take();
     await removals.current;
     try {
       for (const [login, group] of byLogin(entries, entry => loginOf(entry.watchId))) {
@@ -253,6 +284,10 @@ function useInboxExport(
       await onChanged().catch(() => {});
       const ids = new Set(entries.map(entry => entry.entryId));
       setRemoving(current => new Set([...current].filter(id => !ids.has(id))));
+      setPicked(
+        current => new Map([...current, ...reselect.map(entry => [entry.entryId, entry] as const)])
+      );
+      setRestored(entries[0]?.entryId);
     }
   };
   return {
@@ -267,7 +302,7 @@ function useInboxExport(
     rows,
     removing,
     /** How many removals Undo would bring back. */
-    undoable: undoable.size,
+    undoable: pending.size,
     editing,
     edited: entries.some(entry => media.editedEntries.has(entry.entryId)),
     thumbnails,
@@ -293,11 +328,7 @@ function useInboxExport(
       const ids = new Set(targets.map(entry => entry.entryId));
       select(withoutIds(selected, ids));
       setRemoving(current => new Set([...current, ...ids]));
-      setUndoable(
-        current => new Map([...current, ...targets.map(entry => [entry.entryId, entry] as const)])
-      );
-      clearTimeout(undoTimer.current);
-      undoTimer.current = setTimeout(() => setUndoable(new Map()), UNDO_MS);
+      pending.offer(targets, id => selected.has(id));
       const removal = execute(
         perLogin(
           targets,
@@ -307,12 +338,16 @@ function useInboxExport(
       ).then(outcome => {
         const failed = new Set([...ids].filter(id => !outcome?.removed?.has(id)));
         const kept = new Set([...ids].filter(id => !outcome?.tombstoned.has(id)));
-        setUndoable(current => withoutIds(current, kept));
+        pending.withdraw(kept);
         setRemoving(current => new Set([...current].filter(id => !failed.has(id))));
       });
       removals.current = Promise.all([removals.current, removal]);
     },
     undoRemove: () => void undoRemove(),
+    holdUndo: pending.hold,
+    expireUndo: pending.restart,
+    restored,
+    clearRestored,
     selectAll: (targets: readonly DiscoverySummary[]) =>
       select(new Map([...selected, ...targets.map(entry => [entry.entryId, entry] as const)])),
     /** Opens the editor, which loads the selection's previews. */
@@ -495,6 +530,53 @@ export function InboxExportControls({ value }: { value: ExportState }) {
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
+const isTextField = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('input:not([type=checkbox]), textarea') !== null;
+
+function UndoToast({
+  count,
+  onUndo,
+  onHold,
+  onRelease,
+}: {
+  count: number;
+  onUndo: () => void;
+  onHold: () => void;
+  onRelease: () => void;
+}) {
+  const undo = useLatest(onUndo);
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === 'z';
+      if (!shortcut || isTextField(event.target)) return;
+      event.preventDefault();
+      undo.current();
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [undo]);
+  return (
+    <div
+      className="opt-toast"
+      role="status"
+      onMouseEnter={onHold}
+      onMouseLeave={onRelease}
+      onFocus={onHold}
+      onBlur={onRelease}
+    >
+      Removed {plural(count, 'entry', 'entries')}.
+      <button
+        className="opt-btn"
+        title="Undo (Ctrl+Z)"
+        aria-keyshortcuts="Control+Z Meta+Z"
+        onClick={onUndo}
+      >
+        Undo
+      </button>
+    </div>
+  );
+}
+
 /** The selection's actions pinned under the feed, with Undo for a pending removal. */
 export function InboxActionBar() {
   const value = useInboxSelection();
@@ -510,12 +592,12 @@ export function InboxActionBar() {
       )}
       <div className="opt-action-dock">
         {value.undoable > 0 && (
-          <div className="opt-toast" role="status">
-            Removed {plural(value.undoable, 'entry', 'entries')}.
-            <button className="opt-btn" onClick={value.undoRemove}>
-              Undo
-            </button>
-          </div>
+          <UndoToast
+            count={value.undoable}
+            onUndo={value.undoRemove}
+            onHold={value.holdUndo}
+            onRelease={value.expireUndo}
+          />
         )}
         {chosen.length > 0 && (
           <div className="opt-selection-bar" role="toolbar" aria-label="Selected inbox entries">

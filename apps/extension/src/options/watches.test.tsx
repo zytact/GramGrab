@@ -534,7 +534,7 @@ describe('Watches options page', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Select inbox item' }));
+    await user.click(await screen.findByRole('checkbox', { name: /^Select inbox item/ }));
     expect(screen.getByRole('button', { name: 'Edit before download' })).toHaveProperty(
       'disabled',
       false
@@ -549,7 +549,7 @@ describe('Watches options page', { timeout: 15_000 }, () => {
       await screen.findByText('@instagram', { selector: '.opt-logins-menu summary .opt-name' })
     ).toBeDefined();
     expect(screen.getByText('Paused · sign in as that login or move it')).toBeDefined();
-    expect(screen.queryByRole('checkbox', { name: 'Select inbox item' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^Select inbox item/ })).toBeNull();
     expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
     expect(instagram.state.homePageReads).toBe(homePageReads + 1);
   });

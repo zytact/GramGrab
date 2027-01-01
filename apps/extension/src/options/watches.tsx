@@ -1704,6 +1704,7 @@ function Console({
 
   const go = (next: View) => {
     if (exporter.editing) exporter.closeEditor();
+    exporter.clearRestored();
     setActionFailure(undefined);
     setLoginNotice(undefined);
     exporter.peek(undefined);

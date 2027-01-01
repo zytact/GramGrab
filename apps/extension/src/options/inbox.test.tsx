@@ -84,7 +84,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
         })
       );
 
-      const checkboxes = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+      const checkboxes = await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
       expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Select all' }));
       expect(
@@ -105,7 +105,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
       await user.click(checkboxes[2]!);
       await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
 
-      expect(screen.getAllByRole('checkbox', { name: 'Select inbox item' })).toHaveLength(1);
+      expect(screen.getAllByRole('checkbox', { name: /^Select inbox item/ })).toHaveLength(1);
       expect(screen.getByRole('status').textContent).toMatch(/Removed 2 entries/);
       await waitFor(() =>
         expect(removeCommands()).toEqual([
@@ -233,7 +233,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
         return send(message);
       });
       await user.click(within(rows()[0]!).getByText('Remove'));
-      expect(within(rows()[0]!).getByRole('button', { name: 'Download' })).toHaveProperty(
+      expect(within(rows()[0]!).getByRole('button', { name: /^Download / })).toHaveProperty(
         'disabled',
         true
       );
@@ -263,16 +263,39 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = withUndoClock();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    await user.click(await screen.findByRole('button', { name: 'Remove' }));
-    expect(screen.queryByRole('checkbox', { name: 'Select inbox item' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: /^Remove / }));
+    expect(screen.queryByRole('checkbox', { name: /^Select inbox item/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    await screen.findByRole('checkbox', { name: 'Select inbox item' });
+    await screen.findByRole('checkbox', { name: /^Select inbox item/ });
     expect(removeCommands()).toHaveLength(1);
     const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
     expect(store.watches[0]?.discoveries[0]?.collect).not.toHaveProperty('removedAt');
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS));
-    expect(screen.getByRole('checkbox', { name: 'Select inbox item' })).toBeDefined();
+    expect(screen.getByRole('checkbox', { name: /^Select inbox item/ })).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('undoes a removal with Ctrl+Z, ticked again and focused, after a pause on the toast', async () => {
+    seedWatchWithProblemAndEntry();
+    const user = withUndoClock();
+    render(<Watches />);
+    await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
+    await user.click(await screen.findByRole('checkbox', { name: /^Select inbox item/ }));
+    await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
+    act(() => screen.getByRole('button', { name: 'Undo' }).focus());
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+
+    await user.keyboard('{Control>}z{/Control}');
+
+    const checkbox = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: /^Select inbox item .*@instagram/,
+    });
+    expect(checkbox.checked).toBe(true);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /^Preview .*@instagram/ })
+      )
+    );
   });
 
   it('offers no Undo for an entry already removed elsewhere', async () => {
@@ -280,7 +303,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = withUndoClock();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    await screen.findByRole('checkbox', { name: 'Select inbox item' });
+    await screen.findByRole('checkbox', { name: /^Select inbox item/ });
     const seeded = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
     const [watch] = seeded.watches;
     const [discovery] = watch!.discoveries;
@@ -288,7 +311,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
       ...seeded,
       watches: [{ ...watch, discoveries: [{ ...discovery, collect: { at: 1, removedAt: 2 } }] }],
     });
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: /^Remove / }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
     const store = Schema.decodeUnknownSync(WatchStore)(harness.local.read('watch-store'));
     expect(store.watches[0]?.discoveries[0]?.collect).toEqual({ at: 1, removedAt: 2 });
@@ -303,7 +326,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     harness.local.set.mockRejectedValue(new Error('Storage write refused'));
     await user.click(within(bar()).getByRole('button', { name: 'Remove' }));
     await screen.findByText('The browser refused to save Watch data');
-    expect(screen.getByRole('checkbox', { name: 'Select inbox item' })).toBeDefined();
+    expect(screen.getByRole('checkbox', { name: /^Select inbox item/ })).toBeDefined();
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -324,10 +347,10 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await user.click(await findSidebarButton(/@instagram/));
     const photo = (await screen.findByRole('link', { name: 'Photo' })).closest('.opt-line');
     if (!(photo instanceof HTMLElement)) throw new Error('Missing Photo entry');
-    await user.click(within(photo).getByRole('checkbox', { name: 'Select inbox item' }));
+    await user.click(within(photo).getByRole('checkbox', { name: /^Select inbox item/ }));
     expect(screen.getByText('Watch for')).toBeDefined();
     await user.click(await findSidebarButton(/@creators/));
-    await user.click((await screen.findAllByRole('checkbox', { name: 'Select inbox item' }))[0]!);
+    await user.click((await screen.findAllByRole('checkbox', { name: /^Select inbox item/ }))[0]!);
     await user.click(await findSidebarButton(INBOX_TAB));
     expect(bar().textContent).toMatch(/^2 selected · 2 files across 2 Watches/);
 
@@ -387,7 +410,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     const { container } = render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
     const chips = (group: string) =>
       within(screen.getByRole('group', { name: group })).getAllByRole('button');
     const rows = () =>
@@ -407,7 +430,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Videos' }));
     expect(rows()).toEqual(['C@creators · Video']);
     expect(screen.queryByRole('toolbar', { name: BAR })).toBeNull();
-    await user.click(screen.getByRole('checkbox', { name: 'Select inbox item' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Select inbox item/ }));
     await user.click(screen.getByRole('button', { name: 'Videos' }));
     expect(screen.getByRole('toolbar', { name: BAR }).textContent).toMatch(/^1 selected/);
     await user.click(screen.getByRole('button', { name: 'Stories' }));
@@ -488,7 +511,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     expect(await screen.findByText('Expires in 3h')).toBeDefined();
     await user.click(await findSidebarButton(/@instagram/));
     expect(await screen.findByText('Expires in 3h')).toBeDefined();
-    await user.click(screen.getByRole('checkbox', { name: 'Select inbox item' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Select inbox item/ }));
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     await waitFor(() => expect(document.querySelectorAll('time.item-expiry')).toHaveLength(2));
     const deadline = new Date(expiresAt * 1000).toISOString();
@@ -523,7 +546,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
       render(<Watches />);
       await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
       const [story, instant] = await screen.findAllByRole('checkbox', {
-        name: 'Select inbox item',
+        name: /^Select inbox item/,
       });
 
       expect(instant).toHaveProperty('disabled', false);
@@ -539,7 +562,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
 
       await screen.findAllByText(/Story expired/);
       if (failWrite) await screen.findAllByText('The browser refused to save Watch data');
-      await user.click(screen.getAllByRole('checkbox', { name: 'Select inbox item' })[2]!);
+      await user.click(screen.getAllByRole('checkbox', { name: /^Select inbox item/ })[2]!);
       expect(screen.getAllByText(/Story expired/).length).toBeGreaterThan(0);
       if (failWrite)
         expect(
@@ -564,7 +587,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    const [, video] = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    const [, video] = await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
     await user.click(video!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     const frame = await screen.findByRole('checkbox', { name: 'Frame' });
@@ -577,7 +600,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     harness.failDownloads(new Error('network failure'));
     await user.click(screen.getByRole('button', { name: 'Download selected (1)' }));
     await screen.findByRole('button', { name: 'Retry' });
-    await user.click(screen.getAllByRole('checkbox', { name: 'Select inbox item' })[1]!);
+    await user.click(screen.getAllByRole('checkbox', { name: /^Select inbox item/ })[1]!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     const reopenedFrame = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Frame' });
     await user.click(reopenedFrame);
@@ -611,7 +634,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    const [, avatar] = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    const [, avatar] = await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
     await user.click(avatar!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     await screen.findByAltText('Preview');
@@ -647,7 +670,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    const [, photo] = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    const [, photo] = await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
     await user.click(photo!);
     const bar = () => within(screen.getByRole('toolbar', { name: 'Selected inbox entries' }));
     await user.click(bar().getByRole('button', { name: 'Edit before download' }));
@@ -682,7 +705,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    const [, video] = await screen.findAllByRole('checkbox', { name: 'Select inbox item' });
+    const [, video] = await screen.findAllByRole('checkbox', { name: /^Select inbox item/ });
     await user.click(video!);
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     await user.click(await screen.findByRole('button', { name: 'Crop item 01' }));
@@ -731,7 +754,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
     const row = (await screen.findByRole('link', { name: /Carousel/ })).closest('.opt-line');
     if (!(row instanceof HTMLElement)) throw new Error('Missing Sidecar entry');
-    await user.click(within(row).getByRole('checkbox', { name: 'Select inbox item' }));
+    await user.click(within(row).getByRole('checkbox', { name: /^Select inbox item/ }));
     await user.click(screen.getByRole('button', { name: 'Edit before download' }));
     await screen.findByRole('button', { name: 'Open item 02' });
     expect(document.querySelectorAll('.media-item')).toHaveLength(2);
@@ -778,7 +801,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     await waitFor(() => expect(row.querySelector('.opt-thumb img')).not.toBeNull());
     expect(row.querySelector('.opt-thumb-count')?.textContent).toBe('2');
 
-    await user.click(within(row).getByRole('button', { name: 'Download' }));
+    await user.click(within(row).getByRole('button', { name: /^Download / }));
     await within(row).findByText(/2 downloads started/);
     expect(harness.downloads).toHaveLength(2);
     expect(harness.browser.runtime.sendMessage).toHaveBeenCalledWith({
@@ -794,7 +817,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     const user = userEvent.setup();
     render(<Watches />);
     await user.click(await screen.findByRole('button', { name: INBOX_TAB }));
-    await user.click(await screen.findByRole('button', { name: 'Preview @instagram' }));
+    await user.click(await screen.findByRole('button', { name: /^Preview (?!diagnostics)/ }));
 
     const peek = screen.getByRole('region', { name: 'Preview of @instagram' });
     expect(within(peek).getByRole('link', { name: 'Open in Instagram' })).toBeDefined();
@@ -803,7 +826,7 @@ describe('Watches inbox', { timeout: 15_000 }, () => {
     expect(screen.queryByRole('region', { name: 'Preview of @instagram' })).toBeNull();
 
     await user.click(await findSidebarButton(/^@instagram/));
-    await user.click(await screen.findByRole('button', { name: 'Preview @instagram' }));
+    await user.click(await screen.findByRole('button', { name: /^Preview (?!diagnostics)/ }));
     expect(screen.getByRole('region', { name: 'Preview of @instagram' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Pause checks' })).toBeDefined();
   });
