@@ -536,11 +536,14 @@ function accountFilters(
  * A row of chips that picks one option. A picked key no
  * longer offered falls back to the first for good, so the view never narrows again unasked.
  */
-function useFilter(options: FilterOptions) {
+function useFilter(options: FilterOptions, onPick: () => void) {
   const [key, setKey] = useState(options[0].key);
   const picked = options.find(option => option.key === key) ?? options[0];
   if (picked.key !== key) setKey(picked.key);
-  const pick = (option: FilterOption) => setKey(option.key);
+  const pick = (option: FilterOption) => {
+    setKey(option.key);
+    onPick();
+  };
   return { options, picked, pick };
 }
 
@@ -583,8 +586,8 @@ function FilteredInbox({
   avatars: Avatars;
 }) {
   const exporter = useInboxSelection();
-  const account = useFilter(accountFilters(entries, lists));
-  const media = useFilter(MEDIA_FILTERS);
+  const account = useFilter(accountFilters(entries, lists), exporter.clearRestored);
+  const media = useFilter(MEDIA_FILTERS, exporter.clearRestored);
   const matches = (entry: DiscoverySummary) =>
     account.picked.matches(entry) && media.picked.matches(entry);
   const shown = entries.filter(matches);
