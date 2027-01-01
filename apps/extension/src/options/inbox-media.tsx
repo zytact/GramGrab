@@ -182,7 +182,11 @@ export function useInboxMedia(
   const [progress, setProgress] = useState<Progress>();
   const [notices, setNotices] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const generation = useRef(0);
-  const progressRun = useRef(0);
+  const editorVisit = useRef(0);
+  const trackVisit = () => {
+    const started = [generation.current, editorVisit.current];
+    return () => started[0] === generation.current && started[1] === editorVisit.current;
+  };
   const loaderRef = useRef<PreviewLoader>({
     limit: concurrencyLimit(PARALLEL_PREVIEWS),
     requested: new Map(),
@@ -222,7 +226,7 @@ export function useInboxMedia(
     setNotices(previous => new Map([...previous].filter(([id]) => kept.has(id))));
   };
   const suspend = () => {
-    progressRun.current++;
+    editorVisit.current++;
     setProgress(undefined);
     keepOnly(new Set(items.map(item => item.entryId)));
     loaderRef.current.refusal = undefined;
@@ -235,8 +239,7 @@ export function useInboxMedia(
    */
   const sync = async (entries: readonly DiscoverySummary[]) => {
     const current = generation.current;
-    const run = progressRun.current;
-    const counted = () => current === generation.current && run === progressRun.current;
+    const sameVisit = trackVisit();
     const loader = loaderRef.current;
     keepOnly(new Set(entries.map(entry => entry.entryId)));
     const missing = entries.filter(entry => !loader.requested.has(entry.entryId));
@@ -248,7 +251,7 @@ export function useInboxMedia(
     });
     setProgress(previous => expectMore(previous, missing.length));
     const responses = await requestPreviews(missing, tokens, loginOf, loader, () => {
-      if (counted()) setProgress(advance);
+      if (sameVisit()) setProgress(advance);
     });
     if (current !== generation.current) return;
     if (responses.some(response => refusesOwner(response?.failure))) {
@@ -265,7 +268,7 @@ export function useInboxMedia(
     loader.nextIndex += found.length;
     setItems(previous => [...previous, ...found]);
     setNotices(previous => new Map([...previous, ...reasons]));
-    if (counted()) setProgress(settle);
+    if (sameVisit()) setProgress(settle);
   };
   const patchRuntime = (index: number, update: Parameters<typeof updateItemRuntime>[2]) =>
     setRuntimes(previous => updateItemRuntime(previous, index, update));
@@ -278,10 +281,10 @@ export function useInboxMedia(
     setFrames(previous => withClampedFrameSecond(previous, index, seconds));
   };
   const stillRequested = (entryId: string) => {
-    const current = generation.current;
+    const sameVisit = trackVisit();
     const { requested } = loaderRef.current;
     const token = requested.get(entryId);
-    return () => current === generation.current && requested.get(entryId) === token;
+    return () => sameVisit() && requested.get(entryId) === token;
   };
   const metadata = async (index: number) => {
     const item = items.find(item => item.index === index);
@@ -335,7 +338,7 @@ export function useInboxMedia(
   };
   const previewError = async (item: MediaItem) => {
     if (itemRuntimeAt(runtimes, item.index).preview !== 'idle') return;
-    const current = generation.current;
+    const sameVisit = trackVisit();
     if (item.type === 'video' || item.previewUrl?.startsWith('data:')) {
       patchRuntime(item.index, runtime => ({ ...runtime, preview: 'failed' }));
       return;
@@ -343,7 +346,7 @@ export function useInboxMedia(
     patchRuntime(item.index, runtime => ({ ...runtime, preview: 'loading' }));
     try {
       const response = await sendMessage({ type: 'GET_PREVIEW_URL', url: item.url });
-      if (current !== generation.current) return;
+      if (!sameVisit()) return;
       if (response.previewUrl)
         setItems(previous =>
           previous.map(existing =>
@@ -358,8 +361,7 @@ export function useInboxMedia(
         ...(response.failure ? { previewFailure: response.failure } : {}),
       }));
     } catch {
-      if (current === generation.current)
-        patchRuntime(item.index, runtime => ({ ...runtime, preview: 'failed' }));
+      if (sameVisit()) patchRuntime(item.index, runtime => ({ ...runtime, preview: 'failed' }));
     }
   };
   const settings = (item: InboxItem): ExportSettings => {

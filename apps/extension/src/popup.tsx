@@ -330,6 +330,11 @@ export default function Popup() {
     []
   );
 
+  const trackResults = useCallback(() => {
+    const generation = resultsGeneration.current;
+    return () => generation === resultsGeneration.current;
+  }, []);
+
   const replaceMediaItems = useCallback<typeof setMediaItems>(action => {
     resultsGeneration.current++;
     setResultsKey(current => current + 1);
@@ -402,7 +407,7 @@ export default function Popup() {
 
   const loadFrameMetadata = useCallback(
     async (index: number) => {
-      const generation = resultsGeneration.current;
+      const sameResults = trackResults();
       const itemUrl = mediaItems[index]?.url;
       if (!itemUrl) return;
       const video = videosRef.current[index];
@@ -412,14 +417,14 @@ export default function Popup() {
       }
       patchRuntime(index, current => withFrame(current, { status: 'loading' }));
       const loaded = await loadVideoDuration(itemUrl);
-      if (generation !== resultsGeneration.current || mediaItems[index]?.url !== itemUrl) return;
+      if (!sameResults() || mediaItems[index]?.url !== itemUrl) return;
       if ('error' in loaded)
         patchRuntime(index, current =>
           withFrame(current, { status: 'failed', error: loaded.error })
         );
       else setFrameDuration(index, loaded.durationSeconds);
     },
-    [mediaItems, patchRuntime, setFrameDuration]
+    [mediaItems, patchRuntime, setFrameDuration, trackResults]
   );
 
   const toggleExportFrame = useCallback(
@@ -477,9 +482,11 @@ export default function Popup() {
 
   const requestFallbackPreview = useCallback(
     async (index: number, itemUrl: string) => {
+      const sameResults = trackResults();
       patchRuntime(index, current => ({ ...current, preview: 'loading' }));
       try {
         const res = await sendMessage({ type: 'GET_PREVIEW_URL', url: itemUrl });
+        if (!sameResults()) return;
 
         if (res?.previewUrl) {
           setMediaItems(prev =>
@@ -496,10 +503,10 @@ export default function Popup() {
           }));
         }
       } catch {
-        patchRuntime(index, current => ({ ...current, preview: 'failed' }));
+        if (sameResults()) patchRuntime(index, current => ({ ...current, preview: 'failed' }));
       }
     },
-    [patchRuntime]
+    [patchRuntime, trackResults]
   );
 
   const executeFrameAttempt = useCallback(
@@ -512,12 +519,14 @@ export default function Popup() {
           status: 'failed',
           failure: normalizeFrameFailure('no-duration'),
         });
+      const sameResults = trackResults();
       patchRuntime(index, current =>
         withFrame(current, { ...current.frame, status: 'exporting', error: undefined })
       );
       const result = await executeFrameExport(operation, fetchedUrl || url, {
         originKind: acquisition,
       });
+      if (!sameResults()) return result;
       patchRuntime(index, current =>
         withFrame(
           current,
@@ -534,7 +543,7 @@ export default function Popup() {
       );
       return result;
     },
-    [acquisition, fetchedUrl, patchRuntime, url]
+    [acquisition, fetchedUrl, patchRuntime, trackResults, url]
   );
 
   const executeDirect = useCallback(

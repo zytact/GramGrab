@@ -340,13 +340,13 @@ function useInboxExport(
   };
 }
 
-export function useInboxConsole(accounts: string, ...options: Parameters<typeof useInboxExport>) {
+export function useInboxConsole(loginKey: string, ...options: Parameters<typeof useInboxExport>) {
   const exporter = useInboxExport(...options);
   const forgetEdits = useLatest(() => {
     exporter.media.clear();
     exporter.closeEditor();
   });
-  useEffect(() => forgetEdits.current(), [accounts, forgetEdits]);
+  useEffect(() => forgetEdits.current(), [loginKey, forgetEdits]);
   const [entry, peek] = useState<DiscoverySummary>();
   const peeked = entry && !exporter.removing.has(entry.entryId) ? entry : undefined;
   return { ...exporter, peeked, peek };

@@ -1181,6 +1181,33 @@ describe('Popup', () => {
     );
   });
 
+  it('ignores a preview reply for items that were set aside', async () => {
+    const user = userEvent.setup();
+    const preview = Promise.withResolvers<{ previewUrl: string }>();
+    const photo = (name: string) => ({
+      media: [{ url: `https://media.example/${name}.jpg`, type: 'image', filenameHint: name }],
+    });
+    mockBrowser.runtime.sendMessage
+      .mockResolvedValueOnce(photo('first'))
+      .mockReturnValueOnce(preview.promise)
+      .mockResolvedValueOnce(photo('second'));
+    await act(async () => render(<Popup />));
+    const source = screen.getByLabelText<HTMLInputElement>('Instagram source URL');
+    await user.clear(source);
+    await user.type(source, 'https://www.instagram.com/p/first/');
+    await user.click(screen.getByText('Fetch Media'));
+    fireEvent.error(await screen.findByAltText('Preview'));
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
+    await user.click(screen.getByText('Fetch Media'));
+    await screen.findByText('second');
+
+    await act(async () => preview.resolve({ previewUrl: 'data:image/jpeg;base64,Zmlyc3Q=' }));
+
+    expect(screen.getByAltText('Preview').getAttribute('src')).toBe(
+      'https://media.example/second.jpg'
+    );
+  });
+
   it('starts a newly fetched source without the choices made for the previous one', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/popup.html?surface=workspace');
