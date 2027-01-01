@@ -137,7 +137,7 @@
 .opt-btn {
   padding: 9px 16px;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   font-weight: 600;
   text-decoration: none;
@@ -183,7 +183,7 @@
 .opt-banner {
   margin: 8px 0;
   padding: 12px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--fill);
 }
 
@@ -244,7 +244,7 @@
 
 .opt-beta {
   padding: 2px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background: var(--ring-wash);
   color: var(--ring);
   font-size: 12px;
@@ -264,7 +264,7 @@
   gap: 12px;
   padding: 10px 12px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   background: none;
   font-weight: 600;
   text-align: left;
@@ -323,7 +323,7 @@
   margin-bottom: 6px;
   padding: 8px 14px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   font-size: 14px;
 }
@@ -355,7 +355,7 @@
   gap: 12px;
   padding: 7px 10px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: none;
   text-align: left;
   transition: background-color var(--transition);
@@ -400,7 +400,7 @@
   align-items: center;
   padding: 6px 12px;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: none;
   color: var(--soft);
   font-size: 14px;
@@ -531,7 +531,7 @@
 .opt-health-problem {
   gap: 8px;
   padding: 12px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--ring-wash);
   color: var(--ink);
 }
@@ -550,7 +550,7 @@
   gap: 12px;
   padding: 8px 10px;
   margin: 0 -10px;
-  border-radius: 18px;
+  border-radius: var(--radius-m);
   cursor: pointer;
   transition: background-color var(--transition);
 }
@@ -587,7 +587,7 @@
 
 .opt-peek {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   background: none;
 }
 
@@ -597,7 +597,7 @@
   width: 60px;
   height: 60px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--radius-m);
   background: var(--track);
 }
 
@@ -616,7 +616,7 @@
   top: 5px;
   right: 5px;
   padding: 0 6px;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background: rgb(0 0 0 / 0.65);
   color: #fff;
   font-size: 12px;
@@ -635,7 +635,7 @@
 
 .opt-chip {
   padding: 2px 9px;
-  border-radius: 10px;
+  border-radius: var(--radius-s);
   background: var(--fill);
   font-size: 13px;
 }
@@ -657,7 +657,7 @@
   gap: 4px;
   margin-top: auto;
   padding: 8px 8px 8px 22px;
-  border-radius: 32px;
+  border-radius: var(--radius-l);
   background: var(--ink);
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.3);
   color: var(--bg);
@@ -698,7 +698,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 8px 8px 20px;
-  border-radius: 26px;
+  border-radius: var(--radius-l);
   background: var(--ink);
   color: var(--bg);
   font-weight: 600;
@@ -776,7 +776,7 @@
 .opt-disclosure {
   margin: 14px 0 4px;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--fill);
 }
 
@@ -831,7 +831,7 @@
   margin-right: 12px;
   padding: 9px 16px;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   color: var(--ink);
   font: inherit;
@@ -875,7 +875,7 @@
 .opt-owner {
   margin-right: 6px;
   padding: 1px 7px;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background: var(--fill);
   color: var(--soft);
   font-size: 12px;
@@ -921,7 +921,7 @@
 }
 
 .opt-logins-menu {
-  border-radius: 16px;
+  border-radius: var(--radius-m);
   background: var(--fill);
 }
 
@@ -977,7 +977,7 @@ summary.opt-logins-summary {
   display: grid;
   gap: 10px;
   padding: 16px;
-  border-radius: 20px;
+  border-radius: var(--radius-m);
   background: var(--fill);
 }
 
@@ -1007,7 +1007,7 @@ summary.opt-logins-summary {
   margin-bottom: 14px;
   overflow: hidden;
   place-items: center;
-  border-radius: 20px;
+  border-radius: var(--radius-m);
   background: var(--fill);
 }
 
