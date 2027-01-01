@@ -96,6 +96,27 @@ export function useInboxThumbnails(loginOf: (watchId: string) => InstagramLogin)
 
 export type InboxThumbnails = ReturnType<typeof useInboxThumbnails>;
 
+export function useThumbnail(
+  entry: DiscoverySummary,
+  thumbnails: InboxThumbnails,
+  visible: boolean
+) {
+  /** `null` once no thumbnail can be shown. */
+  const [src, setSrc] = useState<string | null>();
+  /** A kept URL may have expired and its fresh one may still need inline data. */
+  const repairs = useRef(0);
+  useEffect(() => {
+    if (!visible) return;
+    return thumbnails.view(entry, url => setSrc(url ?? null));
+  }, [visible, entry, thumbnails]);
+  const onError = () => {
+    if (!src || repairs.current >= 2 || src.startsWith('data:')) return setSrc(null);
+    repairs.current++;
+    void thumbnails.repair(entry, src).then(url => setSrc(url ?? null));
+  };
+  return { src, onError };
+}
+
 /** A row's recorded thumbnail, loaded once the row scrolls near the viewport. */
 export function InboxThumbnail({
   entry,
@@ -106,11 +127,8 @@ export function InboxThumbnail({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
-  /** `null` once no thumbnail can be shown. */
-  const [src, setSrc] = useState<string | null>();
+  const { src, onError } = useThumbnail(entry, thumbnails, visible);
   const settled = src !== undefined;
-  /** A kept URL may have expired and its fresh one may still need inline data. */
-  const repairs = useRef(0);
   useEffect(() => {
     if (settled) return;
     const observer = new IntersectionObserver(
@@ -120,24 +138,10 @@ export function InboxThumbnail({
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();
   }, [settled]);
-  useEffect(() => {
-    if (!visible) return;
-    return thumbnails.view(entry, url => setSrc(url ?? null));
-  }, [visible, entry, thumbnails]);
   const shape = entry.mediaType === 'avatar' ? ' opt-thumb-round' : '';
   return (
     <span ref={ref} className={`media-thumb opt-thumb${shape}`}>
-      {src && (
-        <img
-          src={src}
-          alt=""
-          onError={() => {
-            if (repairs.current >= 2 || src.startsWith('data:')) return setSrc(null);
-            repairs.current++;
-            void thumbnails.repair(entry, src).then(url => setSrc(url ?? null));
-          }}
-        />
-      )}
+      {src && <img src={src} alt="" onError={onError} />}
       {entry.childCount !== undefined && entry.mediaType === 'sidecar' && (
         <span className="opt-thumb-count">{entry.childCount}</span>
       )}
