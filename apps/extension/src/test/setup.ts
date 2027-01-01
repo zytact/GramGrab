@@ -11,6 +11,15 @@ type BackgroundListener = (
 
 let _bgListener: BackgroundListener | null = null;
 
+if (typeof HTMLDialogElement !== 'undefined') {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Blob.prototype.arrayBuffer polyfill
 //
