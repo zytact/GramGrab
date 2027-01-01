@@ -196,7 +196,7 @@
   fill: currentColor;
 }
 
-.media-sender {
+.media-note {
   display: grid;
   padding: 3px 4px 6px;
   color: var(--soft);
@@ -204,7 +204,7 @@
   line-height: 1.25;
 }
 
-.media-sender span {
+.media-note span {
   overflow: hidden;
   color: var(--ink);
   font-weight: 600;
@@ -212,7 +212,7 @@
   white-space: nowrap;
 }
 
-.compact.staged .media-sender {
+.compact.staged .media-note {
   display: none;
 }
 

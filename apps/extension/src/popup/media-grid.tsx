@@ -4,6 +4,7 @@ import { formatFrameTimestamp } from '../frame-export/timestamp';
 import { Icon, type IconName } from '../ui/icon';
 import { itemNumber, type ItemRuntime, type MediaItem } from './media-item';
 import { SharedBy } from './media-stage';
+import { StoryExpiry } from './story-expiry';
 
 type GridItemProps = {
   item: MediaItem;
@@ -108,9 +109,10 @@ export function GridItem({
           </span>
         )}
       </button>
-      {item.sharedAt && (
-        <span className="media-sender">
+      {(item.sharedAt ?? item.expiresAt) && (
+        <span className="media-note">
           <SharedBy {...item} />
+          <StoryExpiry expiresAt={item.expiresAt} />
         </span>
       )}
       {attemptEntry && <OutcomeBadge entry={attemptEntry} number={number} />}

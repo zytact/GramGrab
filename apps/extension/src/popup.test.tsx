@@ -1090,6 +1090,24 @@ describe('Popup', () => {
     });
   });
 
+  it('shows when each Story of a multi-item result expires before any is opened', async () => {
+    const user = userEvent.setup();
+    const story = (name: string, hours: number) => ({
+      url: `https://media.example/${name}.jpg`,
+      type: 'image',
+      filenameHint: name,
+      expiresAt: new Date(Date.now() + hours * 60 * 60_000 + 60_000).toISOString(),
+    });
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({
+      media: [story('first', 3), story('second', 7)],
+    });
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByText('Fetch Media'));
+
+    expect(await screen.findByText('Expires in 3h')).toBeDefined();
+    expect(screen.getByText('Expires in 7h')).toBeDefined();
+  });
+
   it('renders an empty active Instants feed as a successful empty state', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
