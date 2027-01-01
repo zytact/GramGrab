@@ -1,5 +1,32 @@
 # Changelog
 
+## [4.13.0](https://github.com/zytact/GramGrab/compare/v4.12.0...v4.13.0) (2027-01-01)
+
+
+### Features
+
+* **ui:** keep crimson for actions and give problems their own color ([f884fda](https://github.com/zytact/GramGrab/commit/f884fdac78ab40e7edbde4b760543af33a9f2a74))
+* **ui:** make problems and expiring Stories easy to spot ([d7434d1](https://github.com/zytact/GramGrab/commit/d7434d1b156b6bee8d58218ec38d056b0658fd7d))
+* **ui:** make Stories under 6 hours from expiry stand out ([0ab65a0](https://github.com/zytact/GramGrab/commit/0ab65a0ba4e7e5399fe1cf4e9daa4e1c7e686d8e))
+
+
+### Bug Fixes
+
+* **popup:** ignore late replies for results that were left ([1193590](https://github.com/zytact/GramGrab/commit/1193590dce0f436da4fac5eb7f6688dfd05ce5f5))
+* **popup:** keep fetched items and their edits after going home ([e143474](https://github.com/zytact/GramGrab/commit/e1434748954044dfb2e6cefef4719fbf9fb789b3))
+* **popup:** keep set-aside items when a new fetch fails or finds nothing ([58db08c](https://github.com/zytact/GramGrab/commit/58db08c500392f13dc391f6c8160ac6eebd1ece3))
+* **popup:** let failed previews and frames load again after returning ([6e960d2](https://github.com/zytact/GramGrab/commit/6e960d2e13e7c1bc1d82ed02e5db4812eaba5d4e))
+* stop losing edits in the Watches inbox and popup ([6a00bae](https://github.com/zytact/GramGrab/commit/6a00baebb14c6e96c5cdd0b9cf5e3941d8b2c7fa))
+* **ui:** style urgent labels everywhere and keep ghost buttons quiet in cards ([6d4ef90](https://github.com/zytact/GramGrab/commit/6d4ef90a4493295268449bfb20af6b3b8daca118))
+* **watches:** confirm a Watch deletion where the button was ([67c4ca3](https://github.com/zytact/GramGrab/commit/67c4ca35fb354a8cacb3b30d43a7c044764cdb76))
+* **watches:** keep inbox edits until the selection clears ([ebb1183](https://github.com/zytact/GramGrab/commit/ebb1183cca31a76e5d740bae9258393a236875ef))
+* **watches:** keep the inbox selection bar readable in narrow windows ([46684da](https://github.com/zytact/GramGrab/commit/46684da49e6cec1414f80052aafa0683e3e6b13d))
+* **watches:** keep the selection bar label clear of its buttons ([03aaf1f](https://github.com/zytact/GramGrab/commit/03aaf1f2387b76f9b5cd130986d03ec59dc90768))
+* **watches:** stack the undo toast above the selection bar ([348abb9](https://github.com/zytact/GramGrab/commit/348abb9dde200281f4e3aa4ac221933c42607edd))
+* **watches:** unlock the inbox when the editor closes mid-load ([6dd355d](https://github.com/zytact/GramGrab/commit/6dd355d767695a4884e31d1f5aa241d15aab0bf7))
+* **workspace:** keep the Download button and preview in view while scrolling ([cafa407](https://github.com/zytact/GramGrab/commit/cafa407fce76cf53a2bbffc3296bf9348a44dc7b))
+* **workspace:** keep the Download button in view while scrolling ([aeda323](https://github.com/zytact/GramGrab/commit/aeda323f1c340ab1d859a5a730d7edeb0b01949c))
+
 ## [4.12.0](https://github.com/zytact/GramGrab/compare/v4.11.10...v4.12.0) (2027-01-01)
 
 
