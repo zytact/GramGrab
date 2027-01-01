@@ -172,7 +172,7 @@ input:focus-visible {
   gap: 8px;
   padding: 9px 16px;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   font-weight: 600;
   transition: background-color var(--transition);
@@ -189,7 +189,7 @@ input:focus-visible {
 .url-input {
   width: 100%;
   border: 0;
-  border-radius: 26px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   font-size: 16px;
   padding: 12px 20px;
@@ -218,7 +218,7 @@ input:focus-visible {
   max-width: 220px;
   padding: 7px 12px;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-m);
   background: var(--fill);
   color: var(--ink);
   font-weight: 600;
@@ -236,7 +236,7 @@ input:focus-visible {
 
 .login-picker-beta {
   padding: 1px 7px;
-  border-radius: 8px;
+  border-radius: var(--radius-s);
   background: var(--ring-wash);
   color: var(--ring);
   font-size: 12px;
@@ -248,7 +248,7 @@ input:focus-visible {
   max-height: 84vh;
   overflow: auto;
   padding: 22px;
-  border-radius: 26px;
+  border-radius: var(--radius-l);
   background: var(--raised);
   animation: dialog-rise 0.45s var(--spring);
 }
@@ -288,7 +288,7 @@ input:focus-visible {
   width: 52px;
   height: 52px;
   grid-row: 1 / 4;
-  border-radius: 12px;
+  border-radius: var(--radius-m);
   object-fit: cover;
 }
 
