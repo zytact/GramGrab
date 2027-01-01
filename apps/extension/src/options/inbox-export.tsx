@@ -502,48 +502,50 @@ export function InboxActionBar() {
           {value.failure}
         </p>
       )}
-      {chosen.length > 0 && (
-        <div className="opt-selection-bar" role="toolbar" aria-label="Selected inbox entries">
-          <span className="opt-grow">
-            {chosen.length} selected · {plural(files, 'file', 'files')}
-            {watches > 1 && ` across ${watches} Watches`}
-          </span>
-          <button className="opt-btn opt-ghost" disabled={value.busy} onClick={value.clear}>
-            Clear
-          </button>
-          <button
-            className="opt-btn opt-danger"
-            disabled={value.busy}
-            onClick={() => value.remove(chosen)}
-          >
-            Remove
-          </button>
-          {!value.editing && (
-            <button
-              className="opt-btn opt-ghost"
-              disabled={value.busy || value.entries.length === 0}
-              onClick={value.edit}
-            >
-              Edit before download
+      <div className="opt-action-dock">
+        {value.undoable > 0 && (
+          <div className="opt-toast" role="status">
+            Removed {plural(value.undoable, 'entry', 'entries')}.
+            <button className="opt-btn" onClick={value.undoRemove}>
+              Undo
             </button>
-          )}
-          <button
-            className="opt-btn"
-            disabled={value.busy || files === 0}
-            onClick={value.downloadSelected}
-          >
-            Download {files}
-          </button>
-        </div>
-      )}
-      {value.undoable > 0 && (
-        <div className="opt-toast" role="status">
-          Removed {plural(value.undoable, 'entry', 'entries')}.
-          <button className="opt-btn" onClick={value.undoRemove}>
-            Undo
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+        {chosen.length > 0 && (
+          <div className="opt-selection-bar" role="toolbar" aria-label="Selected inbox entries">
+            <span className="opt-grow">
+              {chosen.length} selected · {plural(files, 'file', 'files')}
+              {watches > 1 && ` across ${watches} Watches`}
+            </span>
+            <button className="opt-btn opt-ghost" disabled={value.busy} onClick={value.clear}>
+              Clear
+            </button>
+            <button
+              className="opt-btn opt-danger"
+              disabled={value.busy}
+              onClick={() => value.remove(chosen)}
+            >
+              Remove
+            </button>
+            {!value.editing && (
+              <button
+                className="opt-btn opt-ghost"
+                disabled={value.busy || value.entries.length === 0}
+                onClick={value.edit}
+              >
+                Edit before download
+              </button>
+            )}
+            <button
+              className="opt-btn"
+              disabled={value.busy || files === 0}
+              onClick={value.downloadSelected}
+            >
+              Download {files}
+            </button>
+          </div>
+        )}
+      </div>
     </>
   );
 }
