@@ -249,6 +249,9 @@ row as [Inbox rows](#inbox-rows) describes.
    `2 selected`, with ` across 2 Watches` when they belong to different Watches.
 2. Click `Download M`. Require each row's `Saving…` then `N downloads started.`
    and M completed files.
+3. With entries of two Watches ticked, set the viewport to 1440, 1280, 1100,
+   900 and 800px wide. Require the whole label readable, no button over it, and
+   every button inside the bar. Buttons that do not fit move to another line.
 
 ## Bulk removal
 
