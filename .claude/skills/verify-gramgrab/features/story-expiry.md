@@ -30,8 +30,9 @@ node $D eval popup.html "[...document.querySelectorAll('time.item-expiry')].map(
 node apps/cli/bin/gramgrab.mjs inspect "$GG_STORY_URL" --json > "$EV/story-inspect.json"
 ```
 
-Every known Story expiry must end in `Z` and agree with its card's
-`time.item-expiry[datetime]`. Click `Open in tab`, then inspect the workspace's
+Every known Story expiry must end in `Z` and agree with its tile's
+`time.item-expiry[datetime]`. An opened item repeats its expiry under the
+preview, and a single Story opens straight away. Click `Open in tab`, then inspect the workspace's
 labels to prove the transfer preserves expiry. Fetch the same source directly
 in the workspace too. Reloading a workspace preserves its source, then requires
 another fetch to restore results. Require the new results to show the same
@@ -58,7 +59,7 @@ node $D eval "$SURFACE" "restoreStoryClock(), 'page clock restored'"
 Keep each page foregrounded while waiting. The existing minute timer must
 update the label without fetching again or reloading. Restore the clock before
 continuing. Reloading clears the results, so fetch again to restore the current
-label. For workspace screenshots, scroll an `.item-info` into view so tall
+label. For workspace screenshots, scroll a `.stage-caption` into view so tall
 previews do not hide it.
 Redact media, filenames and the source field before attaching evidence to a PR.
 

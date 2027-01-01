@@ -25,9 +25,9 @@ fetch something again without hunting for the URL.
 
 ## How to get to it (user POV)
 
-Click `History` in the popup or workspace header. `Home` in the
-same bar goes back, to the results when some are loaded. `gramgrab history list` prints the same
-store.
+Click `History` in the popup's bottom bar or the workspace's left bar. `Home` in
+the same bar goes back, to the results when some are loaded. `gramgrab history
+list` prints the same store.
 
 ## Driving it with the harness
 

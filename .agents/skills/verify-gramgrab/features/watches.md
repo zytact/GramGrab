@@ -59,9 +59,9 @@ minute.
 ## Sidebar heading
 
 The `Watches (N)` heading above the sidebar's Watch rows is a
-`.opt-label.opt-section` span. It is smaller than the 12px rows and uses
-`--text-mid`, which reads at about 5.4:1 on the dark `--surface` sidebar and
-5.8:1 in the light theme. WCAG AA needs 4.5:1 at this size.
+`.opt-label.opt-section` span. It is 14px and uses
+`--soft` on the sidebar's `--bg`, in both themes. WCAG AA needs 4.5:1 at this
+size.
 
 1. Open `options.html`. Read the heading's computed `color` and `font-size`,
    and the `background-color` of `nav.opt-list`, and compute the contrast ratio
