@@ -1643,6 +1643,33 @@ describe('Popup', () => {
     window.history.replaceState({}, '', '/popup.html');
   });
 
+  it('exports the default second when its video could not be measured first', async () => {
+    const exportFrame = vi
+      .spyOn(frameExecutor, 'executeFrameExport')
+      .mockImplementation(async ({ operationId, requestId }) =>
+        DownloadAcceptedResult.make({ operationId, requestId, status: 'started' })
+      );
+    const fetchVideo = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 403 }));
+    onTestFinished(() => {
+      exportFrame.mockRestore();
+      fetchVideo.mockRestore();
+    });
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({
+      media: [{ url: 'https://instagram.com/video.mp4', type: 'video', filenameHint: 'clip' }],
+    });
+    const user = userEvent.setup();
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByText('Fetch Media'));
+    await user.click(await screen.findByLabelText('Frame'));
+    await screen.findByRole('button', { name: 'Retry' });
+    await user.click(screen.getByText('Download 1 Selected'));
+
+    await waitFor(() => expect(exportFrame).toHaveBeenCalledOnce());
+    expect(exportFrame.mock.calls[0]?.[0].frameTimestampSeconds).toBe(5);
+  });
+
   it('exports a chosen Frame after a hand-off before its video is opened', async () => {
     const now = Date.now();
     const exportFrame = vi

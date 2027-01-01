@@ -20,7 +20,11 @@ import {
 } from '../popup/media-item.ts';
 import { loadLocalVideo } from '../popup/video-metadata.ts';
 import { useFrameSeekEffect } from '../popup/use-frame-seek.ts';
-import { withClampedFrameSecond, type FrameExportSetting } from '../frame-export/timestamp.ts';
+import {
+  DEFAULT_FRAME_SECOND,
+  withClampedFrameSecond,
+  type FrameExportSetting,
+} from '../frame-export/timestamp.ts';
 import { useMediaEdits } from '../popup/use-media-edits.ts';
 import { concurrencyLimit, halts, type Preview } from './preview-requests.ts';
 
@@ -183,7 +187,6 @@ export function useInboxMedia(
     nextIndex: 0,
   });
   const videos = useRef<VideoElements>({});
-  const pendingFrameDefaults = useRef(new Set<number>());
   useEffect(
     () => () => {
       generation.current++;
@@ -200,7 +203,6 @@ export function useInboxMedia(
     setSilent(new Set());
     setCropIndex(undefined);
     videos.current = {};
-    pendingFrameDefaults.current.clear();
     const loader = loaderRef.current;
     loader.requested.clear();
     loader.refusal = undefined;
@@ -258,8 +260,7 @@ export function useInboxMedia(
       ...runtime,
       frame: { status: 'ready', durationSeconds: seconds },
     }));
-    const resetToDefault = pendingFrameDefaults.current.delete(index);
-    setFrames(previous => withClampedFrameSecond(previous, index, seconds, resetToDefault));
+    setFrames(previous => withClampedFrameSecond(previous, index, seconds));
   };
   const stillRequested = (entryId: string) => {
     const current = generation.current;
@@ -299,10 +300,9 @@ export function useInboxMedia(
       ...previous,
       [index]: {
         enabled,
-        timestampSeconds: setting?.timestampSeconds ?? 0,
+        timestampSeconds: setting?.timestampSeconds ?? DEFAULT_FRAME_SECOND,
       },
     }));
-    if (!setting) pendingFrameDefaults.current.add(index);
     if (enabled) {
       setSilent(previous => new Set([...previous].filter(item => item !== index)));
       void metadata(index);

@@ -18,6 +18,7 @@ import { useDownloadAttempt } from './download/use-download-attempt';
 import { ExportCandidate, planExportOperations } from './download/coordinator';
 import {
   clampFrameSecond,
+  DEFAULT_FRAME_SECOND,
   frameFilename,
   maximumFrameSecond,
   withClampedFrameSecond,
@@ -262,7 +263,6 @@ export default function Popup() {
   const videosRef = useRef<VideoElements>({});
   const resultsGeneration = useRef(0);
   const [resultsKey, setResultsKey] = useState(0);
-  const pendingFrameDefaults = useRef(new Set<number>());
   const clearAttemptRef = useRef<() => void>(() => {});
 
   const requestReencodeApproval = useCallback(
@@ -315,7 +315,6 @@ export default function Popup() {
   const replaceMediaItems = useCallback<typeof setMediaItems>(action => {
     resultsGeneration.current++;
     setResultsKey(current => current + 1);
-    pendingFrameDefaults.current.clear();
     setItemRuntimes({});
     setFrameExportSettings({});
     setRemoveAudioIndexes(new Set());
@@ -376,10 +375,7 @@ export default function Popup() {
       patchRuntime(index, current =>
         withFrame(current, { ...current.frame, status: 'ready', durationSeconds, error: undefined })
       );
-      const resetToDefault = pendingFrameDefaults.current.delete(index);
-      setFrameExportSettings(previous =>
-        withClampedFrameSecond(previous, index, durationSeconds, resetToDefault)
-      );
+      setFrameExportSettings(previous => withClampedFrameSecond(previous, index, durationSeconds));
     },
     [patchRuntime]
   );
@@ -415,10 +411,9 @@ export default function Popup() {
         ...previous,
         [index]: {
           enabled,
-          timestampSeconds: previous[index]?.timestampSeconds ?? 0,
+          timestampSeconds: previous[index]?.timestampSeconds ?? DEFAULT_FRAME_SECOND,
         },
       }));
-      if (!frameExportSettings[index]) pendingFrameDefaults.current.add(index);
       if (enabled) {
         setRemoveAudioIndexes(previous => {
           const next = new Set(previous);
@@ -492,8 +487,7 @@ export default function Popup() {
   const executeFrameAttempt = useCallback(
     async (operation: AttemptOperation): Promise<DownloadOperationResult> => {
       const index = operation.displayIndex;
-      const { frame } = itemRuntimeAt(itemRuntimes, index);
-      if (frame.status === 'loading' || operation.frameTimestampSeconds === undefined)
+      if (operation.frameTimestampSeconds === undefined)
         return DownloadFailedResult.make({
           operationId: operation.operationId,
           requestId: operation.requestId,
@@ -522,7 +516,7 @@ export default function Popup() {
       );
       return result;
     },
-    [acquisition, fetchedUrl, itemRuntimes, patchRuntime, url]
+    [acquisition, fetchedUrl, patchRuntime, url]
   );
 
   const executeDirect = useCallback(
