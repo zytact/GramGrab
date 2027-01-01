@@ -5,7 +5,8 @@ import {
   type WatchCommand,
 } from '@gramgrab/protocol';
 import { FAILURE_PRESENTATION } from '../errors/presentation.ts';
-import { KIND_LABEL, relativeTime } from './copy.ts';
+import { KIND_LABEL } from './copy.ts';
+import { relativeTime } from '../lib/relative-time.ts';
 import { OwnerTag } from './owners.tsx';
 
 type Recovery = Extract<WatchCommand, { _tag: 'WatchRecover' }>;

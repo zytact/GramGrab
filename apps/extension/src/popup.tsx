@@ -261,6 +261,7 @@ export default function Popup() {
   }>();
   const videosRef = useRef<VideoElements>({});
   const resultsGeneration = useRef(0);
+  const [resultsKey, setResultsKey] = useState(0);
   const pendingFrameDefaults = useRef(new Set<number>());
   const clearAttemptRef = useRef<() => void>(() => {});
 
@@ -313,6 +314,7 @@ export default function Popup() {
 
   const replaceMediaItems = useCallback<typeof setMediaItems>(action => {
     resultsGeneration.current++;
+    setResultsKey(current => current + 1);
     pendingFrameDefaults.current.clear();
     setItemRuntimes({});
     setFrameExportSettings({});
@@ -1100,7 +1102,7 @@ export default function Popup() {
                 {(platform === 'instagram' || workspaceMode) && (
                   <>
                     <MediaListSection
-                      key={`${acquisition} ${fetchedUrl}`}
+                      key={resultsKey}
                       model={mediaListModel}
                       actions={mediaListActions}
                       layout={workspaceMode ? 'wide' : 'compact'}

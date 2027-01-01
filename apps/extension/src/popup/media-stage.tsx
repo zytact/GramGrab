@@ -5,13 +5,13 @@ import type { FrameExportSetting } from '../frame-export/timestamp';
 import { resolveMediaRatio } from '../workspace/media-ratio';
 import { swapsAxes } from '../rotation/contracts';
 import { FULL_FRAME, type Crop } from '../crop/contracts';
+import { relativeTime } from '../lib/relative-time';
 import { useNow } from '../lib/use-now';
 import { Icon, type IconName } from '../ui/icon';
 import { CropOverlay, CropToolbar } from './crop-selector';
 import { FrameScrubber } from './frame-scrubber';
 import { itemNumber, type ItemRuntime, type MediaItem } from './media-item';
 import type { MediaListActions } from './media-list';
-import { sharedAgo } from './shared-ago';
 import { StoryExpiry } from './story-expiry';
 
 type MediaStageProps = {
@@ -151,14 +151,8 @@ function ToolToggle({
   children: string;
 }) {
   return (
-    <label className="tool" title={title}>
-      <input
-        type="checkbox"
-        className="visually-hidden"
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-      />
+    <label className={`tool${checked ? ' on' : ''}${disabled ? ' off' : ''}`} title={title}>
+      <input type="checkbox" checked={checked} onChange={onChange} disabled={disabled} />
       <Icon name={icon} />
       {children}
     </label>
@@ -245,12 +239,12 @@ function attemptStatus({ outcome, operation }: AttemptEntry): string | undefined
   return operation.mode === 'frame' ? 'Frame exported' : 'Download started';
 }
 
-function SharedBy({ creatorUsername, sharedAt }: MediaItem) {
+export function SharedBy({ creatorUsername, sharedAt }: MediaItem) {
   const now = useNow();
   return (
     <>
       {creatorUsername && <span>@{creatorUsername}</span>}
-      {sharedAt && <time dateTime={sharedAt}>{sharedAgo(sharedAt, now)}</time>}
+      {sharedAt && <time dateTime={sharedAt}>{relativeTime(Date.parse(sharedAt), now)}</time>}
     </>
   );
 }

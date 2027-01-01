@@ -26,7 +26,8 @@ import type {
 } from '../messaging/contracts.ts';
 import { failureMessage, FAILURE_PRESENTATION } from '../errors/presentation.ts';
 import { StoryExpiry } from '../popup/story-expiry.tsx';
-import { KIND_LABEL, relativeTime, WATCH_AVATAR_NOTE } from './copy.ts';
+import { KIND_LABEL, WATCH_AVATAR_NOTE } from './copy.ts';
+import { relativeTime } from '../lib/relative-time.ts';
 import {
   RowRecovery,
   useInboxSelection,

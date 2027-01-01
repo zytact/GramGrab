@@ -12,8 +12,9 @@ export function morphIntoStage(source: HTMLElement | undefined, update: () => vo
     return;
   }
   source?.style.setProperty('view-transition-name', STAGE_TRANSITION);
-  document.startViewTransition(() => {
+  const transition = document.startViewTransition(() => {
     source?.style.removeProperty('view-transition-name');
     flushSync(update);
   });
+  transition.ready.catch(() => undefined);
 }

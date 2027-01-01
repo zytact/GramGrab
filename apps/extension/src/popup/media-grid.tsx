@@ -3,6 +3,7 @@ import type { AttemptEntry } from '../download/attempt';
 import { formatFrameTimestamp } from '../frame-export/timestamp';
 import { Icon, type IconName } from '../ui/icon';
 import { itemNumber, type ItemRuntime, type MediaItem } from './media-item';
+import { SharedBy } from './media-stage';
 
 type GridItemProps = {
   item: MediaItem;
@@ -42,11 +43,19 @@ function OutcomeBadge({ entry, number }: { entry: AttemptEntry; number: string }
 }
 
 function VideoThumbnail({ item }: { item: MediaItem }) {
-  const [posterFailed, setPosterFailed] = useState(false);
-  return item.previewUrl && !posterFailed ? (
-    <img src={item.previewUrl} alt="" loading="lazy" onError={() => setPosterFailed(true)} />
+  const [failed, setFailed] = useState<'poster' | 'video'>();
+  if (failed === 'video') return <Icon name="image" />;
+  return item.previewUrl && !failed ? (
+    <img src={item.previewUrl} alt="" loading="lazy" onError={() => setFailed('poster')} />
   ) : (
-    <video src={item.url} crossOrigin="anonymous" muted playsInline preload="metadata" />
+    <video
+      src={item.url}
+      crossOrigin="anonymous"
+      muted
+      playsInline
+      preload="metadata"
+      onError={() => setFailed('video')}
+    />
   );
 }
 
@@ -56,7 +65,7 @@ function Thumbnail({
   onPreviewError,
 }: Pick<GridItemProps, 'item' | 'runtime' | 'onPreviewError'>) {
   if (runtime.preview === 'failed') return <Icon name="image" />;
-  if (item.type === 'video') return <VideoThumbnail item={item} />;
+  if (item.type === 'video') return <VideoThumbnail key={item.url} item={item} />;
   return (
     <img
       src={item.previewUrl ?? item.url}
@@ -99,6 +108,11 @@ export function GridItem({
           </span>
         )}
       </button>
+      {item.sharedAt && (
+        <span className="media-sender">
+          <SharedBy {...item} />
+        </span>
+      )}
       {attemptEntry && <OutcomeBadge entry={attemptEntry} number={number} />}
       <input
         className="item-checkbox"

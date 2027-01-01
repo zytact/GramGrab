@@ -119,7 +119,7 @@ export function MediaListSection({
           </span>
           <label className="select-all-label">
             <input
-              className="select-all-checkbox"
+              className="round-checkbox"
               type="checkbox"
               checked={allSelected}
               onChange={actions.onToggleAll}

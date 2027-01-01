@@ -93,7 +93,7 @@
   text-align: center;
 }
 
-.select-all-checkbox,
+.round-checkbox,
 .item-checkbox {
   display: grid;
   width: 22px;
@@ -110,13 +110,13 @@
   transition: background-color var(--transition);
 }
 
-.select-all-checkbox:checked,
+.round-checkbox:checked,
 .item-checkbox:checked {
   border-color: var(--action);
   background: var(--action);
 }
 
-.select-all-checkbox:checked::after {
+.round-checkbox:checked::after {
   width: 5px;
   height: 10px;
   margin-top: -3px;
@@ -196,6 +196,26 @@
   fill: currentColor;
 }
 
+.media-sender {
+  display: grid;
+  padding: 3px 4px 6px;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.media-sender span {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact.staged .media-sender {
+  display: none;
+}
+
 .item-checkbox {
   position: absolute;
   top: 7px;
@@ -216,8 +236,8 @@
 
 .outcome-badge {
   position: absolute;
+  top: 42px;
   right: 7px;
-  bottom: 7px;
   display: grid;
   width: 28px;
   height: 28px;
@@ -374,6 +394,7 @@
 }
 
 .tool {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -397,21 +418,24 @@
   height: 16px;
 }
 
+.tool input {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  border-radius: inherit;
+  cursor: inherit;
+}
+
 .tool[aria-pressed='true'],
-.tool:has(:checked) {
+.tool.on {
   background: var(--ink);
   color: var(--bg);
 }
 
 .tool:disabled,
-.tool:has(:disabled) {
+.tool.off {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.tool:has(:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .frame-scrubber {
@@ -490,6 +514,10 @@
   outline: 2px solid #fff;
   cursor: move;
   touch-action: none;
+}
+
+.crop-rect:focus-visible {
+  outline: 3px solid var(--ring);
 }
 
 .crop-rect::before {
@@ -612,8 +640,8 @@
 }
 
 .compact.staged .outcome-badge {
+  top: 32px;
   right: 4px;
-  bottom: 4px;
   width: 20px;
   height: 20px;
 }
