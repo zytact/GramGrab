@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { DiscoverySummary } from '@gramgrab/protocol';
+import { ROW_CHUNK } from './row-chunk.ts';
 
-export const ROW_CHUNK = 300;
 const LOAD_AHEAD = '1200px';
 
 const idsOf = (entries: readonly DiscoverySummary[]) => entries.map(entry => entry.entryId);

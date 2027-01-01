@@ -9,7 +9,7 @@ import { TARGET, restMedia, storyResponse } from '../test/watch-instagram.ts';
 import { processingBrowser, silentBrowser } from '../test/processing-browser.ts';
 import type { MessageResponse } from '../messaging/contracts.ts';
 import { UNDO_MS } from './inbox-export.tsx';
-import { ROW_CHUNK } from './inbox-rows.tsx';
+import { ROW_CHUNK } from './row-chunk.ts';
 import { Watches } from './watches.tsx';
 import {
   INBOX_TAB,
@@ -26,6 +26,8 @@ import {
   harness,
   instagram,
 } from '../test/watches-page.ts';
+
+vi.mock('./row-chunk.ts', () => ({ ROW_CHUNK: 10 }));
 
 function stubListEnd() {
   const reports = new Map<Element, () => void>();
