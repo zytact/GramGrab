@@ -872,12 +872,17 @@ export default function Popup() {
     setHistoryEntries([...response.entries]);
   }, []);
 
+  const historyRemoval = useRef(0);
+  const withdrawHistoryUndo = useCallback(() => {
+    historyRemoval.current++;
+    setRemovedHistory(undefined);
+  }, []);
   const openHistory = useCallback(() => {
     setScreen('history');
     setHistoryNotice(undefined);
-    setRemovedHistory(undefined);
+    withdrawHistoryUndo();
     void loadHistory();
-  }, [loadHistory]);
+  }, [loadHistory, withdrawHistoryUndo]);
   const redownloadHistory = useCallback(
     async (entryId: string) => {
       setHistoryBusy(entryId);
@@ -889,20 +894,24 @@ export default function Popup() {
     },
     [loadHistory, login]
   );
-  const removeHistoryEntry = useCallback(async (entry: HistoryEntry) => {
-    setHistoryNotice(undefined);
-    setRemovedHistory(undefined);
-    const response = await ('source' in entry
-      ? sendMessage({ type: 'DELETE_WHATSAPP_HISTORY_RECEIPT', receipt: entry })
-      : sendMessage({ type: 'DELETE_HISTORY_ENTRY', entryId: entry.id }));
-    if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
-    else {
-      setHistoryEntries([...response.entries]);
-      setRemovedHistory(entry);
-    }
-  }, []);
+  const removeHistoryEntry = useCallback(
+    async (entry: HistoryEntry) => {
+      setHistoryNotice(undefined);
+      withdrawHistoryUndo();
+      const removal = historyRemoval.current;
+      const response = await ('source' in entry
+        ? sendMessage({ type: 'DELETE_WHATSAPP_HISTORY_RECEIPT', receipt: entry })
+        : sendMessage({ type: 'DELETE_HISTORY_ENTRY', entryId: entry.id }));
+      if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
+      else {
+        setHistoryEntries([...response.entries]);
+        if (removal === historyRemoval.current) setRemovedHistory(entry);
+      }
+    },
+    [withdrawHistoryUndo]
+  );
   const restoreHistoryEntry = async (entry: HistoryEntry) => {
-    setRemovedHistory(undefined);
+    withdrawHistoryUndo();
     mainRef.current?.focus();
     const response = await sendMessage({ type: 'RESTORE_HISTORY_ENTRY', entry });
     if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
@@ -910,12 +919,12 @@ export default function Popup() {
   };
   const clearDownloadHistory = useCallback(async () => {
     if (!window.confirm('Clear all download history?')) return;
-    setRemovedHistory(undefined);
+    withdrawHistoryUndo();
     setHistoryNotice(undefined);
     const response = await sendMessage({ type: 'CLEAR_DOWNLOAD_HISTORY' });
     if (response.failure) setHistoryNotice(errorNotice(failureMessage(response.failure)));
     else setHistoryEntries([]);
-  }, []);
+  }, [withdrawHistoryUndo]);
 
   const {
     workspaceMode,

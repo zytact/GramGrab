@@ -1314,6 +1314,33 @@ describe('Popup', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
+  it('offers no Undo for a History entry once History is cleared', async () => {
+    const user = userEvent.setup();
+    const removal = Promise.withResolvers<{ entries: [] }>();
+    const entry = {
+      id: 'photo-1',
+      origin: { kind: 'instants' },
+      itemIndex: 0,
+      mediaType: 'image',
+      filenameHint: 'first',
+      downloadedAt: 1,
+      outcome: 'accepted',
+    };
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockBrowser.runtime.sendMessage.mockImplementation(async (message: { type: string }) => {
+      if (message.type === 'DELETE_HISTORY_ENTRY') return removal.promise;
+      return message.type === 'GET_DOWNLOAD_HISTORY' ? { entries: [entry] } : {};
+    });
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByRole('button', { name: 'History' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove item 1 from history' }));
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+    await act(async () => removal.resolve({ entries: [] }));
+
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
   it('displays error message from fetch', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({

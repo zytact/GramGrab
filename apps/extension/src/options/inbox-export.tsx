@@ -554,7 +554,11 @@ export function InboxExportControls({ value }: { value: ExportState }) {
     <div className="opt-col">
       <div className="opt-row">
         <h2 className="opt-h2 opt-grow">Edit before download</h2>
-        <button className="opt-btn opt-ghost" disabled={value.busy} onClick={value.closeEditor}>
+        <button
+          className="opt-btn opt-ghost"
+          disabled={value.busy && !value.media.loading}
+          onClick={value.closeEditor}
+        >
           Close
         </button>
       </div>
