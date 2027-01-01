@@ -6,8 +6,13 @@ import {
   DownloadFailedResult,
   type DownloadOperationResult,
 } from '../download/contracts.ts';
-import { OperationWarning } from '../errors/contracts.ts';
-import { normalizeFrameFailure } from '../errors/normalize.ts';
+import { fetchMedia } from '../download/fetch-media.ts';
+import {
+  isOperationFailure,
+  OperationWarning,
+  type OperationFailure,
+} from '../errors/contracts.ts';
+import { normalizeFrameFailure, normalizeMediaTransferFailure } from '../errors/normalize.ts';
 import { captureFrameFromSource } from './capture-source.ts';
 
 export type FrameExportPhase = 'frame-metadata' | 'frame-export';
@@ -30,6 +35,15 @@ function blobAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Reads the source video, returning a media-transfer failure (404, expired link, dropped connection) instead of throwing. */
+async function fetchSourceVideo(url: string): Promise<Blob | OperationFailure> {
+  try {
+    return await fetchMedia(url);
+  } catch (cause) {
+    return isOperationFailure(cause) ? cause : normalizeMediaTransferFailure(cause);
+  }
+}
+
 export async function executeFrameExport(
   operation: AttemptOperation,
   sourceUrl: string,
@@ -37,10 +51,16 @@ export async function executeFrameExport(
 ): Promise<DownloadOperationResult> {
   try {
     options.onPhase?.('frame-metadata');
-    const response = await fetch(operation.url, { credentials: 'omit' });
-    if (!response.ok) throw new Error(`Video request failed with status ${response.status}.`);
+    const video = await fetchSourceVideo(operation.url);
+    if (isOperationFailure(video))
+      return DownloadFailedResult.make({
+        operationId: operation.operationId,
+        requestId: operation.requestId,
+        status: 'failed',
+        failure: video,
+      });
     const captured = await captureFrameFromSource(
-      await response.blob(),
+      video,
       operation.frameTimestampSeconds ?? 0,
       operation
     );

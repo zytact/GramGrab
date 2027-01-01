@@ -73,6 +73,47 @@ describe('executeFrameExport', () => {
     );
   });
 
+  it('reports a missing or dropped video as a media failure, not FRAME_UNEXPECTED_FAILURE', async () => {
+    const source = 'https://www.instagram.com/stories/example/';
+    vi.mocked(captureFrameFromSource).mockClear();
+    vi.mocked(browser.runtime.sendMessage).mockClear();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 404, statusText: 'Not Found' })
+    );
+    const missing = await executeFrameExport(operation, source);
+    expect(missing.status).toBe('failed');
+    expect(missing).toMatchObject({ failure: { code: 'MEDIA_NOT_FOUND' } });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden' })
+    );
+    const expired = await executeFrameExport(operation, source);
+    expect(expired).toMatchObject({ failure: { code: 'MEDIA_URL_EXPIRED' } });
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const dropped = await executeFrameExport(operation, source);
+    expect(dropped).toMatchObject({ failure: { code: 'MEDIA_NETWORK_FAILED' } });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        blob: () => Promise.reject(new TypeError('body stream errored')),
+      })
+    );
+    const truncated = await executeFrameExport(operation, source);
+    expect(truncated).toMatchObject({ failure: { code: 'MEDIA_NETWORK_FAILED' } });
+
+    expect(captureFrameFromSource).not.toHaveBeenCalled();
+    expect(browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'DOWNLOAD_FRAME_EXPORT' })
+    );
+  });
+
   it('defaults an omitted operation timestamp to zero', async () => {
     const withoutTimestamp = Schema.decodeUnknownSync(AttemptOperationSchema)({
       ...operation,
