@@ -38,6 +38,7 @@ import {
 import { ShowMoreRows, useLoadedRows } from './inbox-rows.tsx';
 import { InboxThumbnail, type InboxThumbnails } from './inbox-thumbnails.tsx';
 import { Avatar } from './avatar.tsx';
+import { Icon } from '../ui/icon.tsx';
 import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { OWNER_LABEL, OwnerTag, type LoginList } from './owners.tsx';
 
@@ -285,12 +286,16 @@ function EntrySummary({ entry, ...account }: { entry: DiscoverySummary } & Entry
   );
 }
 
+const isRowControl = (target: EventTarget) =>
+  target instanceof Element && target.closest('button:not(.opt-peek), a, input') !== null;
+
 /** One collected entry with its thumbnail, selection, download and removal. */
 const InboxRow = memo(function InboxRow({
   entry,
   position,
   total,
   selected,
+  peeked,
   busy,
   row,
   outcome,
@@ -302,6 +307,7 @@ const InboxRow = memo(function InboxRow({
   position: number;
   total: number;
   selected: boolean;
+  peeked: boolean;
   busy: boolean;
   row: RowState | undefined;
   outcome: InboxExportOutcome | undefined;
@@ -310,7 +316,14 @@ const InboxRow = memo(function InboxRow({
 } & EntryAccount) {
   const disabled = busy || row?._tag === 'saving';
   return (
-    <li className="opt-line opt-row opt-top" aria-setsize={total} aria-posinset={position}>
+    <li
+      className={`opt-line opt-entry${peeked ? ' peeked' : ''}`}
+      aria-setsize={total}
+      aria-posinset={position}
+      onClick={event => {
+        if (!isRowControl(event.target)) actions.peek(entry);
+      }}
+    >
       <input
         type="checkbox"
         aria-label="Select inbox item"
@@ -318,7 +331,9 @@ const InboxRow = memo(function InboxRow({
         disabled={disabled}
         onChange={() => actions.toggle(entry)}
       />
-      <InboxThumbnail entry={entry} thumbnails={thumbnails} />
+      <button type="button" className="opt-peek" aria-label={`Preview @${entry.username}`}>
+        <InboxThumbnail entry={entry} thumbnails={thumbnails} />
+      </button>
       <div className="opt-grow">
         <EntrySummary entry={entry} {...account} />
         <InboxRowStatus
@@ -330,19 +345,23 @@ const InboxRow = memo(function InboxRow({
         />
       </div>
       <button
-        className="opt-btn"
+        className="icon-button"
+        title="Download"
         disabled={disabled || entry.unavailable !== undefined}
         onClick={() => actions.download(entry)}
       >
-        Download
+        <Icon name="download" />
+        <span className="visually-hidden">Download</span>
       </button>
       {entry.inboxUntil !== undefined && (
         <button
-          className="opt-btn opt-ghost"
+          className="icon-button"
+          title="Remove"
           disabled={disabled}
           onClick={() => actions.remove(entry)}
         >
-          Remove
+          <Icon name="close" />
+          <span className="visually-hidden">Remove</span>
         </button>
       )}
     </li>
@@ -387,6 +406,7 @@ function InboxList({
             showAccount={avatars !== undefined}
             avatar={avatars?.[entry.watchId]}
             selected={exporter.selected.has(entry.entryId)}
+            peeked={exporter.peeked?.entryId === entry.entryId}
             busy={exporter.busy}
             row={exporter.rows.get(entry.entryId)}
             outcome={exporter.outcomes.get(entry.entryId) ?? entry.manualExport}

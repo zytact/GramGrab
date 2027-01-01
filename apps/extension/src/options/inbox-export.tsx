@@ -98,7 +98,7 @@ const fileCount = (entry: DiscoverySummary) =>
  * Inbox selection and its commands, each run as the login `loginOf` names for an entry's Watch.
  * The selection spans Watches and views until it is cleared, downloaded or removed.
  */
-export function useInboxExport(
+function useInboxExport(
   onChanged: () => Promise<void>,
   loginOf: (watchId: string | undefined) => InstagramLogin,
   isWatched: (watchId: string) => boolean
@@ -339,12 +339,20 @@ export function useInboxExport(
   };
 }
 
-type ExportState = ReturnType<typeof useInboxExport>;
+export function useInboxConsole(...options: Parameters<typeof useInboxExport>) {
+  const exporter = useInboxExport(...options);
+  const [entry, peek] = useState<DiscoverySummary>();
+  const peeked = entry && !exporter.removing.has(entry.entryId) ? entry : undefined;
+  return { ...exporter, peeked, peek };
+}
+
+type ExportState = ReturnType<typeof useInboxConsole>;
 
 export function useRowActions(exporter: ExportState) {
   const latest = useLatest(exporter);
   const [actions] = useState(() => ({
     toggle: (entry: DiscoverySummary) => latest.current.toggle(entry),
+    peek: (entry: DiscoverySummary) => latest.current.peek(entry),
     download: (entry: DiscoverySummary) => latest.current.downloadEntry(entry),
     remove: (entry: DiscoverySummary) => latest.current.remove([entry]),
     retry: (entry: DiscoverySummary, planId: string, recovery?: ExportRecovery) =>
@@ -457,7 +465,7 @@ export function InboxExportControls({ value }: { value: ExportState }) {
         <p className="opt-note">Avatar changes offer Original only, with rotate and crop.</p>
       )}
       <button
-        className="opt-btn"
+        className="btn"
         disabled={value.busy || !value.media.canDownload}
         onClick={() => value.download()}
       >
@@ -510,13 +518,15 @@ export function InboxActionBar() {
           >
             Remove
           </button>
-          <button
-            className="opt-btn opt-ghost"
-            disabled={value.busy || value.editing || value.entries.length === 0}
-            onClick={value.edit}
-          >
-            Edit before download
-          </button>
+          {!value.editing && (
+            <button
+              className="opt-btn opt-ghost"
+              disabled={value.busy || value.entries.length === 0}
+              onClick={value.edit}
+            >
+              Edit before download
+            </button>
+          )}
           <button
             className="opt-btn"
             disabled={value.busy || files === 0}

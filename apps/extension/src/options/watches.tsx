@@ -68,7 +68,7 @@ import {
   InboxActionBar,
   InboxExportContext,
   InboxExportControls,
-  useInboxExport,
+  useInboxConsole,
 } from './inbox-export.tsx';
 import { RecoveryActions } from './recovery-actions.tsx';
 import {
@@ -80,6 +80,10 @@ import {
   runRead,
 } from './watch-detail.tsx';
 import { Avatar } from './avatar.tsx';
+import { InboxPeek } from './inbox-peek.tsx';
+import { Icon } from '../ui/icon.tsx';
+import { Ring } from '../ui/ring.tsx';
+import { storyRemaining, watchRings } from '../watch/rings.ts';
 import { DiagnosticsPreview } from './diagnostics-preview.tsx';
 import { WatchTransfer } from './watch-transfer.tsx';
 import { MoveWatch } from './move-watch.tsx';
@@ -741,14 +745,17 @@ function rowStatus({ watch, ...owner }: PageWatch): string {
 function WatchRow({
   item,
   avatar,
+  expiresAt,
   active,
   onOpen,
 }: {
   item: PageWatch;
   avatar: string | undefined;
+  expiresAt: number | undefined;
   active: boolean;
   onOpen: () => void;
 }) {
+  const now = useNow();
   const { watch } = item;
   const enabled = watch.enabled && !item.held;
   return (
@@ -757,12 +764,14 @@ function WatchRow({
       aria-labelledby={`watch-account-${watch.watchId}`}
       onClick={onOpen}
     >
-      <Avatar
-        src={avatar}
-        username={watch.username}
-        size="md"
-        placeholderHint={WATCH_AVATAR_NOTE}
-      />
+      <Ring remaining={expiresAt === undefined ? 0 : storyRemaining(expiresAt, now)}>
+        <Avatar
+          src={avatar}
+          username={watch.username}
+          size="md"
+          placeholderHint={WATCH_AVATAR_NOTE}
+        />
+      </Ring>
       <span id={`watch-account-${watch.watchId}`} className="opt-account-text opt-grow">
         <span className="opt-clamp" title={`@${watch.username}`}>
           @{watch.username}
@@ -875,11 +884,26 @@ function OwnerFilter({
   );
 }
 
+function useStoryExpiries(version: number) {
+  const [expiries, setExpiries] = useState<ReadonlyMap<string, number | undefined>>(new Map());
+  useEffect(() => {
+    let current = true;
+    void watchRings().then(({ rings }) => {
+      if (current) setExpiries(new Map(rings.map(ring => [ring.watchId, ring.expiresAt])));
+    });
+    return () => {
+      current = false;
+    };
+  }, [version]);
+  return expiries;
+}
+
 /** The Watch rows, narrowed by owner while more than one owns a Watch, and by username search. */
 function WatchListSection({
   watches,
   manyOwners,
   avatars,
+  expiries,
   current,
   activeWatchId,
   onGo,
@@ -887,6 +911,7 @@ function WatchListSection({
   watches: readonly PageWatch[];
   manyOwners: boolean;
   avatars: WatchAvatarsResponse['watches'];
+  expiries: ReadonlyMap<string, number | undefined>;
   current: View;
   activeWatchId: string | undefined;
   onGo: (view: View) => void;
@@ -937,6 +962,7 @@ function WatchListSection({
             key={item.watch.watchId}
             item={item}
             avatar={avatars[item.watch.watchId]}
+            expiresAt={expiries.get(item.watch.watchId)}
             active={item.watch.watchId === activeWatchId}
             onOpen={() => onGo({ watchId: item.watch.watchId })}
           />
@@ -968,6 +994,7 @@ function ViewTab({
       aria-current={current === view ? 'page' : undefined}
       onClick={() => onGo(view)}
     >
+      <Icon name={view} />
       {children}
       {(count > 0 || !urgent) && (
         <span className={`opt-count ${urgent ? 'opt-count-error' : ''}`}>{count}</span>
@@ -980,6 +1007,7 @@ function Navigation({
   page: { main, lists, watches, manyOwners, logins, schedules, attention },
   avatars,
   avatarsLoaded,
+  version,
   current,
   activeWatchId,
   onGo,
@@ -988,11 +1016,13 @@ function Navigation({
   page: PageModel;
   avatars: WatchAvatarsResponse;
   avatarsLoaded: boolean;
+  version: number;
   current: View;
   activeWatchId: string | undefined;
   onGo: (view: View) => void;
   onLoginsChanged: () => void;
 }) {
+  const expiries = useStoryExpiries(version);
   const inboxCount = lists.reduce(
     (total, { list }) => total + list.watches.reduce((sum, item) => sum + item.inboxCount, 0),
     0
@@ -1004,17 +1034,18 @@ function Navigation({
         <LoginsMenu logins={logins} mainAvatar={avatars.login} onChange={onLoginsChanged} />
       </div>
       <div className="opt-views">
-        <ViewTab view="attention" current={current} count={attention} urgent onGo={onGo}>
-          Needs you
-        </ViewTab>
         <ViewTab view="inbox" current={current} count={inboxCount} onGo={onGo}>
           Inbox
+        </ViewTab>
+        <ViewTab view="attention" current={current} count={attention} urgent onGo={onGo}>
+          Needs you
         </ViewTab>
       </div>
       <WatchListSection
         watches={watches}
         manyOwners={manyOwners}
         avatars={avatars.watches}
+        expiries={expiries}
         current={current}
         activeWatchId={activeWatchId}
         onGo={onGo}
@@ -1594,7 +1625,7 @@ function Inspector({
   onSend,
   onDeleted,
 }: {
-  exporter: ReturnType<typeof useInboxExport>;
+  exporter: ReturnType<typeof useInboxConsole>;
   page: PageModel;
   selected: PageWatch | undefined;
   onSave: Run;
@@ -1603,7 +1634,12 @@ function Inspector({
   onDeleted: () => void;
 }) {
   if (exporter.editing) return <InboxExportControls value={exporter} />;
-  if (!selected) return <p className="opt-meta">Pick a Watch on the left to change it.</p>;
+  if (!selected)
+    return exporter.peeked ? (
+      <InboxPeek entry={exporter.peeked} thumbnails={exporter.thumbnails} />
+    ) : (
+      <p className="opt-meta">Pick a Watch on the left to change it.</p>
+    );
   const runAs: InstagramLogin = selected.held ? 'main' : selected.owner;
   const destinations = page.lists.flatMap(({ login, list }) =>
     !selected.held && login === selected.owner ? [] : [{ login, username: list.viewer.username }]
@@ -1634,7 +1670,7 @@ function Console({
 }) {
   const page = usePageModel(lists);
   const { main, ownerOf, ownerTagOf, attention } = page;
-  const exporter = useInboxExport(refresh, page.loginOf, watchId => !!ownerOf(watchId));
+  const exporter = useInboxConsole(refresh, page.loginOf, watchId => !!ownerOf(watchId));
   const { images: avatars, loaded: avatarsLoaded } = useWatchAvatars(
     main.viewer.accountId,
     version
@@ -1650,6 +1686,7 @@ function Console({
     if (exporter.editing) exporter.closeEditor();
     setActionFailure(undefined);
     setLoginNotice(undefined);
+    exporter.peek(undefined);
     setView(next);
   };
   const send = async (command: WatchCommand, login: InstagramLogin) => {
@@ -1675,11 +1712,12 @@ function Console({
   return (
     <OwnerTagContext.Provider value={ownerTagOf}>
       <InboxExportContext.Provider value={exporter}>
-        <div className="opt-console">
+        <div className={`opt-console${exporter.editing ? ' editing' : ''}`}>
           <Navigation
             page={page}
             avatars={avatars}
             avatarsLoaded={avatarsLoaded}
+            version={version}
             current={current}
             activeWatchId={selected?.watch.watchId}
             onGo={go}
