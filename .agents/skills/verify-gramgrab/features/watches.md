@@ -115,7 +115,7 @@ separately authorized run, so record an empty Watch as a live prerequisite.
 Each inbox row, on a Watch's page and in All inbox, shows a 60px
 `.opt-thumb` before its text and a `Download` arrow before the `Remove` cross.
 Clicking the thumbnail or the row's text shows it larger in `.inbox-peek` in the
-right column of All inbox; a selected Watch keeps its settings there. The
+right column, above the settings when a Watch is selected. The
 sidebar ring around a Watch shows how much of its soonest collected Story's 24
 hours is left. A row
 loads its thumbnail with one `WATCH_INBOX_PREVIEW` once it scrolls within 200px
