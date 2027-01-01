@@ -10,20 +10,24 @@
 
 :root {
   color-scheme: light dark;
+  scrollbar-color: var(--control) transparent;
   --bg: #fff;
   --raised: #fff;
   --fill: #edf1f7;
   --fill-hover: #e1e7f0;
   --track: #d8dfea;
+  --control: #7c8aa3;
   --ink: #111c2e;
   --soft: #53617a;
-  --ring: #d81f58;
+  --ring: #c9174e;
   --ring-wash: #ffe8ee;
   --action: #d41c54;
   --action-hover: #b81447;
   --success: #0f7b4b;
   --success-wash: #e0f5ea;
   --error: #a80f2c;
+  --attention: #b25900;
+  --attention-wash: #fff0d4;
   --font: 'Gabarito Variable', system-ui, sans-serif;
   --font-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --settle: cubic-bezier(0.22, 1, 0.36, 1);
@@ -37,10 +41,11 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #10161f;
-    --raised: #1e2734;
+    --raised: #171f2a;
     --fill: #1e2734;
     --fill-hover: #2a3547;
     --track: #344052;
+    --control: #6b7b94;
     --ink: #f1f5fb;
     --soft: #a3b0c5;
     --ring: #ff5c8a;
@@ -48,6 +53,8 @@
     --success: #5fd39b;
     --success-wash: #10301f;
     --error: #ff9aa8;
+    --attention: #ffc266;
+    --attention-wash: #33260f;
   }
 }
 
@@ -237,8 +244,8 @@ input:focus-visible {
 .login-picker-beta {
   padding: 1px 7px;
   border-radius: var(--radius-s);
-  background: var(--ring-wash);
-  color: var(--ring);
+  background: var(--fill);
+  color: var(--soft);
   font-size: 12px;
   font-weight: 600;
 }
@@ -250,6 +257,7 @@ input:focus-visible {
   padding: 22px;
   border-radius: var(--radius-l);
   background: var(--raised);
+  box-shadow: 0 0 0 1px var(--track);
   animation: dialog-rise 0.45s var(--spring);
 }
 

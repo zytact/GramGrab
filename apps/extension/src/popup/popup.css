@@ -81,8 +81,8 @@
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--action);
-  color: #fff;
+  background: var(--attention);
+  color: var(--bg);
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
@@ -224,8 +224,8 @@
   place-items: center;
   border: 0;
   border-radius: var(--radius-s);
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--action);
+  color: #fff;
 }
 
 .fetch-row button:disabled:not([aria-busy='true']) {
