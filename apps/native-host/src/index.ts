@@ -178,6 +178,8 @@ export async function startNativeHost(): Promise<void> {
     process.exitCode = 1;
     close();
   });
+  process.on('SIGTERM', close);
+  process.on('SIGINT', close);
   server.listen(endpoint, async () => {
     if (platform() !== 'win32') {
       try {
@@ -202,8 +204,6 @@ export async function startNativeHost(): Promise<void> {
     }
   });
   process.stdin.on('end', close);
-  process.on('SIGTERM', close);
-  process.on('SIGINT', close);
 }
 
 if (import.meta.main) void startNativeHost();

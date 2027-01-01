@@ -189,7 +189,7 @@ describe.skipIf(process.platform === 'win32')('native host lifetime', () => {
     async signal => {
       const path = await temporarySocketFile();
       const { host, exited } = startHost(path);
-      while (!(await accepts(path))) await sleep(50);
+      while (!(await accepts(path)));
 
       host.kill(signal);
 
