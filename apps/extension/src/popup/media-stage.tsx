@@ -190,7 +190,7 @@ function CropTool({ item, disabled, actions }: ToolProps) {
       disabled={disabled}
     >
       <Icon name="crop" />
-      {cropped ? 'Cropped' : 'Crop'}
+      Crop
     </button>
   );
 }
