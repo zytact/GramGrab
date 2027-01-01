@@ -1586,6 +1586,52 @@ describe('Popup', () => {
     expect(screen.getByText('creator_instant-1')).toBeDefined();
   });
 
+  it('still reports the failed download when a refresh finds no active Instants', async () => {
+    const user = userEvent.setup();
+    let fetches = 0;
+    mockBrowser.runtime.sendMessage.mockImplementation(
+      async (message: {
+        type: string;
+        operations?: { operationId: string; requestId: string }[];
+      }) => {
+        if (message.type === 'FETCH_INSTANTS')
+          return {
+            media:
+              ++fetches === 1
+                ? [
+                    {
+                      itemIndex: 0,
+                      mediaId: 'instant-1',
+                      url: 'https://instagram.com/stale.jpg',
+                      type: 'image',
+                      filenameHint: 'stale',
+                    },
+                  ]
+                : [],
+          };
+        return {
+          results: message.operations?.map(({ operationId, requestId }) => ({
+            operationId,
+            requestId,
+            status: 'failed',
+            failure: {
+              code: 'BROWSER_DOWNLOAD_NETWORK_FAILED',
+              phase: 'browser-download',
+              scope: 'item',
+            },
+          })),
+        };
+      }
+    );
+    await act(async () => render(<Popup />));
+    await user.click(screen.getByRole('button', { name: 'Load Instants' }));
+    await user.click(screen.getByRole('button', { name: 'Download 1 Selected' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh feed and retry' }));
+
+    expect(await screen.findByRole('button', { name: 'Load Instants' })).toBeDefined();
+    expect(screen.getByText(/0 started, 1 failed/)).toBeDefined();
+  });
+
   it('offers the same failed-item retry in the workspace surface', async () => {
     window.history.replaceState(
       {},

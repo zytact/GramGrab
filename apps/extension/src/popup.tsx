@@ -998,6 +998,53 @@ export default function Popup() {
       </p>
     )
   );
+  const attemptSummary = downloadAttempt.attempt && (
+    <AttemptSummary
+      ref={downloadAttempt.summaryRef}
+      attempt={downloadAttempt.attempt}
+      counts={downloadAttempt.summary}
+      busy={downloadAttempt.busy}
+    >
+      {downloadAttempt.retryable.length > 0 && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.retry()}
+          disabled={isBusy}
+        >
+          Retry {downloadAttempt.retryable.length} failed
+        </button>
+      )}
+      {refetchSourceButton}
+      {openInstagramButton}
+      {canReloadWorkspace && (
+        <button type="button" className="soft-button" onClick={() => window.location.reload()}>
+          Reload workspace
+        </button>
+      )}
+      {copyDiagnosticsButton}
+      {canDownloadOriginal && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.downloadOriginals()}
+          disabled={isBusy}
+        >
+          Download original
+        </button>
+      )}
+      {canTryReencode && (
+        <button
+          type="button"
+          className="soft-button"
+          onClick={() => void downloadAttempt.tryReencode()}
+          disabled={isBusy}
+        >
+          Try re-encoding
+        </button>
+      )}
+    </AttemptSummary>
+  );
   const results = (
     <>
       <MediaListSection
@@ -1011,57 +1058,7 @@ export default function Popup() {
       />
       <div className={workspaceMode ? 'workspace-dock' : 'popup-dock'}>
         {problem}
-        {downloadAttempt.attempt && (
-          <AttemptSummary
-            ref={downloadAttempt.summaryRef}
-            attempt={downloadAttempt.attempt}
-            counts={downloadAttempt.summary}
-            busy={downloadAttempt.busy}
-          >
-            {downloadAttempt.retryable.length > 0 && (
-              <button
-                type="button"
-                className="soft-button"
-                onClick={() => void downloadAttempt.retry()}
-                disabled={isBusy}
-              >
-                Retry {downloadAttempt.retryable.length} failed
-              </button>
-            )}
-            {refetchSourceButton}
-            {openInstagramButton}
-            {canReloadWorkspace && (
-              <button
-                type="button"
-                className="soft-button"
-                onClick={() => window.location.reload()}
-              >
-                Reload workspace
-              </button>
-            )}
-            {copyDiagnosticsButton}
-            {canDownloadOriginal && (
-              <button
-                type="button"
-                className="soft-button"
-                onClick={() => void downloadAttempt.downloadOriginals()}
-                disabled={isBusy}
-              >
-                Download original
-              </button>
-            )}
-            {canTryReencode && (
-              <button
-                type="button"
-                className="soft-button"
-                onClick={() => void downloadAttempt.tryReencode()}
-                disabled={isBusy}
-              >
-                Try re-encoding
-              </button>
-            )}
-          </AttemptSummary>
-        )}
+        {attemptSummary}
         <button
           type="button"
           className="btn download-button"
@@ -1095,6 +1092,7 @@ export default function Popup() {
       headerAction={openInTabButton}
     >
       {problem}
+      {attemptSummary}
       {status === 'done' && (
         <p className="home-note" role="status">
           {message}
