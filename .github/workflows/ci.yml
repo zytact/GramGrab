@@ -46,10 +46,10 @@ jobs:
 
   test:
     needs: test-shard
-    if: ${{ always() && needs.test-shard.result != 'success' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - run: exit 1
+      - run: test "${{ needs.test-shard.result }}" = success
 
   package-tools:
     name: package-tools (ubuntu-latest)
@@ -88,27 +88,3 @@ jobs:
         with:
           name: gramgrab-tools
       - run: node apps/native-host/scripts/verify-tools.mjs
-
-  fallow-covered-by-check:
-    name: fallow
-    needs: check
-    if: ${{ !cancelled() && needs.check.result != 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: exit 1
-
-  build-chromium-covered-by-check:
-    name: build (chromium)
-    needs: check
-    if: ${{ !cancelled() && needs.check.result != 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: exit 1
-
-  build-firefox-covered-by-check:
-    name: build (firefox)
-    needs: check
-    if: ${{ !cancelled() && needs.check.result != 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - run: exit 1
