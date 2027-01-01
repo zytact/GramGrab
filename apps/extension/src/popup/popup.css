@@ -348,8 +348,9 @@
 
 .workspace .media-section {
   width: min(1240px, 100%);
+  flex: none;
   margin: 0 auto;
-  padding: 24px 34px 120px;
+  padding: 24px 34px;
 }
 
 .workspace-dock {
