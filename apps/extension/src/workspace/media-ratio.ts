@@ -1,4 +1,4 @@
-export const DEFAULT_MEDIA_RATIO = 4 / 3;
+const DEFAULT_MEDIA_RATIO = 4 / 3;
 
 export function resolveMediaRatio(
   width: number | undefined,
