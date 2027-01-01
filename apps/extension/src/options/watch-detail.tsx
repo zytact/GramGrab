@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useState, type ReactNode } from 'react';
 import {
   AccountIdSelector,
   InstagramLogin,
@@ -275,11 +275,17 @@ function EntryHeading({ entry, showAccount, avatar }: { entry: DiscoverySummary 
 }
 
 /** What every discovery row shows about its entry. */
-function EntrySummary({ entry, ...account }: { entry: DiscoverySummary } & EntryAccount) {
+function EntrySummary({
+  entry,
+  labelId,
+  ...account
+}: { entry: DiscoverySummary; labelId?: string } & EntryAccount) {
   return (
     <>
-      <EntryHeading entry={entry} {...account} />
-      <EntryMeta entry={entry} />
+      <div id={labelId} className="opt-entry-label">
+        <EntryHeading entry={entry} {...account} />
+        <EntryMeta entry={entry} />
+      </div>
       <StoryExpiry expiresAt={entry.expiresAt} />
       <OutcomeChips entry={entry} />
     </>
@@ -288,6 +294,12 @@ function EntrySummary({ entry, ...account }: { entry: DiscoverySummary } & Entry
 
 const isRowControl = (target: EventTarget) =>
   target instanceof Element && target.closest('button:not(.opt-peek), a, input') !== null;
+
+function focusNeighbour(control: HTMLElement) {
+  const row = control.closest('li');
+  const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
+  neighbour?.querySelector<HTMLElement>('.opt-peek')?.focus({ preventScroll: true });
+}
 
 /** One collected entry with its thumbnail, selection, download and removal. */
 const InboxRow = memo(function InboxRow({
@@ -315,8 +327,14 @@ const InboxRow = memo(function InboxRow({
   actions: RowActions;
 } & EntryAccount) {
   const disabled = busy || row?._tag === 'saving';
+  const id = useId();
+  const named = (control: string) => ({
+    id: `${id}-${control}`,
+    'aria-labelledby': `${id}-${control} ${id}`,
+  });
   return (
     <li
+      data-entry={entry.entryId}
       className={`opt-line opt-entry${peeked ? ' peeked' : ''}`}
       aria-setsize={total}
       aria-posinset={position}
@@ -327,16 +345,17 @@ const InboxRow = memo(function InboxRow({
       <input
         type="checkbox"
         className="round-checkbox"
+        {...named('select')}
         aria-label="Select inbox item"
         checked={selected}
         disabled={disabled}
         onChange={() => actions.toggle(entry)}
       />
-      <button type="button" className="opt-peek" aria-label={`Preview @${entry.username}`}>
+      <button type="button" className="opt-peek" {...named('preview')} aria-label="Preview">
         <InboxThumbnail entry={entry} thumbnails={thumbnails} />
       </button>
       <div className="opt-grow">
-        <EntrySummary entry={entry} {...account} />
+        <EntrySummary entry={entry} labelId={id} {...account} />
         <InboxRowStatus
           entry={entry}
           row={row}
@@ -348,6 +367,7 @@ const InboxRow = memo(function InboxRow({
       <button
         className="icon-button"
         title="Download"
+        {...named('download')}
         disabled={disabled || entry.unavailable !== undefined}
         onClick={() => actions.download(entry)}
       >
@@ -358,8 +378,12 @@ const InboxRow = memo(function InboxRow({
         <button
           className="icon-button"
           title="Remove"
+          {...named('remove')}
           disabled={disabled}
-          onClick={() => actions.remove(entry)}
+          onClick={event => {
+            focusNeighbour(event.currentTarget);
+            actions.remove(entry);
+          }}
         >
           <Icon name="close" />
           <span className="visually-hidden">Remove</span>
@@ -385,6 +409,15 @@ function InboxList({
   const shown = entries.filter(entry => !exporter.removing.has(entry.entryId));
   const actions = useRowActions(exporter);
   const { list, loaded, showMore } = useLoadedRows(shown, view);
+  const { restored, clearRestored } = exporter;
+  useEffect(() => {
+    const preview = list.current?.querySelector<HTMLElement>(
+      `[data-entry="${restored}"] .opt-peek`
+    );
+    if (!preview) return;
+    preview.focus({ preventScroll: true });
+    clearRestored();
+  }, [restored, clearRestored, list, loaded]);
   if (shown.length === 0) return <p className="opt-meta">Nothing here yet.</p>;
   return (
     <>

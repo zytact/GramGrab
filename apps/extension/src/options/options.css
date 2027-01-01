@@ -666,6 +666,10 @@
   color: var(--error);
 }
 
+.opt-entry-label {
+  display: contents;
+}
+
 .opt-action-dock {
   position: sticky;
   z-index: 2;

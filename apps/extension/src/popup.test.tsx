@@ -1239,6 +1239,23 @@ describe('Popup', () => {
     expect(screen.queryByRole('toolbar', { name: 'Crop' })).toBeNull();
   });
 
+  it('returns focus to the link after a failed fetch and clears the error on the next edit', async () => {
+    const user = userEvent.setup();
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({
+      failure: { code: 'SOURCE_USERNAME_UNRESOLVED', phase: 'source', scope: 'batch' },
+    });
+    await act(async () => render(<Popup />));
+    const source = screen.getByLabelText('Instagram source URL');
+    await user.clear(source);
+    await user.type(source, 'https://www.instagram.com/p/first/{Enter}');
+    await screen.findByText(/SOURCE_USERNAME_UNRESOLVED/);
+    expect(document.activeElement).toBe(source);
+
+    await user.keyboard('x');
+
+    expect(screen.queryByText(/SOURCE_USERNAME_UNRESOLVED/)).toBeNull();
+  });
+
   it('displays error message from fetch', async () => {
     const user = userEvent.setup();
     (mockBrowser.runtime.sendMessage as ReturnType<typeof vi.fn>).mockResolvedValueOnce({

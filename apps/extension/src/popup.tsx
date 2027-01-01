@@ -841,6 +841,8 @@ export default function Popup() {
   const handleUrlChange = useCallback((nextUrl: string) => {
     setUrl(nextUrl);
     setAutoDetected(false);
+    setSourceFailure(undefined);
+    setStatus(current => (current === 'error' ? 'idle' : current));
   }, []);
   const handlePreviewError = useCallback(
     (item: MediaItem) => {
@@ -1006,6 +1008,20 @@ export default function Popup() {
       Copy diagnostics
     </button>
   );
+
+  const mainRef = useRef<HTMLElement>(null);
+  const focusAfterFetch = useRef(false);
+  useEffect(() => {
+    if (status === 'fetching') {
+      focusAfterFetch.current = true;
+      return;
+    }
+    if (!focusAfterFetch.current) return;
+    focusAfterFetch.current = false;
+    if (document.activeElement !== document.body) return;
+    const field = mainRef.current?.querySelector<HTMLElement>('#source-url');
+    (field ?? mainRef.current)?.focus();
+  }, [status]);
 
   const isDownloading = status === 'downloading';
   const openInTabButton = !workspaceMode && (
@@ -1186,7 +1202,7 @@ export default function Popup() {
 
   return (
     <div className={`app ${workspaceMode ? 'workspace' : 'popup'}`}>
-      <main className="screen" key={screen}>
+      <main ref={mainRef} className="screen" key={screen} tabIndex={-1}>
         {screens[screen]}
       </main>
       <AppNavigation

@@ -155,13 +155,7 @@ input:focus-visible {
   }
 }
 
-.quality-dialog-backdrop {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
+.quality-dialog::backdrop {
   background: rgb(0 0 0 / 70%);
 }
 
@@ -251,14 +245,23 @@ input:focus-visible {
 }
 
 .quality-dialog {
-  width: min(480px, 100%);
+  width: min(480px, calc(100% - 40px));
   max-height: 84vh;
-  overflow: auto;
-  padding: 22px;
+  margin: auto;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  color: inherit;
   border-radius: var(--radius-l);
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--track);
   animation: dialog-rise 0.45s var(--spring);
+}
+
+.quality-dialog-body {
+  max-height: 84vh;
+  overflow: auto;
+  padding: 22px;
 }
 
 .quality-dialog h2 {
