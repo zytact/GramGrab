@@ -1149,7 +1149,7 @@ describe('Popup', () => {
     });
   });
 
-  it('returns to fetched items with their edits after going home', async () => {
+  it('returns to fetched items, edits and source after a new source finds nothing', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/popup.html?surface=workspace');
     mockBrowser.runtime.sendMessage.mockResolvedValueOnce({
@@ -1164,10 +1164,20 @@ describe('Popup', () => {
     await user.click(await screen.findByLabelText('Remove audio'));
 
     await user.click(screen.getByRole('button', { name: 'Back to home' }));
+    const source = screen.getByLabelText<HTMLInputElement>('Instagram source URL');
+    await user.clear(source);
+    await user.type(source, 'https://www.instagram.com/p/empty/');
+    mockBrowser.runtime.sendMessage.mockResolvedValueOnce({ media: [] });
+    await user.click(screen.getByText('Fetch Media'));
+    await screen.findByText('No downloadable media found.');
     await user.click(screen.getByRole('button', { name: /Back to your item/ }));
 
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Remove audio' }).checked).toBe(
       true
+    );
+    await user.click(screen.getByRole('button', { name: 'Back to home' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Instagram source URL').value).toBe(
+      'https://www.instagram.com/p/first/'
     );
   });
 

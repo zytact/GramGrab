@@ -58,6 +58,20 @@ export function updateItemRuntime(
   return next === current ? runtimes : { ...runtimes, [index]: next };
 }
 
+export const settledRuntimes = (runtimes: ItemRuntimes): ItemRuntimes =>
+  Object.fromEntries(
+    Object.entries(runtimes).map(([index, { frame, preview, ...rest }]) => [
+      index,
+      {
+        ...rest,
+        frame: frame.durationSeconds
+          ? { status: 'ready', durationSeconds: frame.durationSeconds }
+          : { status: 'idle' },
+        preview: preview === 'loading' ? 'idle' : preview,
+      },
+    ])
+  );
+
 export function withFrame(runtime: ItemRuntime, frame: FrameRuntime): ItemRuntime {
   return { ...runtime, frame };
 }

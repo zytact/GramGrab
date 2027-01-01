@@ -40,6 +40,7 @@ import type { HistoryEntry } from './history/contracts';
 import { LoadingButtonLabel } from './popup/loading-button-label';
 import {
   itemRuntimeAt,
+  settledRuntimes,
   updateItemRuntime,
   withFrame,
   type ItemRuntime,
@@ -230,6 +231,17 @@ function diagnosticsForAttempt(
   });
 }
 
+interface SetAsideResults {
+  readonly url: string;
+  readonly fetchedUrl: string;
+  readonly acquisition: 'source' | 'instants';
+  readonly login: InstagramLogin;
+  readonly mediaItems: MediaItem[];
+  readonly itemRuntimes: ItemRuntimes;
+  readonly frameExportSettings: Record<number, FrameExportSetting>;
+  readonly removeAudioIndexes: Set<number>;
+}
+
 // fallow-ignore-next-line complexity
 export default function Popup() {
   const initialWorkspaceMode =
@@ -238,7 +250,6 @@ export default function Popup() {
     initialWorkspaceMode ? (new URLSearchParams(window.location.search).get('source') ?? '') : ''
   );
   const [fetchedUrl, setFetchedUrl] = useState('');
-  const [resultsSetAside, setResultsSetAside] = useState(false);
   const [acquisition, setAcquisition] = useState<'source' | 'instants'>('source');
   const [login, setLogin] = useState<InstagramLogin>('main');
   const logins = useLogins();
@@ -251,6 +262,7 @@ export default function Popup() {
   const [itemRuntimes, setItemRuntimes] = useState<ItemRuntimes>({});
   const [removeAudioIndexes, setRemoveAudioIndexes] = useState<Set<number>>(new Set());
   const [cropIndex, setCropIndex] = useState<number>();
+  const [setAside, setSetAside] = useState<SetAsideResults>();
   const [autoDetected, setAutoDetected] = useState(false);
   const [screen, setScreen] = useState<PopupScreen>('home');
   const [whatsappActive, setWhatsappActive] = useState(false);
@@ -325,7 +337,6 @@ export default function Popup() {
     setFrameExportSettings({});
     setRemoveAudioIndexes(new Set());
     setCropIndex(undefined);
-    setResultsSetAside(false);
     setMediaItems(action);
   }, []);
 
@@ -722,22 +733,38 @@ export default function Popup() {
   const selectedCount = mediaItems.filter(m => m.selected).length;
   const allSelected = mediaItems.length > 0 && selectedCount === mediaItems.length;
 
-  const resetOutcome = useCallback(() => {
+  const clearResults = useCallback(() => {
+    setFetchedUrl('');
+    replaceMediaItems([]);
     setSourceFailure(undefined);
     clearAttemptRef.current();
     setStatus('idle');
     setMessage('Ready to fetch media.');
-  }, []);
-  const clearResults = useCallback(() => {
-    setFetchedUrl('');
-    replaceMediaItems([]);
-    resetOutcome();
-  }, [replaceMediaItems, resetOutcome]);
-  const setResultsAside = useCallback(() => {
-    setCropIndex(undefined);
-    setResultsSetAside(true);
-    resetOutcome();
-  }, [resetOutcome]);
+  }, [replaceMediaItems]);
+  const leaveResults = () => {
+    setSetAside({
+      url,
+      fetchedUrl,
+      acquisition,
+      login,
+      mediaItems,
+      itemRuntimes: settledRuntimes(itemRuntimes),
+      frameExportSettings,
+      removeAudioIndexes,
+    });
+    clearResults();
+  };
+  const returnToResults = (results: SetAsideResults) => {
+    clearResults();
+    setUrl(results.url);
+    setFetchedUrl(results.fetchedUrl);
+    setAcquisition(results.acquisition);
+    setLogin(results.login);
+    replaceMediaItems(results.mediaItems);
+    setItemRuntimes(results.itemRuntimes);
+    setFrameExportSettings(results.frameExportSettings);
+    setRemoveAudioIndexes(results.removeAudioIndexes);
+  };
 
   const switchAcquisition = useCallback(
     (next: 'source' | 'instants') => {
@@ -1063,7 +1090,7 @@ export default function Popup() {
         actions={mediaListActions}
         layout={workspaceMode ? 'wide' : 'compact'}
         disabled={isBusy}
-        onLeave={setResultsAside}
+        onLeave={leaveResults}
         headerAction={openInTabButton}
       />
       <div className={workspaceMode ? 'workspace-dock' : 'popup-dock'}>
@@ -1102,14 +1129,11 @@ export default function Popup() {
       headerAction={openInTabButton}
     >
       {problem || attemptSummary}
-      {resultsSetAside && (
+      {setAside && (
         <ReturnToResults
-          count={mediaItems.length}
+          count={setAside.mediaItems.length}
           busy={isBusy}
-          onReturn={() => {
-            resetOutcome();
-            setResultsSetAside(false);
-          }}
+          onReturn={() => returnToResults(setAside)}
         />
       )}
       {status === 'done' && (
@@ -1146,7 +1170,7 @@ export default function Popup() {
     </HistoryView>
   );
   const screens = {
-    home: mediaItems.length > 0 && !resultsSetAside ? results : home,
+    home: mediaItems.length > 0 ? results : home,
     whatsapp: whatsApp,
     history,
   };
