@@ -43,7 +43,7 @@ _Review, filter, preview, and download media collected by your Watches._
 - **Silent video export.** Create a video-only MP4 when the source contains an audio track
 - **Rotate and crop.** Turn an item by 90, 180, or 270 degrees or crop it before download. A rotated or cropped image is re-encoded as JPEG. A rotated video keeps its streams and only gets new rotation metadata, while a cropped video is re-encoded as H.264
 - **Edit markers and kept edits.** Edited items display icons on their thumbnails for frame export, removed audio, crop, and rotation. Returning to the home screen keeps your fetched items and unsaved edits until you fetch something else
-- **Download history.** Review accepted downloads along with the edits applied to them, remove entries with Undo, clear history, and redownload an Instagram item
+- **Download history.** Review accepted downloads, with applied edits shown for Instagram items, remove entries with Undo, clear history, and redownload an Instagram item
 - **Workspace tab.** Move large result sets and active batches from the popup into a dedicated tab
 - **Dark/light theme.** Follows your OS preference
 

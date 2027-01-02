@@ -92,8 +92,8 @@ release produced from the same revision.
 
 Protocol 8 adds `WatchIdSelector`, so any signed-in login can change, pause, resume, or delete any
 Watch by its Watch ID, and `WatchMove` (`gramgrab watch move`) to move Watches between logins.
-Update the extension, native host and CLI together. Protocol 7 participants receive
-`PROTOCOL_VERSION_UNSUPPORTED` instead.
+Update the extension, native host and CLI together. A protocol 7 CLI or extension talking to a
+protocol 8 peer receives `PROTOCOL_VERSION_UNSUPPORTED` instead.
 
 Protocol 7 replaces `WatchListResult.otherLoginWatchCount` with `heldWatches`, the Watches no
 signed-in login can check, each with its owner (`linked` or `other`). Update the extension, native
