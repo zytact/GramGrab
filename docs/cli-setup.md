@@ -8,9 +8,9 @@ remain inside the browser extension.
 
 | Operating system | Chromium                        | Firefox                         | Local endpoint                                                                             |
 | ---------------- | ------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| Linux            | Implemented, manual run pending | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `/tmp/gramgrab-UID/gramgrab.sock`    |
+| Linux            | Verified                        | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `/tmp/gramgrab-UID/gramgrab.sock`    |
 | macOS            | Implemented, manual run pending | Implemented, manual run pending | `$XDG_RUNTIME_DIR/gramgrab-UID.sock`, falling back to `$TMPDIR/gramgrab-UID/gramgrab.sock` |
-| Windows          | Implemented, manual run pending | Implemented, manual run pending | `\\.\pipe\gramgrab`                                                                        |
+| Windows          | Verified                        | Implemented, manual run pending | `\\.\pipe\gramgrab`                                                                        |
 
 Node.js 22.18+ or 24.2+ is required. The extension, CLI, and native host must use the same protocol
 version.
@@ -89,6 +89,11 @@ version with `PROTOCOL_VERSION_UNSUPPORTED`; it must not guess, silently downgra
 decode a newer command. Additive and breaking wire changes both require a new protocol version,
 updated participant decoders, shared compatibility fixtures, and an extension/native-host/CLI
 release produced from the same revision.
+
+Protocol 8 adds `WatchIdSelector`, so any signed-in login can change, pause, resume, or delete any
+Watch by its Watch ID, and `WatchMove` (`gramgrab watch move`) to move Watches between logins.
+Update the extension, native host and CLI together. Protocol 7 participants receive
+`PROTOCOL_VERSION_UNSUPPORTED` instead.
 
 Protocol 7 replaces `WatchListResult.otherLoginWatchCount` with `heldWatches`, the Watches no
 signed-in login can check, each with its owner (`linked` or `other`). Update the extension, native
