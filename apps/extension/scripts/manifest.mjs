@@ -18,7 +18,7 @@ const permissionDocumentation = [
   },
   {
     permission: 'scripting',
-    reason: 'Inject the one-shot isolated WhatsApp capture controller',
+    reason: 'Inject the one-shot WhatsApp capture controller and its one-request page-world reader',
   },
   {
     permission: 'tabs',
@@ -109,7 +109,7 @@ export function createManifest(browser) {
     name: 'GramGrab',
     version: packageJson.version,
     description:
-      'Download Instagram posts, reels, stories, and highlights directly from your browser session.',
+      'Download Instagram media, follow accounts with Watches, and capture WhatsApp Web Statuses from your browser session.',
     icons: {
       16: 'icons/icon-16.png',
       48: 'icons/icon-48.png',

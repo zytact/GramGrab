@@ -13,7 +13,7 @@ Runtime request spacing, rolling capacity and shared backoff remain enforced.
 1. Read the [Watches feature procedure](../.agents/skills/verify-gramgrab/features/watches.md).
    Fresh-launch the dedicated profile, run doctor, and package the CLI/native host.
    Drive the built options page and `artifacts/gramgrab.mjs`, retaining Beta in
-   both the page and Watch help. Protocol version 2 makes this a breaking release.
+   both the page and Watch help.
 2. Inspect an existing Watch before checking. Its creating login must verify.
    Record each registered kind's first check and whether it acted on existing
    media. A Story response without a reel means no active Stories and can baseline.

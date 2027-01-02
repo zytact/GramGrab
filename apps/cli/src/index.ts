@@ -116,12 +116,14 @@ Export modes:
 
 Watches (Beta):
   A Watch follows one Instagram account and checks it about twice a day while your browser is
-  open, using your signed-in Instagram session. Watches belong to the Instagram login that created
-  them, and their state stays in the extension.
+  open, using your signed-in Instagram session. Watches belong to one Instagram login, and their
+  state stays in the extension.
   Kinds are posts, stories, instants, and avatar. Actions are notify, download, and collect. Each
   kind's first check only records a baseline. set replaces the kinds or actions you give it.
-  TARGET is a username or profile URL. WATCH is a username or account ID; all digits mean an
-  account ID. --account-id or --username forces one reading.
+  TARGET is a username or profile URL. WATCH is a username, a numeric account ID, or a Watch ID;
+  all digits mean an account ID. --account-id or --username forces one reading. A Watch ID lets
+  set, pause, resume, delete, and move act on any Watch whichever login owns it; show, check, and
+  inbox reach only the active login's Watches.
   add needs --accept-unattended every time; without it, the rejection includes the disclosure to
   read first.
 
